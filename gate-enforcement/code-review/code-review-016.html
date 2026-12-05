@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gate Enforcement — Code Review R30 (Phase 42)</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+body { font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif; color: #111; background: #fffff8; line-height: 1.6; padding: 2rem 1rem 6rem; max-width: 1480px; margin: 0 auto; }
+h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; }
+h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+p, li { font-size: 1rem; line-height: 1.7; margin-bottom: 0.8rem; max-width: 760px; }
+ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; } li { margin-bottom: 0.4rem; }
+.subtitle { font-size: 1.1rem; font-style: italic; color: #555; margin-bottom: 2.5rem; max-width: 760px; }
+.date { font-size: 0.9rem; color: #888; margin-bottom: 0.2rem; }
+nav.toc { position: fixed; top: 2rem; left: 2rem; width: 220px; max-height: calc(100vh - 4rem); overflow-y: auto; background: #fffff8; border-right: 2px solid #ddd; padding: 1rem 1rem 1rem 0; font-size: 0.82rem; line-height: 1.6; z-index: 100; }
+nav.toc .toc-title { font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: #999; margin-bottom: 0.6rem; }
+nav.toc a { color: #555; text-decoration: none; display: block; padding: 0.15rem 0; }
+nav.toc a:hover { color: #111; } nav.toc a.active { color: #111; font-weight: 600; }
+nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+main { margin-left: 260px; }
+table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.5; width: auto; min-width: 480px; }
+thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 2px solid #333; }
+tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #e8e8e8; vertical-align: top; }
+tbody tr:last-child td { border-bottom: 2px solid #333; } tbody tr:nth-child(even) { background: #f9f9f4; }
+caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.85rem; background: #f0f0e8; padding: 0.1rem 0.35rem; border-radius: 2px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; max-width: none; }
+.verdict { border: 2px solid #333; padding: 1.2rem 1.5rem; margin: 2rem 0; max-width: 760px; }
+.verdict-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #888; margin-bottom: 0.3rem; }
+.verdict-text { font-size: 1.3rem; margin-bottom: 0.4rem; }
+.verdict-basis { font-size: 0.88rem; color: #555; max-width: 760px; }
+.verdict.caveats { border-color: #e67e22; background: #fef8f0; } .verdict.caveats .verdict-text { color: #e67e22; }
+.issue { border-left: 3px solid; padding: 0.8rem 1rem; margin: 0.8rem 0; max-width: 760px; }
+.issue.critical { border-left-color: #c0392b; background: #fdf0ef; }
+.issue.important { border-left-color: #e67e22; background: #fef8f0; }
+.issue.minor { border-left-color: #7f8c8d; background: #f7f7f4; }
+.issue-title { font-weight: 600; color: #333; margin-bottom: 0.3rem; }
+.issue-detail { font-size: 0.92rem; color: #555; margin-bottom: 0.3rem; }
+.issue-location { font-size: 0.78rem; color: #999; font-style: italic; }
+.chip { display: inline-block; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; padding: 0.08rem 0.4rem; border-radius: 2px; vertical-align: middle; margin-left: 0.3rem; }
+.chip.open { background: #e67e22; color: #fff; } .chip.panel { background: #ddd; color: #333; }
+@media (max-width: 1200px) { nav.toc { position: static; width: 100%; max-height: none; border-right: none; border-bottom: 1px solid #ddd; padding: 1rem 0; margin-bottom: 2rem; } main { margin-left: 0; } }
+</style>
+</head>
+<body>
+<nav class="toc" id="toc"><div class="toc-title">Contents</div></nav>
+<main>
+<p class="date">June 2026 — Code Review R30</p>
+<h1>Gate Enforcement — Code Review R30</h1>
+<p class="subtitle">Phase-level inspection of Phase 42 (path-matching semantics unification, ADR-PG-001..005) — four chunks P42-C01..C04, git range <code>111b04d..4a48a41</code>, <code>src/</code> + <code>tests/</code> only. Dual-track (6 calibrated panels A–F + 5 blind panels A–E), strict threshold. All findings shown <strong>as-found, status open</strong> — triage is the user's.</p>
+
+<div class="verdict caveats">
+  <div class="verdict-label">Verdict</div>
+  <div class="verdict-text">Merge with caveats</div>
+  <p class="verdict-basis">No finding breaks shipped functionality — the Phase 42 code is correct and the full suite passes (1930). The caveats are: four spec-vs-code documentation gaps (three in docs edited this session), three cheap defensive/clarity code improvements, three TDD-3 / test-coverage gaps in the parsing domain, one stale test docstring, and one test-isolation hazard. The lead finding (CrossAxis kind enumeration missing <code>at-most-one-of</code>) was 2-panel confirmed and one panel rated it Critical. Verdict is provisional on user triage.</p>
+</div>
+
+<h2 id="scope">Scope &amp; method</h2>
+<p>Round 30 (strict). Reviewed the full Phase 42 diff: 24 files, +2448/−588. Panels partitioned by defect class (Basili PBR): A references, B contracts, C logic, D naming, E concurrency, F stub-detection (honesty-triad active). Dual-track per shared rule 16 (round ≥ 3): a blind set of A–E received the same files with no calibration data. Capture-recapture is R1-only and not computed at R30.</p>
+<p><strong>Recurring-pattern focus (from calibration):</strong> BC-1 fix-propagation (recurred R10/R11/R16/R17/R25/R27) — Phase 42 carried two config-key renames, a function rename, and two symbol deletions. The code/test symbol sweep came back clean (Panel A + blind A): no live reference to a deleted/renamed symbol. BC-1 did, however, recur in the <em>documentation</em> surface (findings I-1..I-4) and as a <em>parallel-site guard</em> miss (finding I-6).</p>
+
+<h2 id="summary">Findings summary</h2>
+<table>
+<caption>Table 1 — Consolidated findings (post dedup + dual-track reconciliation). 0 Critical / 11 Important / 3 Minor. Panel F: clean.</caption>
+<thead><tr><th>#</th><th>Severity</th><th>Area</th><th>Location</th><th>Panels</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>I-1</td><td>Important*</td><td>spec/code</td><td><code>runtime-substrate.md</code> §CrossAxis</td><td>cal-D + blind-D</td><td>open</td></tr>
+<tr><td>I-2</td><td>Important</td><td>spec</td><td><code>rule-authoring.md §4.10</code> / L725</td><td>cal-D + blind-D</td><td>open</td></tr>
+<tr><td>I-3</td><td>Important</td><td>spec</td><td><code>path-glob-semantics.md</code> ADR-PG-005 body</td><td>cal-D</td><td>open</td></tr>
+<tr><td>I-4</td><td>Important</td><td>spec/code</td><td><code>_DEPRECATED_PATH_KEY_REMOVAL</code> (spec names, src lacks)</td><td>blind-D</td><td>open</td></tr>
+<tr><td>I-5</td><td>Important</td><td>code</td><td><code>MatchDescriptor.mode</code> unguarded at resolvers</td><td>cal-B</td><td>open</td></tr>
+<tr><td>I-6</td><td>Important</td><td>code</td><td><code>fs_glob_descriptor</code> cwd-mode missing guard</td><td>blind-C</td><td>open</td></tr>
+<tr><td>I-7</td><td>Important</td><td>code</td><td><code>triage_bypass._check_imperative_remainders</code> dead branch</td><td>blind-B</td><td>open</td></tr>
+<tr><td>I-8</td><td>Important</td><td>test</td><td><code>_cmd_init_global</code> OSError path untested</td><td>cal-C</td><td>open</td></tr>
+<tr><td>I-9</td><td>Important</td><td>test</td><td><code>detect_deprecated_keys</code> TDD-3 fixtures (unnamed/BOM/empty)</td><td>cal-C + blind-C</td><td>open</td></tr>
+<tr><td>I-10</td><td>Important</td><td>test</td><td><code>_EMITTED_DEPRECATION_WARNINGS</code> isolation + EBT coupling</td><td>cal-E + blind-E + cal-B</td><td>open</td></tr>
+<tr><td>I-11</td><td>Important</td><td>test</td><td><code>test_specs_pairing_live_rule.py</code> stale docstring (BC-4)</td><td>cal-A</td><td>open</td></tr>
+<tr><td>M-1</td><td>Minor</td><td>code</td><td><code>canonicalise_config</code> discard undocumented</td><td>cal-B + blind-B</td><td>open</td></tr>
+<tr><td>M-2</td><td>Minor</td><td>repo</td><td>macOS <code>* 2.py</code> stray duplicates in <code>src/gvm_hooks/</code></td><td>blind-A</td><td>open</td></tr>
+<tr><td>M-3</td><td>Minor</td><td>code</td><td><code>fs_glob</code> resolves <code>Path.cwd()</code> at match-time (inherited)</td><td>blind-E</td><td>open</td></tr>
+</tbody>
+</table>
+<p>* I-1 was rated Critical by blind-D and Important by cal-D. Per the multi-panel elevation rule it is the highest-priority Important; the user may treat it as Critical.</p>
+
+<h2 id="important">Important findings</h2>
+
+<div class="issue important"><div class="issue-title">I-1 — <code>CrossAxis.kind</code> enumeration in <code>runtime-substrate.md</code> omits the shipped <code>at-most-one-of</code> <span class="chip panel">cal-D + blind-D</span><span class="chip open">open</span></div>
+<p class="issue-detail">The spec defines <code>kind: Literal["must-differ", "xor-one-of"]</code> and states "Two values", but Phase 42 ships a third kind <code>"at-most-one-of"</code> (<code>_shared._CrossAxisKind</code>, dispatched at <code>_shared.py</code>, used in both <code>paired_file.SCHEMA</code> and <code>triage_bypass.SCHEMA</code>). A consumer building a predicate from the spec would reach for <code>xor-one-of</code> (which rejects zero-keys) and break every glob-less rule, or hit an unhandled-kind error. <code>path-glob-semantics.md</code> ADR-PG-004 §3 names it correctly; <code>runtime-substrate.md</code> was not propagated. Brooks: one concept, one name, everywhere.</p>
+<p class="issue-detail"><strong>Fix:</strong> add <code>"at-most-one-of"</code> to the <code>kind</code> Literal + the enumeration (0/1 → pass; 2+ → ConfigError; for optional mutually-exclusive pairs) + a Phase-42 changelog row.</p>
+<div class="issue-location">specs/runtime-substrate.md §CrossAxis record (~L688–693)</div></div>
+
+<div class="issue important"><div class="issue-title">I-2 — <code>rule-authoring.md §4.10</code> directs authors to write the deprecated <code>path_denylist</code> <span class="chip panel">cal-D + blind-D</span><span class="chip open">open</span></div>
+<p class="issue-detail">The per-skill SHOULD recommendation (L725), the table row heading, and the proximity-regex description all name <code>path_denylist</code> as the key to use — but ADR-PG-004 renamed it to <code>arg_path_denylist</code> (deprecated alias kept for the window). An author following the guidance triggers a deprecation warning on first load; the same section's dual-row table already shows <code>arg_path_denylist</code> as canonical — internal inconsistency.</p>
+<p class="issue-detail"><strong>Fix:</strong> use <code>arg_path_denylist</code> in the SHOULD recommendation, the row heading, and the proximity description; keep the deprecated-alias row as descriptive.</p>
+<div class="issue-location">specs/rule-authoring.md §4.10 (L700/L719/L725)</div></div>
+
+<div class="issue important"><div class="issue-title">I-3 — ADR-PG-005 body still says "module-level constant" <span class="chip panel">cal-D</span><span class="chip open">open</span></div>
+<p class="issue-detail">The ADR-PG-005 Decision prose says the deprecated-key map "is a module-level constant so future deprecations extend it without a caller-signature change." The shipped <code>detect_deprecated_keys</code> instead aggregates each predicate's own <code>DEPRECATED_KEYS</code> via the predicate <code>REGISTRY</code> (the single-source deviation, recorded in the P42-C04 changelog but not the ADR body). A reader using the ADR as authoritative would implement a future deprecation against a non-existent central map.</p>
+<p class="issue-detail"><strong>Fix:</strong> replace the sentence in the ADR-PG-005 body with the registry-aggregation mechanism (matching the changelog note).</p>
+<div class="issue-location">specs/path-glob-semantics.md ADR-PG-005 (~L146)</div></div>
+
+<div class="issue important"><div class="issue-title">I-4 — <code>_DEPRECATED_PATH_KEY_REMOVAL</code> named in spec but absent from all source <span class="chip panel">blind-D</span><span class="chip open">open</span></div>
+<p class="issue-detail">The runtime-substrate consequence bullet (added this session) names <code>_DEPRECATED_PATH_KEY_REMOVAL</code> as the release-gated removal constant; grep of <code>src/</code> finds zero occurrences. The spec's own parenthetical says "current value unset (TBD at release-cut)", so the intent is a future constant — but naming a constant that does not exist reads as a present mechanism with no code, and there is no date-gated rejection wired in <code>manifest._validate_predicate</code>.</p>
+<p class="issue-detail"><strong>Fix:</strong> either (a) add <code>_DEPRECATED_PATH_KEY_REMOVAL: str | None = None</code> with a spec-pointer comment + date-check scaffolding, or (b) soften the spec to state no constant exists yet (removal controlled by a future chunk).</p>
+<div class="issue-location">specs/runtime-substrate.md (ADR-RT-018 consequences) + src/ (absent)</div></div>
+
+<div class="issue important"><div class="issue-title">I-5 — <code>MatchDescriptor.mode</code> is unguarded at the resolvers <span class="chip panel">cal-B</span><span class="chip open">open</span></div>
+<p class="issue-detail"><code>_shared.fs_glob</code> and the inline <code>arg_match(...)</code> calls in <code>paired_file</code>/<code>triage_bypass</code> read <code>descriptor.patterns</code>/<code>.anchor</code> without asserting <code>descriptor.mode</code>. A descriptor built for the wrong mode would resolve silently — and for the security-relevant <code>triage-bypass</code> denylist a wrong-mode descriptor produces non-matching patterns (a fail-open). Not currently reachable (each descriptor is built and consumed in the same function), but it is an undefended boundary on a security control. Keeling/Clements: the boundary contract should be enforced, not assumed.</p>
+<p class="issue-detail"><strong>Fix:</strong> assert <code>descriptor.mode == "fs-glob"</code> at <code>fs_glob</code> entry and <code>== "arg-match"</code> at the arg-match call sites (or add a typed <code>arg_match_from_descriptor</code> helper).</p>
+<div class="issue-location">src/gvm_hooks/predicates/_shared.py (fs_glob), paired_file.py:241, triage_bypass.py:275</div></div>
+
+<div class="issue important"><div class="issue-title">I-6 — <code>fs_glob_descriptor</code> cwd-mode lacks the empty/metachar-free guard the expanduser branch has <span class="chip panel">blind-C</span><span class="chip open">open</span></div>
+<p class="issue-detail">The <code>expanduser_anchor=True</code> branch raises an informative <code>ValueError</code> on a metachar-free pattern (the C03 I-2 fix); the <code>expanduser_anchor=False</code> (cwd) branch has no equivalent guard, so an empty/metachar-free pattern yields <code>patterns=('',)</code> and an opaque stdlib <code>ValueError</code> later inside <code>fs_glob</code>. This is a parallel-site miss of the C03 I-2 fix (BC-1-style: the guard was added to one branch, not its sibling). Production predicates validate metacharacters upstream, so no live rule reaches it — but the public helper is asymmetric.</p>
+<p class="issue-detail"><strong>Fix:</strong> add the symmetric empty/metachar-free guard to the cwd branch + a test mirroring <code>test_expanduser_metachar_free_glob_raises_informative_error</code>.</p>
+<div class="issue-location">src/gvm_hooks/predicates/_shared.py (fs_glob_descriptor, cwd branch)</div></div>
+
+<div class="issue important"><div class="issue-title">I-7 — <code>triage_bypass._check_imperative_remainders</code> <code>path_denylist</code> branch is dead at evaluate-time <span class="chip panel">blind-B</span><span class="chip open">open</span></div>
+<p class="issue-detail">In <code>evaluate</code>, <code>reject_deprecated_keys</code> raises on a deprecated key before <code>_check_imperative_remainders</code> runs, so the loop's <code>path_denylist</code> branch is unreachable there. The security invariant holds, but a direct-<code>evaluate</code> caller passing a malformed <code>path_denylist</code> gets the generic "deprecated key reached evaluate" error instead of the shape-descriptive one, and the comment claiming "checked under both keys" is misleading at evaluate-time.</p>
+<p class="issue-detail"><strong>Fix:</strong> document the evaluate-time unreachability, or reorder so shape validation precedes the deprecated-key rejection (matching the validate-time order).</p>
+<div class="issue-location">src/gvm_hooks/predicates/triage_bypass.py (_check_imperative_remainders / evaluate)</div></div>
+
+<div class="issue important"><div class="issue-title">I-8 — <code>_cmd_init_global</code> OSError branch has no test <span class="chip panel">cal-C</span><span class="chip open">open</span></div>
+<p class="issue-detail">The <code>except OSError</code> surface on the deprecated-key scan read (added as the build-loop Minor-1 fix) is logically correct but untested. Beck: every new behaviour needs a test; the project's own no-silent-allow discipline means a new error-surface path without a test is the same risk class it was added to prevent.</p>
+<p class="issue-detail"><strong>Fix:</strong> add an integration variant — write the manifest, <code>chmod 0o000</code> (skip if root), run <code>init-global</code>, assert exit 1 + <code>"could not read"</code> in stderr + manifest unmodified; restore in <code>finally</code>.</p>
+<div class="issue-location">tests/integration/test_global_deprecated_key_warning.py (missing case)</div></div>
+
+<div class="issue important"><div class="issue-title">I-9 — <code>detect_deprecated_keys</code> missing TDD-3 realistic-fixture variants (parsing domain) <span class="chip panel">cal-C + blind-C</span><span class="chip open">open</span></div>
+<p class="issue-detail">Phase 42 is in the parsing domain (REVIEW-2 mandate). The detector suite lacks: (1) an <strong>unnamed rule</strong> asserting the <code>"&lt;unnamed&gt;"</code> fallback (cal-C + blind-C); (2) a <strong>BOM-prefixed</strong> manifest asserting <code>[]</code> (a real risk — <code>atomic_write_bytes</code> can emit a BOM); (3) an <strong>empty-value</strong> deprecated key (<code>primary_path_glob = ""</code>) asserting one finding.</p>
+<p class="issue-detail"><strong>Fix:</strong> add the three variants to <code>test_deprecated_key_detector.py</code>.</p>
+<div class="issue-location">tests/unit/test_deprecated_key_detector.py</div></div>
+
+<div class="issue important"><div class="issue-title">I-10 — <code>_EMITTED_DEPRECATION_WARNINGS</code> test-isolation hazard + EBT coupling <span class="chip panel">cal-E + blind-E + cal-B</span><span class="chip open">open</span></div>
+<p class="issue-detail">The module-level dedup <code>set</code> (correct for production: one process per hook fire) is never cleared between pytest functions, so a future test reusing a fixed <code>(path, rule, key)</code> tuple would silently suppress the warning and break its assertion. <code>tmp_path</code> uniqueness masks it today. Relatedly (cal-B / Rainsberger), <code>test_deprecation_warning_deduplicated_within_process</code> couples to the internal global rather than a public contract.</p>
+<p class="issue-detail"><strong>Fix:</strong> add an autouse fixture clearing <code>manifest._EMITTED_DEPRECATION_WARNINGS</code> before/after each test; optionally document the coupling in the dedup test.</p>
+<div class="issue-location">tests/ (conftest) + src/gvm_hooks/manifest.py:74</div></div>
+
+<div class="issue important"><div class="issue-title">I-11 — <code>test_specs_pairing_live_rule.py</code> module docstring describes pre-P42 semantics (BC-4) <span class="chip panel">cal-A</span><span class="chip open">open</span></div>
+<p class="issue-detail">The docstring still names <code>primary_path_glob</code> as the live key, asserts <code>specs/*.md</code> "NEVER match" an absolute path, and says "the corrected glob is <code>*/specs/*.md</code>" — all superseded by ADR-PG-003/004. The test assertions were updated; the docstring was not, so it is a false pointer for a developer reading the test to understand the rule.</p>
+<p class="issue-detail"><strong>Fix:</strong> rewrite the docstring to P42 semantics (canonical key <code>primary_arg_glob</code>; relative-tolerant matcher; no <code>*/</code> prefix needed).</p>
+<div class="issue-location">tests/integration/test_specs_pairing_live_rule.py:3–22</div></div>
+
+<h2 id="minor">Minor findings</h2>
+<div class="issue minor"><div class="issue-title">M-1 — <code>canonicalise_config</code> discards its fresh dict on the no-rename path without a note <span class="chip panel">cal-B + blind-B</span><span class="chip open">open</span></div>
+<p class="issue-detail">Correct behaviour (the <code>if renamed:</code> guard) but the discarded allocation is undocumented. Add a one-line comment. No consumer failure.</p>
+<div class="issue-location">src/gvm_hooks/manifest.py (deprecation-normalisation block) + _shared.py (canonicalise_config)</div></div>
+<div class="issue minor"><div class="issue-title">M-2 — macOS <code>* 2.py</code> stray duplicates in <code>src/gvm_hooks/</code> <span class="chip panel">blind-A</span><span class="chip open">open</span></div>
+<p class="issue-detail"><code>_audit_record 2.py</code>, <code>_paths 2.py</code>, <code>runtime 2.py</code> are untracked Finder copies. Not in the diff, but a stray <code>runtime 2.py</code> beside <code>runtime.py</code> is repo hygiene the operator should clear (<code>rm</code>). Pre-existing, surfaced for awareness.</p>
+<div class="issue-location">src/gvm_hooks/ (untracked)</div></div>
+<div class="issue minor"><div class="issue-title">M-3 — <code>fs_glob</code> resolves <code>Path.cwd()</code> at match-time (inherited) <span class="chip panel">blind-E</span><span class="chip open">open</span></div>
+<p class="issue-detail">cwd-anchored resolution reads <code>Path.cwd()</code> at scan time, not at descriptor construction. Inherited pre-P42 behaviour (the old inline <code>Path.cwd().glob</code>), single-process runtime — no new exposure. Note only; no Phase-42 fix required.</p>
+<div class="issue-location">src/gvm_hooks/predicates/_shared.py (fs_glob)</div></div>
+
+<h2 id="panel-f">Panel F — Stub Detection</h2>
+<p>Clean. No unregistered stubs, no namespace violations. <code>STUBS.md</code> has one entry (<code>stubs/sessions_registry.py</code>, expiry 2026-08-31) — not expired as of 2026-06-02. The <code>STUB (P2-C02)</code> phrase in <code>_shared._split_fs_glob_anchor</code>'s docstring is a provenance attribution (lifted verbatim from the deleted <code>artefact_existence._split_glob</code>), not a live placeholder — the body is genuinely implemented.</p>
+
+<h2 id="dual-track">Dual-track reconciliation</h2>
+<p>The blind panels (A–E, no calibration data) <strong>confirmed</strong> four calibrated findings (I-1 CrossAxis enum, I-2 §4.10 deprecated key, I-9 TDD-3 unnamed-rule, I-10 dedup-set isolation) and contributed <strong>three new</strong> findings the calibrated track missed: I-4 (<code>_DEPRECATED_PATH_KEY_REMOVAL</code> absent), I-6 (fs_glob cwd-guard asymmetry), I-7 (<code>_check_imperative_remainders</code> dead branch). The blind track earned its keep. No blind finding was pure noise; one (blind-D's Critical rating of I-1) elevated severity by cross-panel agreement.</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</main>
+<script>
+(function () {
+  const toc = document.getElementById('toc');
+  const headings = document.querySelectorAll('h2[id], h3[id]');
+  const links = [];
+  headings.forEach(function (h) {
+    const a = document.createElement('a');
+    a.href = '#' + h.id; a.textContent = h.textContent;
+    if (h.tagName === 'H3') a.classList.add('toc-h3');
+    toc.appendChild(a); links.push({ el: a, target: h });
+  });
+  function onScroll() {
+    let current = links[0];
+    for (let i = 0; i < links.length; i++) { if (links[i].target.getBoundingClientRect().top <= 80) current = links[i]; }
+    links.forEach(function (l) { l.el.classList.remove('active'); });
+    if (current) current.el.classList.add('active');
+  }
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+})();
+</script>
+</body>
+</html>

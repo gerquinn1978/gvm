@@ -1,0 +1,154 @@
+schema_version = 1
+description = "Attestation rules for /gvm-tech-spec (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge spec quality, ADR reasoning, wiring-matrix completeness, HG7 code-in-spec classification, or coverage-audit correctness (that stays with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 2 / Hard Gate 5 — "WRITE PAIRED HTML + MD FOR EVERY SPEC" /
+# "HTML BEFORE APPROVAL". Attests every spec .md write is followed by its
+# .html companion within the window — not that the HTML faithfully renders
+# the MD, and not Hard Gates 1/4/6/7 (expert-tier loading, per-spec user
+# approval, wiring-matrix content, code-in-spec classification) or the
+# Prerequisites text, which have no artefact trace or are semantic
+# judgements and stay judgement-only even though this rule clears the whole
+# "Hard Gates" section per the scanner's section-level matching.
+[[rules]]
+name = "tech-spec-paired-html-md-hard-gate"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/*.md <-> specs/*.html"
+source_section = "Hard Gates"
+description = "Hard Gate 2 / Hard Gate 5 attestation: every Write to specs/*.md must be followed by a Write to the matching specs/*.html within 20 Writes. Verifies MD-then-HTML pairing happened for every spec; does not judge whether the HTML faithfully renders the MD or whether approval was actually sought."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "specs/*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Hard Gate 3 — "IMPLEMENTATION GUIDE IS MANDATORY". Attests the artefact
+# EXISTS at Stop; does not judge the guide's phase/chunk decomposition,
+# INVEST criteria application, wiring-matrix content, or MVP-1 ordering.
+[[rules]]
+name = "tech-spec-implementation-guide-exists"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/implementation-guide.md (artefact exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 3 attestation: at Stop, specs/implementation-guide.md must exist. Verifies the implementation guide was produced; does not judge its phase/chunk decomposition, wiring-matrix completeness, or MVP-1 ordering."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "specs/implementation-guide.md"
+must_exist = true
+
+# Phase 2 Step — "Write specs/cross-cutting.md first, then immediately write
+# specs/cross-cutting.html. Both files must exist before presenting for
+# approval." Same mechanical trace as the Hard Gate 2 rule above, scoped to
+# its own section so Phase 2's flagged lines clear independently of Hard
+# Gates. Does not judge the tech-stack ADR, expert-discovery outcome, or
+# cross-cutting content.
+[[rules]]
+name = "tech-spec-cross-cutting-paired"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/cross-cutting.md <-> specs/cross-cutting.html"
+source_section = "Phase 2 — Cross-Cutting Spec"
+description = "Phase 2 attestation: every Write to specs/cross-cutting.md must be followed by a Write to specs/cross-cutting.html within 20 Writes. Verifies the paired HTML companion was produced; does not judge the tech-stack ADR or cross-cutting content."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "specs/cross-cutting.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 3 Step 6 — "Write the MD file first, then IMMEDIATELY write the HTML
+# file ... Both files must exist before step 7." Same mechanical trace as
+# the Hard Gate 2 rule, scoped to Phase 3's own heading. Domain spec files
+# are per-project (backend-api.md, data-model.md, ...) so this reuses the
+# generic specs/*.md glob; does not judge ADR quality, API boundary
+# contract accuracy, or frontend/UI ADR completeness.
+[[rules]]
+name = "tech-spec-domain-spec-paired"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/*.md <-> specs/*.html (domain specs)"
+source_section = "Phase 3 — Domain Specs (one at a time)"
+description = "Phase 3 Step 6 attestation: every Write to a specs/*.md domain spec must be followed by a Write to the matching specs/*.html within 20 Writes. Verifies MD-then-HTML pairing happened per domain spec; does not judge ADR content, API boundary contract accuracy, or frontend/UI library ADR completeness."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "specs/*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 4 — "Write specs/architecture-overview.md first, then immediately
+# write specs/architecture-overview.html. Both files must exist before
+# presenting for approval." Does not judge Brooks' conceptual-integrity
+# review or the synthesis content.
+[[rules]]
+name = "tech-spec-architecture-overview-paired"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/architecture-overview.md <-> specs/architecture-overview.html"
+source_section = "Phase 4 — Architecture Overview"
+description = "Phase 4 attestation: every Write to specs/architecture-overview.md must be followed by a Write to specs/architecture-overview.html within 20 Writes. Verifies the paired HTML companion was produced; does not judge the synthesis content or conceptual-integrity review."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "specs/architecture-overview.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 5 — "Write specs/implementation-guide.md first, then immediately
+# write specs/implementation-guide.html. Both files must exist before
+# presenting for approval." Same mechanical trace as the Hard Gate 3
+# existence rule, scoped to Phase 5's own heading (the pairing trace, not
+# the existence trace). Does not judge phase-chunk decomposition, INVEST
+# criteria, the wiring matrix, MVP-1 ordering, dependency-network accuracy,
+# or parallelism identification — all semantic judgements evaluated by the
+# LLM (and, on the read side, by /gvm-build Hard Gates 7/9).
+[[rules]]
+name = "tech-spec-implementation-guide-paired"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/implementation-guide.md <-> specs/implementation-guide.html"
+source_section = "Phase 5 — Implementation Guide"
+description = "Phase 5 attestation: every Write to specs/implementation-guide.md must be followed by a Write to specs/implementation-guide.html within 20 Writes. Verifies the paired HTML companion was produced; does not judge phase/chunk decomposition, INVEST criteria, wiring-matrix completeness, MVP-1 ordering, or dependency-network accuracy."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "specs/implementation-guide.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20

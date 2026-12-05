@@ -1,0 +1,98 @@
+schema_version = 1
+description = "Attestation rules for /gvm-requirements (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge elicitation quality, question sequencing, or MoSCoW correctness (that stays with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 2 — "WRITE MD THEN HTML BEFORE APPROVAL". Attests the pairing
+# actually happened (every requirements*.md Write followed by the matching
+# .html Write within the window) — not that the HTML content is a faithful
+# render of the MD, and not Hard Gates 1/3/4 (loading references, one
+# question at a time, per-domain approval), which have no artefact trace and
+# stay judgement-only even though this rule clears the whole "Hard Gates"
+# section per the scanner's section-level matching.
+[[rules]]
+name = "requirements-md-then-html-hard-gate"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "requirements/requirements*.md <-> requirements/requirements*.html"
+source_section = "Hard Gates"
+description = "Hard Gate 2 attestation: every Write to requirements/requirements*.md must be followed by a Write to the matching requirements/requirements*.html within 20 Writes. Verifies MD-then-HTML pairing happened; does not judge whether the HTML faithfully renders the MD."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "requirements/requirements*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 0 — the risk-assessment prerequisite's "Paired output" rule: every
+# write to risks/risk-assessment.md must be followed by the .html companion,
+# mirroring the proven pairing shape used for the requirements doc itself.
+# Attests the pairing happened; does not judge the four risk sections' prose.
+[[rules]]
+name = "risk-assessment-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "risks/risk-assessment.md <-> risks/risk-assessment.html"
+source_section = "Phase 0 — Bootstrap & RA-1 prerequisite"
+description = "Phase 0 'Paired output' attestation: every Write to risks/risk-assessment.md must be followed by a Write to risks/risk-assessment.html within 20 Writes. Verifies the paired HTML companion was produced; does not judge the risk assessment's content or whether RA-1 validation actually passed."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "risks/risk-assessment.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 3 Step 3/4/7 — "Write the matching MD section first ... Write the HTML
+# section immediately after ... Both files must stay in sync at every step."
+# Same mechanical trace as the Hard Gate 2 rule above, scoped to its own
+# section so Phase 3's flagged lines clear independently of Hard Gates.
+[[rules]]
+name = "requirements-phase3-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "requirements/requirements*.md <-> requirements/requirements*.html"
+source_section = "Phase 3 — Incremental Writing"
+description = "Phase 3 attestation: every Write to requirements/requirements*.md must be followed by a Write to the matching requirements/requirements*.html within 20 Writes. Verifies MD-before-HTML pairing happened during incremental writing; does not judge section content, ordering, or whether a revision was scoped to just the changed section."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "requirements/requirements*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 5 Finalize — "Present completed document for approval" presupposes
+# the document exists. Attests requirements/requirements.md is present at
+# Stop; does not judge whether MoSCoW priorities, the IM-4/RA-3/IM-6 gates,
+# or the requirements index were actually completed correctly.
+[[rules]]
+name = "requirements-md-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "requirements/requirements.md (artefact exists)"
+source_section = "Phase 5 — Finalize"
+description = "Phase 5 attestation: at Stop, requirements/requirements.md must exist. Verifies the finalize phase produced the document; does not judge MoSCoW correctness, IM-4/RA-3/IM-6 gate outcomes, or index completeness."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "requirements/requirements.md"
+must_exist = true

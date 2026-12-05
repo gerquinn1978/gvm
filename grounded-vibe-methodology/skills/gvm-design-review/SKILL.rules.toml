@@ -1,0 +1,145 @@
+schema_version = 1
+description = "Attestation rules for /gvm-design-review (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge review quality, panel scanning mandates, requirements-coverage correctness, or MVP-1 compliance (that stays with the LLM panels). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 1 — panels dispatched in parallel. Attests the parallel-dispatch
+# actually happened (>=2 concurrent Agent calls), not that the panels found
+# the right defects. Mirrors gvm-code-review's proven parallel rule exactly.
+[[rules]]
+name = "design-review-panels-dispatched-in-parallel"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "Agent (parallel panel dispatch)"
+source_section = "Hard Gates"
+description = "Hard Gate 1 attestation: every PreToolUse:Agent must observe >= 2 concurrent Agent dispatches in the same batch. Verifies panel parallelism HAPPENED; does not judge panel findings."
+
+[rules.predicate]
+type = "parallel-dispatch"
+
+[rules.predicate.config]
+min_concurrent_agents = 2
+within_n_calls = 50
+
+# Hard Gate 3 — HTML report written. Attests the report EXISTS at Stop
+# (must_exist = true). Split from the verdict check below because
+# content-shape on a zero-match glob passes vacuously — existence needs its
+# own artefact-existence rule, or "no report at all" would slip through.
+[[rules]]
+name = "design-review-report-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "design-review/design-review-*.html (report exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 3 attestation: at Stop, a design-review/design-review-*.html report must exist. Verifies the report was produced; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "design-review/design-review-*.html"
+must_exist = true
+
+# Hard Gate 4 — calibration updated. Attests reviews/calibration.md exists
+# at Stop after a review; does not judge whether the calibration entry is
+# accurate or whether the round-number / dual-review logic was applied
+# correctly.
+[[rules]]
+name = "design-review-calibration-updated"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "reviews/calibration.md (artefact exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: at Stop, reviews/calibration.md must exist. Verifies the mandatory post-review calibration update happened; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "reviews/calibration.md"
+must_exist = true
+
+# Hard Gate 5 — verdict present in the report. content-shape only fires when
+# a report EXISTS but lacks a "Verdict" (existence is the rule above's job).
+# Attests a verdict was recorded; does not judge whether the verdict is right.
+[[rules]]
+name = "design-review-verdict-present"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "design-review/design-review-*.html Verdict"
+source_section = "Hard Gates"
+description = "Hard Gate 5 attestation: a design-review/design-review-*.html report must contain a Verdict. Verifies a verdict was recorded; does not judge it."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "design-review/design-review-*.html"
+must_contain = "Verdict"
+
+# Prerequisite 1 — requirements.md must exist before panels dispatch. Attests
+# the precondition the skill's Prerequisites section states.
+[[rules]]
+name = "design-review-requires-requirements"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "requirements/requirements.md (design-review precondition)"
+source_section = "Prerequisites"
+description = "Prerequisites attestation: requirements/requirements.md must exist when panels are dispatched — the design is reviewed against requirements. Verifies the precondition holds; does not judge requirements content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "requirements/requirements.md"
+must_exist = true
+
+# Prerequisite 2 — a spec must exist before panels dispatch. Attests the
+# precondition the skill's Prerequisites section states ("specs/ directory
+# must contain at least one spec file"). Gates the Agent dispatch on the
+# presence of specs/*.md.
+[[rules]]
+name = "design-review-requires-a-spec"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/*.md (review-against-spec precondition)"
+source_section = "Prerequisites"
+description = "Prerequisites attestation: at least one specs/*.md must exist when panels are dispatched — the review is against the spec. Verifies the precondition holds; does not judge spec content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "specs/*.md"
+must_exist = true
+
+# Process Step 5 — "DISPATCH PARALLEL PANELS ... ALL IN PARALLEL" restates
+# Hard Gate 1 inside the Process walkthrough. Same predicate, scoped to its
+# own section so Process's flagged lines clear independently of Hard Gates.
+[[rules]]
+name = "design-review-process-panels-dispatched-in-parallel"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "Agent (parallel panel dispatch)"
+source_section = "Process"
+description = "Process Step 5 attestation: every PreToolUse:Agent must observe >= 2 concurrent Agent dispatches in the same batch. Verifies panel parallelism HAPPENED during the process walkthrough; does not judge panel findings, dual-review reconciliation, or synthesis quality."
+
+[rules.predicate]
+type = "parallel-dispatch"
+
+[rules.predicate.config]
+min_concurrent_agents = 2
+within_n_calls = 50

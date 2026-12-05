@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 005 — Gate Enforcement Framework (Dual Review R5)</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fdecec; border-left: 4px solid #c33; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding-header { font-weight: 600; font-size: 0.95rem; }
+.finding-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; color: #666; margin-right: 0.5em; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.source { font-size: 0.78rem; color: #666; text-transform: uppercase; letter-spacing: 0.03em; }
+.source.dual { color: #295; font-weight: 600; }
+.source.blind { color: #259; }
+.source.calibrated { color: #963; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<h1>Design Review 005 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 5 dual review. 4 calibrated + 4 blind panels in parallel, model: sonnet, R2+ strict (consumer FAIL only). Read-verification mandate enforced.</p>
+
+<h2>Verdict</h2>
+<div class="verdict">
+<h3>DO NOT BUILD (as-is)</h3>
+<p>Round 5 surfaced <strong>~12 Critical, ~10 Important, ~3 Minor</strong> — slightly down from R4 (18/14/8) but still substantial. The recurring pattern is now confirmed for the 5th consecutive round: every fix round introduces new content (R4: cross-skill chunks, polling-wait protocol, new dataclasses, new test cases) and the new content has its own propagation gaps.</p>
+<p><strong>The most impactful R5 discovery</strong>: blind Panel A found that the coverage-audit.md document itself has been systematically wrong since R1 — GE-2 maps to ADR-RT-004/008 (those are GE-N2 territory), GE-11 maps to "audit log readable post-hoc" (that's GE-26's summary), GE-14/15/16 rows are off-by-one with mismatched summaries. The coverage-audit's "45/45 covered" claim does not survive independent traceability sampling. Earlier blind panels trusted the requirements index but didn't re-check the traceability rows against requirement bodies.</p>
+<p><strong>The most impactful new defect introduced by R4</strong>: the redesigned <code>side-effect</code> predicate (DR4-C15) references <code>event.monotonic_ns_start</code> — a field that doesn't exist on <code>CanonicalEvent</code> (it lives on <code>DispatchPlanBuilder</code>). The predicate is unimplementable as specified. The redesign correctly avoided "before AND after hash" but landed on an equally impossible field-access path. Three panels independently found this (PD-02-R5, PD-01-BLIND, PC-03-BLIND).</p>
+<p>Architectural concerns deepening: the 30-second polling-wait in ADR-CS-004 (DR4-C14 fix) violates GE-N1's ≤200ms p95 latency budget by 150×. The trade-off is real (concurrent cross-skill enforcement vs. latency) but never acknowledged in the QA scenario tables.</p>
+</div>
+
+<h2>Executive Summary</h2>
+<table>
+<thead><tr><th>Panel</th><th>Source</th><th>Findings</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A</td><td><span class="source calibrated">CALIBRATED</span></td><td>7</td><td>1</td><td>2</td><td>4</td></tr>
+<tr><td>A</td><td><span class="source blind">BLIND</span></td><td>18</td><td>7</td><td>5</td><td>6</td></tr>
+<tr><td>B</td><td><span class="source calibrated">CALIBRATED</span></td><td>5</td><td>2</td><td>3</td><td>0</td></tr>
+<tr><td>B</td><td><span class="source blind">BLIND</span></td><td>6</td><td>2</td><td>3</td><td>1</td></tr>
+<tr><td>C</td><td><span class="source calibrated">CALIBRATED</span></td><td>5</td><td>1</td><td>3</td><td>1</td></tr>
+<tr><td>C</td><td><span class="source blind">BLIND</span></td><td>6</td><td>3</td><td>3</td><td>0</td></tr>
+<tr><td>D</td><td><span class="source calibrated">CALIBRATED</span></td><td>6</td><td>2</td><td>3</td><td>1</td></tr>
+<tr><td>D</td><td><span class="source blind">BLIND</span></td><td>6</td><td>4</td><td>2</td><td>0</td></tr>
+<tr><td colspan="2"><strong>Total raw</strong></td><td><strong>59</strong></td><td><strong>22</strong></td><td><strong>24</strong></td><td><strong>13</strong></td></tr>
+<tr><td colspan="2"><strong>Unique after dedup</strong></td><td><strong>~25</strong></td><td><strong>12</strong></td><td><strong>10</strong></td><td><strong>3</strong></td></tr>
+</tbody>
+</table>
+
+<h2>Critical findings (consolidated)</h2>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C1</span> <span class="source dual">CONFIRMED-BY-BOTH (3 panels)</span> <code>side-effect</code> predicate references non-existent field <code>event.monotonic_ns_start</code></div>
+<p>rule-authoring.md §4.2 `created` branch formula references <code>event.monotonic_ns_start</code>. <code>CanonicalEvent</code> has no such field — <code>monotonic_ns_start</code> lives on <code>DispatchPlanBuilder</code>, not on the event passed to predicates. The DR4-C15 redesign correctly removed the impossible "before AND after hash" but the replacement uses an impossible field-access path. Additionally the formula calls <code>time.monotonic_ns()</code>, which ADR-RT-008's AST lint forbids in predicate code. <em>Sources: PD-02-R5 + PD-01-BLIND + PC-03-BLIND.</em></p>
+<p><strong>Fix:</strong> The predicate cannot compute a baseline timestamp from the event alone. Either (a) add a sentinel value to <code>CanonicalEvent</code> like <code>session_start_ts: str</code> (ISO-8601 wall-clock recorded at parse time, immutable to predicates), or (b) drop the within_seconds check and use only `os.stat().st_mtime > some_threshold relative to now()`, accepting the lint cost (predicates may call `time.time()` if the lint allows it — currently it doesn't). Most likely (a).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C2</span> <span class="source dual">CONFIRMED-BY-BOTH (3 panels)</span> Stage 1 error path: <code>finalise()</code> asserts <code>event is not None</code> but stage-1 failure leaves event None</div>
+<p>ADR-RT-002 says stage 1 failure (malformed payload) → "exit 1, BLOCK, audit error record." But the canonical audit-record construction goes through <code>DispatchPlanBuilder.finalise()</code>, which asserts <code>self.event is not None</code>. Stage 1 raising before populating event means finalise() raises AssertionError on top of the original error. No alternative record-construction path exists. <em>Sources: PD-04-R5 + PB-02-R5 + PC-02-R5.</em></p>
+<p><strong>Fix:</strong> Specify a fallback `build_error_audit_record(monotonic_ns_start, error, config) -> AuditRecord` for stage-1-fail (and other pre-event-population failures). Document explicitly in ADR-RT-002 stage 1's failure arrow.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C3</span> <span class="source dual">CONFIRMED-BY-BOTH (2 panels)</span> KNOWN_OUTCOMES count discrepancy across 4 specs</div>
+<p>cross-cutting §4.4 lists 11 values; ADR-RT-006 says "currently 11"; ADR-OB-001 says "currently 11"; ADR-CS-006 says "was 7, now 10" (and lists only 3 new outcomes in its table, omitting <code>proceeding-with-stale-upstream</code> which §4.4 attributes to ADR-CS-006). <em>Sources: PB-03-R5 + PC-06-BLIND.</em></p>
+<p><strong>Fix:</strong> Update ADR-CS-006 to list all 4 cross-skill outcomes in its table; correct count from "10" to "11".</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C4</span> <span class="source blind">BLIND</span> coverage-audit.md has systematically wrong traceability rows (off-by-one + wrong summaries)</div>
+<p>Independent traceability sampling found <strong>at least 3 wrong mappings in Domain 1</strong>:
+<ul>
+<li>GE-2 → maps to ADR-RT-004/008 (those are GE-N2/GE-8 determinism). Correct: ADR-RT-008b + ADR-RT-002 stage 2.</li>
+<li>GE-11 → maps to "audit log readable post-hoc / ADR-OB-002". That's GE-26's summary. GE-11 is Stop-event exit assertions; correct: runtime-substrate §4.3 + cross-skill ADR-CS-002.</li>
+<li>GE-14/15/16 rows off-by-one: GE-16 row carries GE-14's summary ("Rules target any *.md") and ADR-RA-007 (which is for GE-22/23). Correct: GE-16 → ADR-RA-001 + ADR-RT-002 stage 2.</li>
+</ul>
+The "45/45 covered" claim doesn't survive independent verification. <em>Source: PA-02-BLIND, PA-04-BLIND, PA-05-BLIND.</em></p>
+<p><strong>Fix:</strong> Audit every coverage-audit row against the requirement body in requirements.md. Where a row's "Spec coverage" text actually describes a different requirement, swap to the correct ADR. The systematic off-by-one suggests a single rewrite-pass would catch many.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C5</span> <span class="source blind">BLIND</span> requirements index GE-N7 row still says "rotation out of scope" — directly contradicts GE-N12 two rows below</div>
+<p>requirements.md index line 257: <code>"GE-N7 | NFR | Audit log is append-only JSONL (integrity); rotation out of scope | Must"</code> vs. line 262: <code>"GE-N12 | NFR | Automatic 100 MB log rotation with async gzip; replaces OOS-6 | Must"</code>. The GE-N7 summary wasn't updated when GE-N12 was promoted in R2's fix round. <em>Source: PA-07-BLIND.</em></p>
+<p><strong>Fix:</strong> Update GE-N7 index summary to drop "; rotation out of scope" (rotation moved to GE-N12).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C6</span> <span class="source blind">BLIND</span> GE-24 mandates automatic inline end-of-run summary; spec covers only operator-invoked `status` CLI</div>
+<p>requirements.md GE-24: <em>"The summary is shown inline at skill completion, not buried in a log file the practitioner must hunt for."</em> observability.md ADR-OB-004 lists `status` as a CLI subcommand the operator runs. There's no spec for an automatic Stop-hook push to the user. <em>Source: PA-08-BLIND.</em></p>
+<p><strong>Fix:</strong> Either (a) add a Stop-hook automatic summary path in runtime-substrate.md stage 5+ that writes the end-of-run summary to stderr (visible in Claude Code output) per the GE-24 fit criterion, or (b) amend GE-24 to acknowledge the summary is operator-pulled via `status` after the run completes. Option (a) honours the original requirement.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C7</span> <span class="source blind">BLIND</span> GE-27a (in-scope Could) deferred to v2 by ADR-OB-003</div>
+<p>GE-27a explicitly says drift thresholds "shall be readable from <code>~/.claude/gvm/config.toml</code> keys under a <code>[drift]</code> table." ADR-OB-003 closes: <em>"thresholds are constants in <code>gvm_hooks/observability/drift.py</code> for v1; configurable via <code>~/.claude/gvm/config.toml</code> if practitioners ask in v2."</em> The v2 deferral contradicts the in-scope (Could-priority) requirement. <em>Source: PA-16-BLIND.</em></p>
+<p><strong>Fix:</strong> Remove the v2 deferral from ADR-OB-003 and add a specific <code>[drift]</code> section schema (2-4 keys: stopped_firing_zero_runs, degrading_rate_ratio, etc.). Or amend GE-27a's priority to "Won't" if genuinely out of scope.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C8</span> <span class="source calibrated">CALIBRATED</span> Test Summary count still reads 67; should be 75 after 8 new TCs added in R4</div>
+<p>test-cases.md summary footer says "Total test cases: 67". After R4 added TC-GE-7-04..09, TC-GE-19-03, TC-GE-22-03, TC-GE-27-03/04 — that's +8, so 75. CI gates / acceptance checks reading the summary fail. <em>Source: PA-03-R5.</em></p>
+<p><strong>Fix:</strong> Update test summary: 75 total, 73 [EXAMPLE], 2 [PROPERTY], 33 → 33 MUST coverage (the new tests all have priority MUST or SHOULD).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C9</span> <span class="source blind">BLIND</span> ADR-CS-004 polling-wait (30s timeout) violates GE-N1 ≤200ms p95</div>
+<p>The consumer-block polling-wait runs in stage 3 of hook dispatch. GE-N1 budgets ≤200ms p95 end-to-end per hook fire. A 30-second worst-case timeout exceeds this by 150×; a single 250ms poll already exceeds the budget by 25%. ADR-CS-004 line 186 acknowledges latency at a UX level but not at a QA-scenario level. <em>Source: PC-04-BLIND.</em></p>
+<p><strong>Fix:</strong> Add explicit GE-N1 exception: "when the polling-wait is active (consumer in stage 3 waiting on upstream producer), the GE-N1 budget is suspended; the upper bound is wait_timeout_ms (default 30000)." Document in architecture-overview §5 QA scenarios table.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C10</span> <span class="source blind">BLIND</span> `paired-files` assertion type receives single-artefact <code>BaselineState</code> but needs two paths</div>
+<p>tail_check.run_all passes <code>baselines.get(spec.artefact)</code> — a single <code>BaselineState</code>. The `paired-files` assertion (rule-authoring §4.6, cross-skill-contracts §4 assertion type) needs to check primary AND pair existence. No mechanism passes the pair's BaselineState. <em>Source: PB-03-BLIND.</em></p>
+<p><strong>Fix:</strong> Change `assertions/paired_files.evaluate` signature to accept the full <code>baselines: Mapping[Path, BaselineState]</code> rather than a single BaselineState. Document this exception to the common assertion-module signature in ADR-CS-001.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C11</span> <span class="source blind">BLIND</span> `accept-stale-overrides.json` has no schema definition</div>
+<p>ADR-CS-004 describes a marker with <code>(contract_name, expires_after_session_id, captured_at_ts)</code> but provides no JSON schema, no dataclass. Two implementing modules (`contracts.py` writes; stage 3 reads) have no shared contract. <em>Source: PB-04-BLIND.</em></p>
+<p><strong>Fix:</strong> Add formal `AcceptStaleOverride` dataclass to cross-skill-contracts §5.1; JSON schema example in ADR-CS-004.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR5-C12</span> <span class="source blind">BLIND</span> P1-C08 MVP-1 acceptance requires `runtime_version` in audit record; `AuditRecord` not defined until Phase 6</div>
+<p>P1-C08 demands the audit record include 12 canonical fields including `runtime_version`. The `AuditRecord` dataclass (observability §5.1) isn't built until P6 ADRs. P1-C05 stub writer has no spec source for the canonical schema. Sequencing breaks MVP-1. <em>Source: PD-08-BLIND.</em></p>
+<p><strong>Fix:</strong> Either (a) move a minimal `AuditRecord` dataclass into P1-C02 `_types.py`, OR (b) downgrade P1-C08 acceptance to assert only `{v, ts, outcome}` as canonical-shape proof, with full schema verification deferred to P6.</p>
+</div>
+
+<h2>Important findings (consolidated)</h2>
+
+<table>
+<thead><tr><th>ID</th><th>Source</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>DR5-I1</td><td>PB-04-R5</td><td>Polling-wait config keys <code>[contracts] wait_poll_interval_ms</code> + <code>wait_timeout_ms</code> not in <code>config.toml</code> schema</td><td>Extend ADR-RT-008b config.toml schema with `[contracts]` sub-table</td></tr>
+<tr><td>DR5-I2</td><td>PB-05-R5</td><td><code>EnforcementError</code> defined but no named raise site or catch boundary in any spec</td><td>Specify in ADR-RT-002 stage 5: predicate exceptions are wrapped as <code>EnforcementError</code></td></tr>
+<tr><td>DR5-I3</td><td>PA-10-R5 (multiple)</td><td>ADR-RT-013 module layout missing all 7 cross-skill modules; ADR-CS-005 doesn't name consumer-block's home; 3-way disagreement</td><td>Update ADR-RT-013 to add all cross-skill modules; specify P7-C10 consumer-block lives in `contracts.py`</td></tr>
+<tr><td>DR5-I4</td><td>PC-04-R5</td><td>architecture-overview §7 risks table omits the 3 new cross-skill files</td><td>Add 3 rows: contract-registry corruption; baselines orphan accumulation; accept-stale stale-override persistence</td></tr>
+<tr><td>DR5-I5</td><td>PD-10-R5</td><td>P7-C04..C10 dependency ordering invisible in Phase 7 chunk table (only in wiring matrix)</td><td>Add "Depends on" column to Phase 7 chunk table or annotate each P7 row with prereqs</td></tr>
+<tr><td>DR5-I6</td><td>PA-01-R5</td><td>P7-C04..C10 wiring rows cite other chunks, not TC-IDs</td><td>Add TC-GE-28-01/02 etc. to "Demanded by" columns</td></tr>
+<tr><td>DR5-I7</td><td>PA-05-R5</td><td>3 built-in assertion types in ADR-CS-001 have no upstream requirement enumerating them (unlike GE-7 for predicates)</td><td>Add explicit list of assertion types to GE-28 fit criterion, or new requirement GE-28a</td></tr>
+<tr><td>DR5-I8</td><td>PA-02-R5</td><td>P7 phase summary shows 3 chunks; body now has 9 (after DR4-C2)</td><td>Update phase summary table row + total chunk count (55+ now)</td></tr>
+<tr><td>DR5-I9</td><td>PD-03-BLIND</td><td>baselines.get(spec.artefact) — relative vs absolute Path key resolution unspecified</td><td>Specify in ADR-CS-002b: keys are stored as Path strings relative to skill folder, normalised via `Path(...).as_posix()`</td></tr>
+<tr><td>DR5-I10</td><td>PD-02-BLIND</td><td>`parallel-dispatch` "same batch" ε threshold (monotonic_ns proximity) undefined</td><td>Specify in rule-authoring §4.5: same-batch = monotonic_ns delta < 100ms (configurable)</td></tr>
+<tr><td>DR5-I11</td><td>PD-04-BLIND</td><td>accept-stale override expiry contradiction: main text says "consumed on next consumer run", edge-case says "remains until expires_after_session_id"</td><td>Resolve: define <code>expires_after_session_id</code> semantics — likely "the consumer session that consumes it; one-shot"</td></tr>
+<tr><td>DR5-I12</td><td>PC-01-R5</td><td>Polling-wait has no producer-busy flag — slow producer (>250ms Stop hook) produces premature `tail-check-not-yet-run`</td><td>Add `tail-check-in-progress` sentinel record at producer's Stop entry; consumer treats this as "still running, keep polling past one-shot timeout"</td></tr>
+<tr><td>DR5-I13</td><td>PC-02-R5</td><td>No <code>build_audit_record(plan: DispatchPlan) -> AuditRecord</code> constructor specified; `rule_name` for multi-rule fires undefined</td><td>Add explicit constructor spec in ADR-RT-002 stage 6 or in observability §5.1b; for multi-rule fires use rule_name=null and rely on predicate_context dict keys</td></tr>
+</tbody>
+</table>
+
+<h2>Minor findings</h2>
+<ul>
+<li><strong>PB-01-R5:</strong> <code>AssertionSpec.description</code> optionality unclear (str | None in dataclass; not marked optional in TOML schema). Fix: add `# optional` comment in TOML block.</li>
+<li><strong>PC-05-BLIND:</strong> GE-N6 cited as authoring-ergonomics in cross-cutting/architecture-overview; actual GE-N6 is operational safety. Fix: cite GE-N3/GE-17 instead.</li>
+<li><strong>PA-04-R5:</strong> Traceability matrix GE-7 row description "one per predicate type plus registry" is ambiguous. Fix: "one for registry (TC-GE-7-01) + one per predicate type (TC-GE-7-02..09)".</li>
+</ul>
+
+<h2>Cross-Panel Themes</h2>
+<table>
+<thead><tr><th>Theme</th><th>Panels</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>R4 redesigned <code>side-effect</code> predicate has impossible field access (event.monotonic_ns_start)</td><td>D calibrated + D blind + C blind</td><td>Critical, 3-panel agreement</td></tr>
+<tr><td>Stage-1 error path can't reach finalise() — no constructor for pre-event errors</td><td>D calibrated + B calibrated + C calibrated</td><td>Critical, 3-panel agreement</td></tr>
+<tr><td>KNOWN_OUTCOMES count + ADR-CS-006 attribution drift</td><td>B calibrated + C blind</td><td>Critical, 2-panel</td></tr>
+<tr><td>Coverage-audit traceability rows systematically wrong (off-by-one)</td><td>A blind only</td><td>Major discovery; calibrated panels trusted the document</td></tr>
+<tr><td>R4-added polling-wait violates GE-N1 latency budget (architectural)</td><td>C blind</td><td>Single-panel but high impact</td></tr>
+<tr><td>Test count summary not updated (8 new TCs missed)</td><td>A calibrated</td><td>Mechanical fix</td></tr>
+</tbody>
+</table>
+
+<h2>Scores</h2>
+<table>
+<thead><tr><th>Defect class</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th><th>R5</th><th>Trend</th></tr></thead>
+<tbody>
+<tr><td>Coverage</td><td>5</td><td>5</td><td>3</td><td>3</td><td>3</td><td>flat — same drift pattern, blind found coverage-audit-itself wrong</td></tr>
+<tr><td>Contracts</td><td>6</td><td>6</td><td>4</td><td>3</td><td>4</td><td>up slightly — most R4 contract fixes landed; new gaps in new content</td></tr>
+<tr><td>Structure</td><td>7</td><td>7</td><td>5</td><td>4</td><td>4</td><td>flat — polling-wait latency concern is new architectural surface</td></tr>
+<tr><td>Implementability</td><td>5</td><td>5</td><td>3</td><td>3</td><td>3</td><td>flat — side-effect predicate now unimplementable</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>5.75</strong></td><td><strong>5.75</strong></td><td><strong>3.75</strong></td><td><strong>3.25</strong></td><td><strong>3.5</strong></td><td>marginal recovery; the framework is more "stable not improving" than "getting worse or better"</td></tr>
+</tbody>
+</table>
+
+<h2>Methodological observation (5 rounds in)</h2>
+<p>The pattern of "each fix round closes the known defects and introduces new ones in the new content surface" has now persisted for 5 rounds. The framework is converging on stability around a 3.5/10 score baseline. The gap between calibrated and blind panels remains — every round blind panels find things calibrated panels miss because calibrated focus is on R4 fix verification. This is consistent with R3 and R4.</p>
+<p><strong>Build-check BC-1 (fix-propagation gap) has now fired 5 consecutive rounds.</strong> The mechanical detection is the right intervention; building it is the work this framework is for. <strong>Build-check BC-2 (test-vs-spec drift) has fired 3 rounds.</strong> BC-3 (executable pseudocode sanity check) is now promotable — R3 had the P-TRIAGE regex bug, R4 had normalise_section_name self-strip, R5 has side-effect <code>event.monotonic_ns_start</code>. 3 consecutive rounds with executable pseudocode that doesn't do what its prose claims.</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</body>
+</html>

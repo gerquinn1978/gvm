@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 006 — Gate Enforcement Framework (Dual Review R6)</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fdecec; border-left: 4px solid #c33; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding-header { font-weight: 600; font-size: 0.95rem; }
+.finding-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; color: #666; margin-right: 0.5em; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.source { font-size: 0.78rem; color: #666; text-transform: uppercase; letter-spacing: 0.03em; }
+.source.dual { color: #295; font-weight: 600; }
+.source.blind { color: #259; }
+.source.calibrated { color: #963; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+blockquote { border-left: 2px solid #ccc; margin: 0.4rem 0 0.4rem 0.5rem; padding-left: 0.8rem; color: #444; font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<h1>Design Review 006 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 6 dual review. 4 calibrated + 4 blind panels in parallel, model: sonnet, R2+ strict (consumer FAIL only). Read-verification mandate enforced — every panel emitted a <code>Files Read</code> manifest and line-anchored verbatim citations.</p>
+
+<h2>Verdict</h2>
+<div class="verdict">
+<h3>DO NOT BUILD (as-is)</h3>
+<p>R6 surfaced <strong>~14 Critical, ~26 Important, ~5 Minor</strong> — comparable to R5 (~12 / ~10 / ~3) in Critical count but with a broader Important surface as blind panels reached deeper into the cross-skill spec. The recurring pattern is now confirmed for the 6th consecutive round: <em>every fix round introduces new content with its own propagation gaps</em>.</p>
+<p><strong>The dominant defect class is single-source-contract drift</strong>. Every Critical interface-contract finding in this round is a contract restated in two specs that have drifted. R6 makes the empirical case for shared rule 29 as definitively as any round has made any case: dual review is detecting drift, not preventing it. Worked examples below: <code>KNOWN_OUTCOMES</code> count ("ten" in ADR-CS-004 vs "eleven" everywhere else); <code>PredicateResult</code> (2 fields in ADR-CC-006 vs 3 fields in §4.3); <code>AcceptStaleOverride.captured_at</code> vs <code>captured_at_ts</code> (same spec, same field); <code>BaselineState</code> type vs wire format; <code>ContractRegistry</code> API surface vs test-case query shape.</p>
+<p><strong>The coverage-audit systemic finding from R5 has not been resolved.</strong> Three panels (PA calibrated + PA blind + PC calibrated) independently re-discovered that <code>coverage-audit.md</code> §3 and §5 carry wrong descriptions and/or wrong ADR citations for GE-15, GE-18, GE-24, GE-25, GE-26, GE-N3, GE-N6. R5 surfaced this; R6 confirms it survived the R5-fix round. The audit-trail document is itself untrustworthy.</p>
+<p><strong>The most concrete new architectural defect</strong>: <code>DispatchPlan.contracts</code> is documented as "loaded by stage 0" but ADR-RT-002's authoritative 8-stage pipeline names no stage that loads <code>contract-registry.toml</code>. Confirmed by Panel B calibrated + Panel B blind. A builder following ADR-RT-002 will reach stage 3 with <code>contracts=None</code> and silently skip all cross-skill checks rather than BLOCK.</p>
+<p>R5 calibration items: 7 of 8 confirmed resolved; the <code>KNOWN_OUTCOMES</code> count drift survived in <em>one</em> location (ADR-CS-004) — a near-miss that itself illustrates the single-source argument.</p>
+</div>
+
+<h2>Executive Summary</h2>
+<table>
+<thead><tr><th>Metric</th><th>R6</th><th>R5 (prior)</th></tr></thead>
+<tbody>
+<tr><td>Panels dispatched</td><td>8 (4 calibrated + 4 blind)</td><td>8</td></tr>
+<tr><td>Read-verification</td><td>All 8 panels emitted <code>Files Read</code> manifests; spot-check of cited quotes confirmed verbatim</td><td>Mandate added R5</td></tr>
+<tr><td>Critical findings</td><td>~14</td><td>~12</td></tr>
+<tr><td>Important findings</td><td>~26</td><td>~10</td></tr>
+<tr><td>Minor findings</td><td>~5</td><td>~3</td></tr>
+<tr><td>Confirmed-by-both (calibrated + blind)</td><td>9</td><td>3</td></tr>
+<tr><td>Blind-only discoveries</td><td>~15</td><td>~12</td></tr>
+<tr><td>Calibrated-only discoveries</td><td>~10</td><td>~10</td></tr>
+<tr><td>R5 calibration items still open</td><td>1 (KNOWN_OUTCOMES count "ten" in ADR-CS-004 only)</td><td>n/a</td></tr>
+<tr><td>R5 systemic finding (coverage-audit wrong since R1)</td><td><strong>Still unresolved</strong> — 7+ rows in §3/§5 confirmed wrong</td><td>Surfaced R5</td></tr>
+</tbody>
+</table>
+
+<h2>Cross-Panel Themes</h2>
+<p>The Importance escalation rule (≥ 2 panels independently flagged → elevated) fires repeatedly this round. The themes below each appeared in two or more panels:</p>
+
+<table>
+<thead><tr><th>Theme</th><th>Panels</th><th>Severity</th></tr></thead>
+<tbody>
+<tr><td>Coverage-audit traceability rows mis-describe requirements / cite wrong ADRs (GE-15, GE-18, GE-24, GE-25, GE-26, GE-N3, GE-N6)</td><td>A calibrated, A blind, C calibrated</td><td>Critical (systemic)</td></tr>
+<tr><td><code>KNOWN_OUTCOMES</code> count drift — "ten values total" in ADR-CS-004 vs "eleven" everywhere else; missing <code>proceeding-with-stale-upstream</code></td><td>C calibrated, B blind</td><td>Important</td></tr>
+<tr><td>Polling defaults dual-sourced — ADR-RT-008b config block hardcodes integers; ADR-CS-004 claims <code>_polling.py</code> is canonical</td><td>B calibrated, D calibrated, D blind</td><td>Critical</td></tr>
+<tr><td><code>DispatchPlan.contracts</code> has no owning stage — field documented as "loaded by stage 0" but pipeline ADR-RT-002 names no stage that loads <code>contract-registry.toml</code></td><td>B calibrated, B blind</td><td>Critical</td></tr>
+<tr><td><code>BaselineState</code> incoherent — type vs wire format; no representation for "file absent at baseline"</td><td>B calibrated, B blind</td><td>Critical</td></tr>
+<tr><td><code>AssertionResult.observed</code> optional but <code>TailCheckResult.observed</code> required — lift undefined when source omits the field</td><td>B calibrated, B blind</td><td>Important</td></tr>
+<tr><td><code>predicate_context</code> absent from TC-GE-6-01's canonical-fields assertion (test under-validates schema)</td><td>B calibrated, B blind</td><td>Important</td></tr>
+<tr><td>GE-15 <code>failure_mode</code> + <code>gated_artefact_or_tool</code> fields asserted by TC-GE-15-01, absent from ADR-RA-001 schema</td><td>A calibrated, A blind</td><td>Critical</td></tr>
+<tr><td>Exit assertions (GE-11/12/13) vs tail-checks (GE-28/29) — distinction in requirements not preserved in specs; coverage-audit conflates them</td><td>A calibrated, A blind</td><td>Important</td></tr>
+<tr><td><code>session_start_ts</code> — host adapter sources it from "the registry's session-tracking table" that does not exist in <code>registered-skills.json</code> schema</td><td>D calibrated, C blind</td><td>Critical</td></tr>
+<tr><td>Lock-ordering invariant covers registry + audit; contract-registry lock is a third lockable not named in the invariant</td><td>C calibrated, C blind</td><td>Important</td></tr>
+<tr><td>Windows byte-range lock ceiling — "large fixed range" not specified relative to <code>AUDIT_ROTATE_THRESHOLD_BYTES</code></td><td>C blind, D blind</td><td>Important</td></tr>
+<tr><td>End-of-run summary's GE-25 active-pass vs pass-through partition — no audit-record field distinguishes the two cases</td><td>D calibrated, D blind</td><td>Important</td></tr>
+<tr><td><code>RuleManifest.tail_checks</code> defined in two specs without single-source designation; rule-authoring ADR-RA-001 schema doesn't mention <code>[[tail_check]]</code> blocks</td><td>B calibrated, C blind</td><td>Important</td></tr>
+<tr><td>P7 chunk ordering — table lists C04..C10 before C02/C03; C02 (<code>resolve_skill</code>) is needed earlier</td><td>A calibrated, C calibrated</td><td>Important</td></tr>
+</tbody>
+</table>
+
+<h2>Critical Findings</h2>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-DUAL-01</span> Coverage-audit traceability is broken across Domain 3 + NFRs (systemic, R5 carry-over) <span class="source dual">Confirmed: PA + PA-blind + PC</span></div>
+<p><strong>Files:</strong> <code>specs/coverage-audit.md</code> rows for GE-15, GE-18, GE-24, GE-25, GE-26, GE-N3, GE-N6.</p>
+<p>Three panels independently re-verified that the coverage-audit's "Req summary" column describes <em>different requirements</em> than the requirements.md bodies, and that the ADR citations point at unrelated specs.</p>
+<ul>
+<li><strong>GE-24</strong> row says "Audit log queryable by skill / rule / outcome / time window" + cites ADR-OB-002. Actual GE-24 (requirements.md:121): end-of-run summary surfaces evaluations / verdicts / actions / assertions. Correct ADR is ADR-OB-004.</li>
+<li><strong>GE-26</strong> row says "Long-term audit retention (rotation)" + cites ADR-OB-005. Actual GE-26: audit-query script. Rotation is GE-N12. Correct ADRs are ADR-OB-002 + ADR-OB-004.</li>
+<li><strong>GE-N3</strong> row says "No third-party deps on predicate path" + cites ADR-CC-001. Actual GE-N3 (requirements.md:151): "Schema and manifest hand-editable in a text editor without specialised tooling."</li>
+<li><strong>GE-15</strong> cited ADRs (ADR-RA-001, ADR-RA-004) define no <code>failure_mode</code> or <code>gated_artefact_or_tool</code> field; see CR-DUAL-02 below.</li>
+<li><strong>GE-18</strong> row says "Reject unknown schema versions explicitly" + cites ADR-RT-010 row 4. Actual GE-18: per-rule manifest configuration support. Correct ADR is ADR-RA-001.</li>
+<li><strong>GE-N6</strong> row says "Hand-edit without generator" — that's GE-N3's description. Actual GE-N6: runtime is inspection-only; does not modify project files.</li>
+<li><strong>GE-25</strong> cites ADR-RT-012 (the <code>status</code> CLI) — wrong; GE-25 is the per-run summary distinction in ADR-OB-004 step 4.</li>
+</ul>
+<p>R5 surfaced this. R5-fix round did not address it. A builder using coverage-audit.md to plan work will be sent to the wrong spec sections for at least 7 requirements. The "45/45 covered" claim in §6 does not survive independent sampling.</p>
+<p><strong>Recommended fix:</strong> rewrite §3 and §5 against the current requirements.md, then add an Active build check that re-runs the row-vs-body comparison on every commit (BC-1 already covers numeric drift; this is a description-vs-body drift not covered by BC-1).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-DUAL-02</span> GE-15 <code>failure_mode</code> and <code>gated_artefact_or_tool</code> fields asserted by TC but absent from spec schema <span class="source dual">Confirmed: PA + PA-blind</span></div>
+<p><strong>Files:</strong> <code>specs/rule-authoring.md</code> ADR-RA-001 (per-rule keys table); <code>test-cases/test-cases.md</code> TC-GE-15-01:375.</p>
+<p>GE-15 (requirements.md:99): "every enforceable rule entry shall declare the artefact or tool it gates and the failure-mode classification (e.g., <code>silent-skip</code>, <code>schema-discipline</code>, <code>triage-bypass</code>)." TC-GE-15-01 asserts the parsed entry contains <code>failure_mode</code> matching one of the known classes. ADR-RA-001's per-rule key table lists 7 fields: <code>name</code>, <code>event</code>, <code>predicate</code>, <code>enforcement</code>, <code>on_error</code>, <code>description</code>, <code>source_section</code>. Neither <code>failure_mode</code> nor <code>gated_artefact_or_tool</code> is present. A spec-conformant builder produces a schema that fails TC-GE-15-01 (BC-2 fires).</p>
+<p><strong>Recommended fix:</strong> add <code>failure_mode</code> (enumerated string) and <code>gated_artefact_or_tool</code> (string) to the ADR-RA-001 per-rule key table; propagate to ADR-OB-001 audit record schema (audit trail carries the classification).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-DUAL-03</span> Polling-wait defaults dual-sourced; canonical-source claim contradicts hardcoded numeric block <span class="source dual">Confirmed: PB + PD + PD-blind</span></div>
+<p><strong>Files:</strong> <code>specs/cross-skill-contracts.md</code> ADR-CS-004:156; <code>specs/runtime-substrate.md</code> ADR-RT-008b:308–310.</p>
+<p>ADR-CS-004: "the canonical values live in the config defaults table in <code>_polling.py</code>." ADR-RT-008b: config-block shows <code>wait_poll_interval_ms = 250</code>, <code>wait_timeout_ms = 30000</code>, <code>wait_extend_for_busy_producer_ms = 60000</code> as concrete numbers. Two sites claim authority over the same constants. A developer building <code>_polling.py</code> from cross-skill-contracts and a developer reading ADR-RT-008b can arrive at different defaults without knowing which wins.</p>
+<p><strong>Recommended fix:</strong> single-source the defaults — designate ADR-RT-008b as canonical (it is the operator-facing config doc); strip the numeric example from ADR-CS-004 and replace with "see ADR-RT-008b <code>[contracts]</code> table." Or vice versa. The rule is exactly the rule shared rule 29 names.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-DUAL-04</span> <code>DispatchPlan.contracts</code> has no owning stage in the dispatch pipeline <span class="source dual">Confirmed: PB + PB-blind</span></div>
+<p><strong>Files:</strong> <code>specs/runtime-substrate.md</code> §4.2:607 (<code>DispatchPlan</code> field table) + ADR-RT-002:66–112 (8-stage pipeline); <code>specs/cross-skill-contracts.md</code> ADR-CS-003:127.</p>
+<p>The <code>contracts</code> field on <code>DispatchPlan</code> is documented as "loaded by stage 0; consumed by stage 3." Stage 0 in ADR-RT-002 reads only <code>config.toml</code>. No stage in the authoritative pipeline description loads <code>contract-registry.toml</code>. <code>implementation-guide.md</code> P7-C04 assigns it to stage 0 but the pipeline spec doesn't reflect this. Stage 3's consumer-block logic depends on <code>DispatchPlan.contracts</code>; with no producer named, a faithful build of the pipeline-spec produces stage 3 with <code>contracts=None</code> — silently skipping all cross-skill checks rather than blocking.</p>
+<p><strong>Recommended fix:</strong> amend ADR-RT-002 stage 0 to read both <code>config.toml</code> AND <code>contract-registry.toml</code>; add the contract-registry shared-lock acquisition step explicitly.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-DUAL-05</span> <code>BaselineState</code> type incoherent with wire format; no representation for "file absent at baseline" <span class="source dual">Confirmed: PB + PB-blind</span></div>
+<p><strong>Files:</strong> <code>specs/cross-skill-contracts.md</code> §5.1:320–325 (type) vs ADR-CS-002b:97–100 (wire format).</p>
+<p>Type declares 3 fields: <code>captured_at</code>, <code>line_count</code>, <code>file_hash</code> — all required. Wire format places <code>captured_at</code> at the file-header level; per-artefact entries carry only <code>line_count</code> + <code>file_hash</code>. Type and wire format are irreconcilable without an explicit decision. Additionally, both <code>line_count</code> and <code>file_hash</code> are non-optional — there is no representation for "file did not exist at baseline capture time," which the <code>paired-files</code> assertion logically needs.</p>
+<p><strong>Recommended fix:</strong> separate concerns. Define a <code>BaselineFile</code> wire-format type for the JSON document (header + per-path mapping). Define <code>BaselineState</code> as the per-path value (with explicit <code>existed: bool</code> field or <code>Optional[int]</code> for <code>line_count</code> to signal absence). State the lift relationship explicitly.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-DUAL-06</span> <code>session_start_ts</code> sourced from non-existent registry table <span class="source dual">Confirmed: PD + PC-blind</span></div>
+<p><strong>Files:</strong> <code>specs/runtime-substrate.md</code> ADR-RT-003:137 + ADR-RT-009 (<code>registered-skills.json</code> schema).</p>
+<p>ADR-RT-003 says the host adapter captures <code>session_start_ts</code> "from the registry's session-tracking table." <code>registered-skills.json</code>'s schema (ADR-RT-009) carries <code>manifest_path</code>, <code>last_seen_hash</code>, <code>first_registered_ts</code>, <code>last_seen_ts</code>, <code>seen_outside_roots</code> — no session table. The host adapter has no specified storage location, schema, or locking protocol for the session-start timestamp.</p>
+<p><strong>Recommended fix:</strong> either (a) add a <code>sessions</code> object to <code>registered-skills.json</code> with defined schema and reuse the existing flock, or (b) store per-session in <code>~/.claude/gvm/sessions/&lt;session_id&gt;.json</code> with O_CREAT|O_EXCL atomic-create semantics. The first option is simpler; the second isolates the lifecycle.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-B-07</span> <code>PredicateResult</code> declared as 2-field struct in ADR-CC-006, 3-field everywhere else <span class="source blind">Blind: PB-blind</span></div>
+<p><strong>Files:</strong> <code>specs/cross-cutting.md</code> ADR-CC-006:208 vs §4.3:289–293.</p>
+<p>ADR-CC-006 says <code>PredicateResult(passed: bool, reason: str)</code>. §4.3 defines 3 fields: <code>passed</code>, <code>reason</code>, <code>context</code>. A builder reading ADR-CC-006 as authoritative produces a 2-field dataclass; <code>runtime-substrate.md</code> §4.2 collapse rule (which reads <code>result.context</code>) raises <code>AttributeError</code> at runtime.</p>
+<p><strong>Recommended fix:</strong> rewrite ADR-CC-006 line 208 to reference §4.3 instead of restating the constructor signature. Shared rule 29 applies.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-B-08</span> <code>AcceptStaleOverride.captured_at</code> vs <code>captured_at_ts</code> name collision within the same spec <span class="source blind">Blind: PB-blind</span></div>
+<p><strong>Files:</strong> <code>specs/cross-skill-contracts.md</code> §5.1:331 (field table: <code>captured_at</code>) vs ADR-CS-004:172 (prose: <code>captured_at_ts</code>).</p>
+<p>Two different keys for the same field, same spec. Producer (CLI write) and consumer (runtime read) will not interoperate.</p>
+<p><strong>Recommended fix:</strong> pick one. Update either site to match.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-B-09</span> <code>ContractRegistry</code> API exposes no <code>for_artefact(path)</code>; TC-GE-30-01 requires artefact-path lookup <span class="source blind">Blind: PB-blind</span></div>
+<p><strong>Files:</strong> <code>specs/cross-skill-contracts.md</code> §5.3:346–350; <code>test-cases/test-cases.md</code> TC-GE-30-01:659.</p>
+<p>API surface: <code>for_consumer(skill_id)</code>, <code>for_producer(skill_id)</code>. Test query: <code>producer-of(requirements/requirements.md)</code> — by artefact path. Either the API needs an <code>artefact_index</code> lookup, or the test phrasing needs to walk consumers/producers and filter by artefact.</p>
+<p><strong>Recommended fix:</strong> add <code>for_artefact(path: Path) -&gt; Optional[Contract]</code> to the API; specify whether the lookup is by exact path or by glob.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-B-10</span> Stage-1 fallback <code>build_error_audit_record</code> omits 5 required <code>AuditRecord</code> fields <span class="source calibrated">Calibrated: PB</span></div>
+<p><strong>Files:</strong> <code>specs/runtime-substrate.md</code> ADR-RT-002:79 vs <code>specs/observability.md</code> §5.1:278.</p>
+<p>Fallback record specifies: <code>event</code>, <code>skill_id</code>, <code>rule_name</code>, <code>outcome</code>, <code>reason</code>, <code>latency_ms</code>, <code>ts</code>, <code>runtime_version</code>. <code>AuditRecord</code> requires also: <code>v</code>, <code>monotonic_ns</code>, <code>session_id</code>, <code>context</code>, <code>predicate_context</code>. <code>verify_tail</code> step 7 (line 228) validates <code>v</code> is present. The next append after any stage-1 failure raises <code>AuditCorruptError</code>, blocking subsequent hook fires for the session.</p>
+<p><strong>Recommended fix:</strong> amend ADR-RT-002 stage 1 fallback annotation to construct a full <code>AuditRecord</code> (or to use a documented <code>AuditRecord.error(builder, error)</code> classmethod that fills the missing fields with sentinels).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-C-11</span> <code>iter_records</code> acquires no lock; concurrent rotation can produce silent empty read in stage-3 consumer-block poll <span class="source blind">Blind: PC-blind</span></div>
+<p><strong>Files:</strong> <code>specs/observability.md</code> ADR-OB-002 (no locking specified); ADR-OB-005 (rotation step 3 O_WRONLY|O_CREAT|O_EXCL); <code>specs/cross-skill-contracts.md</code> ADR-CS-004 (consumer-block poll uses incremental seek).</p>
+<p>Consumer-block poll in stage 3 reads the audit log via <code>iter_records</code>. ADR-OB-002 specifies no locking. During rotation, the file is renamed and a fresh empty file replaces it; an <code>iter_records</code> caller mid-rotation can read zero records, conclude no producer record exists, and apply first-run tolerance (<code>tail-check-not-yet-run</code>, proceed). This is a silent authorisation decision based on a TOCTOU artefact.</p>
+<p><strong>Recommended fix:</strong> specify that <code>iter_records</code> acquires a shared flock (<code>LOCK_SH</code>) for the duration of iteration when called from the dispatch path. Operator-CLI callers (where stale data is acceptable) can stay lock-free. Add the third lock (audit + registry + contract-registry + iter_records-read) to the lock-ordering invariant in ADR-RT-006.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-A-12</span> TC-GE-15-01 will fail against any spec-conformant build (BC-2 fires) <span class="source calibrated">Calibrated: PA</span></div>
+<p>Direct consequence of CR-DUAL-02; recorded separately for triage tracking. Until ADR-RA-001 is amended to declare <code>failure_mode</code> and <code>gated_artefact_or_tool</code>, TC-GE-15-01 is blocked.</p>
+<p><strong>Recommended fix:</strong> couple with CR-DUAL-02 fix; mark TC-GE-15-01 as blocked-on-schema until the spec lands.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">CR-B-13</span> <code>AssertionResult.observed</code> optional → <code>TailCheckResult.observed</code> required: lift produces undefined value <span class="source dual">Confirmed: PB + PB-blind (B labelled Important; promoted to Critical for downstream-consumer impact)</span></div>
+<p><strong>Files:</strong> <code>specs/cross-skill-contracts.md</code> §5.1:305–306 vs :317.</p>
+<p>Source field optional (defaults empty mapping); destination field required. Spec describes the lift as "verbatim copy." When source omits the field, destination must invent a value. Downstream readers (audit-record context construction, tail-check audit emission) expect non-null. Silent <code>None</code> propagation produces an unparseable audit record and a corrupt verify_tail.</p>
+<p><strong>Recommended fix:</strong> either make <code>TailCheckResult.observed</code> optional (mirror source), or specify the fill rule in §5.2 ("empty mapping when source omits"). Aligning the types is cleaner.</p>
+</div>
+
+<h2>Important Findings (grouped)</h2>
+
+<h3>Contract drift (single-source-rule violations)</h3>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-01</span> <code>KNOWN_OUTCOMES</code> count stated as "ten" in ADR-CS-004; 11 everywhere else <span class="source dual">Confirmed: PC + PB-blind</span></div>
+<p><strong>Files:</strong> <code>specs/cross-skill-contracts.md</code> ADR-CS-004:174 ("ten values total") vs cross-cutting §4.4 (11), observability ADR-OB-001 (11), runtime-substrate ADR-RT-006 step 7 (11), ADR-CS-006 same file (11). ADR-CS-004 omits <code>proceeding-with-stale-upstream</code> from the count.</p>
+<p><strong>Fix:</strong> change "ten" to "eleven" in ADR-CS-004:174. (R5 calibration item — survived in one location.)</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-02</span> <code>predicate_context</code> absent from TC-GE-6-01's canonical-fields assertion <span class="source dual">Confirmed: PB + PB-blind</span></div>
+<p>TC-GE-6-01 enumerates 12 fields; schema has 13. Test under-validates the contract — a build omitting <code>predicate_context</code> passes the test but violates the schema.</p>
+<p><strong>Fix:</strong> add <code>predicate_context</code> to TC-GE-6-01's MUST-contain list.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-03</span> <code>RuleManifest.tail_checks</code> + <code>TailCheckSpec</code> defined in two specs without single-source designation; ADR-RA-001 top-level schema omits <code>[[tail_check]]</code> <span class="source dual">Confirmed: PB + PC-blind</span></div>
+<p><strong>Fix:</strong> designate <code>cross-skill-contracts.md</code> §5.1 as canonical; <code>cross-cutting.md</code> §4.1 carries one-line reference. Amend <code>rule-authoring.md</code> ADR-RA-001 top-level schema to list <code>[[tail_check]]</code> as a permitted block, referencing the canonical definition.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-04</span> Exit assertions (GE-11/12/13) vs tail-checks (GE-28/29) — distinction in requirements not preserved in specs <span class="source dual">Confirmed: PA + PA-blind</span></div>
+<p>Requirements distinguish exit assertions (Stop-event predicates querying audit log) from tail-checks (artefact contract verification). Specs collapse them: no third mechanism named "exit assertion." Coverage-audit GE-11 row cites both runtime-substrate §4.3 (Stop predicates) AND cross-skill ADR-CS-002 (tail-checks).</p>
+<p><strong>Fix:</strong> add a paragraph in rule-authoring or runtime-substrate that explicitly resolves the relationship: are they the same mechanism (then update requirements), or distinct (then add the missing spec section)?</p>
+</div>
+
+<h3>Pipeline + lifecycle gaps</h3>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-05</span> Stage-0 failure path writes no audit record; violates ADR-RT-011 one-record-per-fire <span class="source calibrated">Calibrated: PC</span></div>
+<p>Stage-0 config-parse failures exit 1 BLOCK without writing to the audit log. Silent-audit hole.</p>
+<p><strong>Fix:</strong> route stage-0 failures through <code>build_error_audit_record</code> (after that record's own missing-fields gap CR-B-10 is fixed).</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-06</span> Baseline file never written when first hook fire is Stop (skills with Stop-only rules) <span class="source blind">Blind: PC-blind</span></div>
+<p>ADR-CS-002b says baselines written at "first PreToolUse of session." Skills with only Stop rules never trigger PreToolUse. Tail-check <code>baseline="session_start"</code> assertions then have no starting point.</p>
+<p><strong>Fix:</strong> either fail-fast at manifest-load (manifest-config error: growth assertion without any PreToolUse rule), or define fallback (<code>tail-check-not-yet-run</code> with stderr explanation).</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-07</span> Lock-ordering invariant covers 2 of 3 lockable resources <span class="source dual">Confirmed: PC + PC-blind</span></div>
+<p>ADR-RT-006: registry + audit. Contract-registry lock (ADR-CS-003) is a third lockable resource not named in the ordering rule. Future developer can violate ordering with no spec text warning.</p>
+<p><strong>Fix:</strong> rewrite ADR-RT-006 invariant to enumerate all three locks and their fixed acquisition order.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-08</span> Quality-attribute table claims universal ≤200ms p95; ADR-CS-004 explicitly suspends it for polling-wait fires <span class="source calibrated">Calibrated: PC</span></div>
+<p><strong>Fix:</strong> add a row / footnote to <code>architecture-overview.md</code> §5 naming the carve-out and the bounded extra time.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-09</span> Stop-hook cumulative latency budget unspecified; aggregated work likely exceeds 200ms <span class="source blind">Blind: PC-blind</span></div>
+<p>Stop fire does: Stop-rule predicates × N, tail-check run_all × M, end-of-run summary write, baseline cleanup. Spec asserts 200ms applies; back-of-envelope sums easily exceed.</p>
+<p><strong>Fix:</strong> define a separate Stop-fire budget (e.g. 2000ms p95) since Stop fires once per session.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-10</span> Consumer-block flow diagram (§4.2) collapses <code>tail-check-pass</code> and <code>no record</code> into single <code>continue</code> branch; omits polling-wait <span class="source calibrated">Calibrated: PC</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-11</span> <code>paired-files</code> signature exception undocumented at execution site <span class="source calibrated">Calibrated: PC</span></div>
+<p>§5.2 tail-check runner contract describes uniform single-<code>BaselineState</code> call. ADR-CS-001 declaration site notes signature exception (full mapping). §5.2 needs the conditional-dispatch note.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-12</span> <code>accept-stale</code> override during active polling-wait — detection mechanism unspecified <span class="source calibrated">Calibrated: PC</span></div>
+<p>ADR-CS-004 says <code>accept-stale</code> CLI "works the same as for tail-check-fail" during polling. Whether the polling loop checks for override creation each iteration or only at deadline is undefined.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-13</span> <code>expires_after_session_id</code> on accept-stale override — silent permanent-allow path when no consumer runs <span class="source blind">Blind: PC-blind</span></div>
+<p><strong>Fix:</strong> either remove the field (all overrides unconditionally single-use) or add time-based expiry + status flag.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-14</span> <code>seen_outside_roots</code> in <code>registered-skills.json</code> — undocumented side-effect on intentional registry reset <span class="source blind">Blind: PC-blind</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-15</span> <code>DispatchPlanBuilder</code> mutability not bounded per stage; <code>monotonic_ns_start</code> vulnerable to overwrite <span class="source blind">Blind: PC-blind</span></div>
+<p><strong>Fix:</strong> make <code>monotonic_ns_start</code> a constructor-required field so no stage can accidentally clobber it.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-16</span> <code>predicate_context</code> has no size bound; <code>verify_tail</code> 64 KB window assumption may be violated <span class="source blind">Blind: PC-blind</span></div>
+<p><code>context</code> bounded to 4 KB by ADR-OB-001; <code>predicate_context</code> has no bound. <code>verify_tail</code>'s 64 KB read window assumes the 4 KB bound. Unbounded <code>predicate_context</code> can exceed.</p>
+<p><strong>Fix:</strong> apply the same 4 KB truncation rule to <code>predicate_context</code> or adjust the verify_tail window calculation.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-C-17</span> <code>summary.py</code> absent from wiring matrix; no chunk named as owner <span class="source blind">Blind: PC-blind</span></div>
+<p>ADR-OB-004 names <code>gvm_hooks/observability/summary.py</code>; implementation-guide §3 wiring matrix has no row. GATE-2 violation.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-B-18</span> ADR-RT-009 registry table contradicts ADR-RT-008b on "not in registry, no manifest" outcome <span class="source blind">Blind: PB-blind</span></div>
+<p>ADR-RT-009 line 399 still says "exit 0, debug log only"; ADR-RT-008b says exit 1 BLOCK. Stale-row carry-over.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-B-19</span> Tail-check audit record <code>context.artefact</code> field — producer/consumer mapping unspecified <span class="source calibrated">Calibrated: PB</span></div>
+<p>TC-GE-28-01 asserts <code>context.artefact</code> present. Neither ADR-CS-002 nor ADR-OB-001 specifies that <code>_tail_check.py</code> populates <code>context.artefact</code> from <code>TailCheckResult.artefact</code>.</p>
+</div>
+
+<h3>Implementability decisions missing</h3>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-20</span> Baseline capture cannot pre-expand <code>primary_glob</code> patterns; <code>paired-files</code> assertion's growth check semantics unspecified <span class="source calibrated">Calibrated: PD</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-21</span> <code>outside-enabled-roots</code> audit record <code>event</code> field value unspecified <span class="source calibrated">Calibrated: PD</span></div>
+<p>Stage 1.5 spec gives <code>outcome</code> and <code>latency_ms</code> but not <code>event</code>. Should it be the parsed event kind or <code>&lt;runtime&gt;</code>?</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-22</span> <code>parallel-dispatch</code> predicate compares <code>monotonic_ns</code> across records from different processes; cross-process clock comparison invalid <span class="source calibrated">Calibrated: PD</span></div>
+<p>Each hook fire is a fresh process; <code>time.monotonic_ns()</code> origins differ. Cross-process delta comparison is meaningless. Spec says 100ms threshold but algorithm is unspecified.</p>
+<p><strong>Fix:</strong> change to <code>ts</code>-based (wall-clock) comparison, or specify a global session-anchored monotonic baseline (impossible without IPC).</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-23</span> End-of-run summary GE-25 partition (<code>active-pass</code> vs <code>pass-through</code>) has no distinguishing audit-record field <span class="source dual">Confirmed: PD + PD-blind</span></div>
+<p>Spec says "per the GE-25 distinction" but a <code>pass</code> outcome with empty <code>predicate_context</code> looks identical to a normal active pass in the audit record.</p>
+<p><strong>Fix:</strong> add a <code>pass_kind</code> field to <code>PredicateResult.context</code> or to the audit-record <code>context</code>, with values <code>active</code> / <code>vacuous</code>.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-24</span> AST lint for <code>datetime.now</code> doesn't specify handling of <code>from datetime import datetime</code> form <span class="source calibrated">Calibrated: PD</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-25</span> Windows byte-range lock ceiling — "large fixed range" undefined relative to <code>AUDIT_ROTATE_THRESHOLD_BYTES</code> <span class="source dual">Confirmed: PC-blind + PD-blind</span></div>
+<p><strong>Fix:</strong> specify <code>lock_range_ceiling = AUDIT_ROTATE_THRESHOLD_BYTES * 2</code> (or similar) with rationale.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-26</span> <code>verify_tail</code> EINTR retry → "persistent failure" return type ambiguous (sentinel vs <code>AuditCorruptError</code>) <span class="source blind">Blind: PD-blind</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-27</span> <code>new-rule --finish</code> TOML append strategy unspecified (tomllib is read-only) <span class="source blind">Blind: PD-blind</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-28</span> <code>normalise_section_name</code> em-dash handling: no test vectors for no-surrounding-whitespace case <span class="source blind">Blind: PD-blind</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-D-29</span> P1-C08 ships 3-field MVP-1 schema; TC-GE-6-01 asserts 12 fields; test file has no phase annotation <span class="source blind">Blind: PD-blind</span></div>
+<p><strong>Fix:</strong> add <code>[Phase: P6]</code> annotation to TC-GE-6-01, or split into TC-GE-6-01-MVP1 (3-field) + TC-GE-6-01-full (13-field deferred).</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-A-30</span> Implementation guide Phase 2+ tables have no Tests column; INVEST testable not satisfied <span class="source blind">Blind: PA-blind</span></div>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">IM-DUAL-31</span> P7 chunk ordering — table lists C04..C10 before C02 (<code>resolve_skill</code>) and C03 <span class="source dual">Confirmed: PA + PC</span></div>
+<p>C04..C10 depend on C02's <code>resolve_skill</code>. Top-to-bottom reading order is misleading.</p>
+</div>
+
+<h2>Minor Findings</h2>
+
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PA-R6-08:</strong> P3 phase summary count = 6, actual chunks = 7 (P3-C04b not counted in P3 row total).
+</div>
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PA-R6-09:</strong> TC-GE-24-02 trace tag carries duplicate ID <code>TC-GE-24-01</code>.
+</div>
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PD6-M01:</strong> <code>_text.py</code> absent from ADR-RT-013 module layout (function described, file not listed).
+</div>
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PD6-M02:</strong> <code>audit/_record.py</code> absent from ADR-RT-013 module layout.
+</div>
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PC6-P3-noted:</strong> Two copies of <code>[drift]</code> config defaults block (runtime-substrate ADR-RT-008b + observability ADR-OB-003) — values match today but the duplication is a single-source-rule fragility worth recording as an Active build check.
+</div>
+
+<h2>Pass 3 — HG7 Over-Specification</h2>
+
+<p>Both Panel C tracks ran HG7-CAT-1..6 across all 8 specs. All hits resolved as <code>[BORDERLINE]</code> under R6 strict criterion: schema illustrations in TOML (not in the executable-language list for HG7-CAT-3), config blocks under the 15-line HG7-CAT-6 threshold, regex strings below the 50% metacharacter-density threshold for HG7-CAT-2. <strong>No HG7 finding rises to Important.</strong></p>
+
+<p>One documentation note (not an HG7 fire): the <code>expected_log_command_match</code> example in <code>rule-authoring.md</code> §4.7 differs from §5.3 (§5.3 adds a <code>${captured}</code> template placeholder absent from §4.7's example). Worth aligning.</p>
+
+<h2>Borderline Filter Results</h2>
+
+<p>Not applicable — R6 strict criterion produces no <code>[BORDERLINE]</code> tags in panel output. The Pass 3 HG7 borderlines are an explicit category of the HG7 rules (drift-required-to-promote), not the R1 liberal-criterion borderlines that need synthesis filtering.</p>
+
+<h2>Methodological Observations (R6)</h2>
+
+<p><strong>Dual review continues to deliver value:</strong> 9 confirmed-by-both findings is up from 3 in R5. The calibrated track is anchoring less and catching new structural defects (CR-B-10, IM-C-05, IM-C-10, IM-C-11, IM-C-12 are calibrated-only); the blind track is finding contract-drift the calibrated track had checked off as resolved (CR-B-07, CR-B-08, CR-B-09, IM-B-18 are blind-only).</p>
+
+<p><strong>The single-source-contract pattern is now the dominant defect class.</strong> Every Critical interface-contract finding in this round is a contract restated in two specs that have drifted. 6 of the 14 Critical findings are shared-rule-29 violations. Shared rule 29 has been applied to 8 contracts in the GVM plugin itself (May 2026 migration). The gate-enforcement specs would benefit from the same migration: <code>PredicateResult</code> definition, <code>RuleManifest.tail_checks</code> spec, <code>BaselineState</code> type/wire-format relationship, polling defaults, <code>KNOWN_OUTCOMES</code> count.</p>
+
+<p><strong>Coverage-audit is systemically wrong.</strong> R5 surfaced this; R5-fix round closed individual rows but did not audit the document as a whole. R6 re-discovered the pattern across 7+ rows. The intervention is to either (a) regenerate coverage-audit from a script that parses requirements.md + spec ADR headers, or (b) promote a new build check (BC-4: coverage-audit-vs-requirements row consistency).</p>
+
+<p><strong>The framework now has 3 active build checks (BC-1, BC-2, BC-3) and at least 2 promotion candidates from R6 (coverage-audit consistency check; single-source-contract drift detector).</strong> The growing build-check list confirms the meta-pattern from R5: manual review is detection; the intervention is to ship mechanical checks.</p>
+
+<h2>Scores</h2>
+
+<table>
+<thead><tr><th>Dimension</th><th>R6</th><th>R5</th><th>R4</th><th>Trend</th></tr></thead>
+<tbody>
+<tr><td>Requirements coverage</td><td>3</td><td>3</td><td>3</td><td>flat — coverage-audit unresolved + GE-15 schema gap</td></tr>
+<tr><td>Interface contracts</td><td>3</td><td>4</td><td>3</td><td>down 1 — 7 critical contract-drift findings exposed deeper than R5</td></tr>
+<tr><td>Structural soundness</td><td>4</td><td>4</td><td>4</td><td>flat — lock-ordering gap closed conceptually, opened operationally (iter_records)</td></tr>
+<tr><td>Implementability</td><td>3</td><td>3</td><td>3</td><td>flat — R5 calibration items resolved; new missing-decision surface in cross-skill</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>3.25</strong></td><td>3.5</td><td>3.25</td><td>down 0.25 vs R5</td></tr>
+</tbody>
+</table>
+
+<h3>What prevents a higher score</h3>
+<ul>
+<li><strong>Requirements coverage stays at 3</strong> until coverage-audit.md is fully reconciled with requirements.md (Wiegers: traceability is the audit trail; an audit trail that lies is worse than no audit trail).</li>
+<li><strong>Interface contracts stays at 3</strong> until shared rule 29 is applied to the 6+ duplicated-contract sites named above (Keeling: contracts must have one canonical home).</li>
+<li><strong>Structural soundness stays at 4</strong> until the lock-ordering invariant covers all three lockable resources and <code>iter_records</code> locking is specified (Bass &amp; Kazman: availability tactics require synchronisation at every read of shared mutable state).</li>
+<li><strong>Implementability stays at 3</strong> until <code>session_start_ts</code> storage, polling defaults canonical home, GE-25 partition field, and <code>parallel-dispatch</code> cross-process clock semantics are decided (McConnell: developer should not need to invent decisions).</li>
+</ul>
+
+<h2>Next Steps</h2>
+
+<p>This skill MAY recommend per-finding disposition but MUST NOT decide. All Critical and Important findings above are pending user triage. The recommended pattern for this round:</p>
+<ol>
+<li><strong>Fix the 14 Critical findings before the next round.</strong> They are localised to specific spec sections; each is a 1–10 line edit. Estimated 1–2 hours of spec patching.</li>
+<li><strong>Run shared-rule-29 migration on gate-enforcement specs</strong> for the 6 duplicated-contract sites. This is a structural fix; it prevents future re-occurrences of CR-DUAL-03, CR-B-07, CR-B-08, CR-DUAL-05, IM-DUAL-01, IM-DUAL-03.</li>
+<li><strong>Promote BC-4 (coverage-audit row-vs-body consistency).</strong> R5 + R6 = 2 consecutive rounds with the same defect class. The mechanical check is straightforward: for every row in coverage-audit.md §3 and §5, grep requirements.md for the requirement ID and verify the row's summary matches a substring of the requirement body.</li>
+<li><strong>Defer the Implementability decision-gaps</strong> (IM-D-20 through IM-D-29) only if a written decision capture is added to the relevant ADR; do not let them migrate to runtime as discovered bugs.</li>
+</ol>
+
+<p class="summary gvm-attribution">Generated by <code>/gvm-design-review</code> R6 — 8 panels (4 calibrated + 4 blind), parallel dispatch, sonnet model. Synthesised against R1–R5 calibration history per shared rule 16.</p>
+
+</body>
+</html>

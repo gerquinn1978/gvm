@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Code Review 014 — P5-C06</title>
+<style>
+  body { font-family: et-book, Palatino, "Palatino Linotype", "Palatino LT STD", "Book Antiqua", Georgia, serif; max-width: 1000px; margin: 0 auto 4rem; padding: 1.5rem; color: #111; background: #fffff8; line-height: 1.5; }
+  h1, h2, h3 { font-weight: 400; line-height: 1.1; }
+  h1 { font-size: 2.4rem; margin-top: 1.5rem; }
+  h2 { font-size: 1.6rem; border-bottom: 1px solid #ccc; padding-bottom: .3rem; margin-top: 2.4rem; }
+  h3 { font-size: 1.2rem; margin-top: 1.6rem; }
+  p, li { max-width: 780px; }
+  code, pre { font-family: SF Mono, Menlo, monospace; font-size: 90%; }
+  pre { background: #f7f7f0; padding: .75rem 1rem; overflow-x: auto; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: .4rem .8rem; vertical-align: top; }
+  th { background: #f0f0e0; font-weight: 600; }
+  .verdict { background: #f7f7f0; border-left: 4px solid #669; padding: 1rem 1.4rem; margin: 1.5rem 0; }
+  .verdict-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: #669; }
+  .verdict-text { font-size: 1.4rem; margin: .4rem 0; }
+  .verdict-basis { font-size: .95rem; color: #444; }
+  .panel-summary { background: #f7f7f0; padding: .8rem 1.2rem; border-radius: 4px; }
+  .severity-important { background: #fef3c7; padding: 1rem 1.4rem; border-left: 4px solid #b45309; margin: 1rem 0; }
+  .severity-critical { background: #fee2e2; padding: 1rem 1.4rem; border-left: 4px solid #991b1b; margin: 1rem 0; }
+  .severity-minor { background: #f3f4f6; padding: .6rem 1rem; border-left: 4px solid #6b7280; margin: .6rem 0; }
+  .meta { font-size: .9rem; color: #555; }
+</style>
+</head>
+<body>
+
+<h1>Code Review 014 — P5-C06</h1>
+<p class="meta">Round 25 · 2026-05-27 · gate-enforcement · scope: P5-C06 (`24421ad`) — Slice Z final chunk (new-rule template + CLI, GE-21)</p>
+
+<div class="verdict">
+  <p class="verdict-label">Verdict (post-triage)</p>
+  <p class="verdict-text">Merge</p>
+  <p class="verdict-basis"><strong>Post-triage:</strong> 1 Critical · 2 Important · 0 Minor across 5 panels. User triage 2026-05-27 selected <strong>Fix now</strong> for all three findings; all fixes landed in the same review turn (CRT-C-1 OSError guard at <code>_scaffold_draft</code> call; IMP-B-1 message rewritten to <code>python -m gvm_hooks new-rule --finish</code> with parallel-site update to ADR-RA-010 prose + paired HTML; IMP-C-1 regex tightened + 3 regression tests added). Test suite: 1760 → 1764 passed (+4 regression tests; +1 invocation-form assertion on existing test). Smoke re-run exit 0 with new invocation string verified.</p>
+</div>
+
+<h2>Summary</h2>
+
+<table>
+  <thead><tr><th>Panel</th><th>Critical</th><th>Important</th><th>Minor</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>A — References &amp; Dependencies</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td>B — Contracts &amp; Interfaces</td><td>0</td><td>1</td><td>0</td><td>IMP-B-1 (open)</td></tr>
+    <tr><td>C — Logic &amp; Completeness</td><td>1</td><td>1</td><td>0</td><td>CRT-C-1, IMP-C-1 (open)</td></tr>
+    <tr><td>D — Naming &amp; Spec Compliance</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td>E — Stub Detection (honesty-triad)</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td><strong>Total</strong></td><td><strong>1</strong></td><td><strong>2</strong></td><td><strong>0</strong></td><td></td></tr>
+  </tbody>
+</table>
+
+<p>Round-24 criteria: STRICT (consumer-FAIL gate). Single-pass dispatch (no dual second-set) with rationale: scope is 195 LOC + 360 test LOC; the build-loop convergence already ran a self-review + 2 independent passes (final pass clean); dual-track adds marginal value at high cost for a chunk this size. Precedent: R10/R11/R16 same disposition.</p>
+
+<h2>Cross-cutting themes</h2>
+
+<p>Defensive-boundary completeness across <code>new_rule.py</code> filesystem entry points. The pass-2 build review caught and fixed two OSError boundary gaps (post-editor read; <code>_finish</code> append+unlink); pass-3 code review caught a third sibling that escaped both (<code>_scaffold_draft</code> at <code>main()</code> line 183). This is the BC-1 fix-propagation pattern recurring at a parallel site that the in-loop pass-2 reviewer did not enumerate. Direct evidence that rule 26 (parallel-site sweep) must enumerate all filesystem entry points in a module, not only the sites directly named by the prior pass.</p>
+
+<h2>Critical findings</h2>
+
+<div class="severity-critical">
+<h3>CRT-C-1 — <code>_scaffold_draft</code> OSError unguarded; <code>main()</code> returns uncontrolled exit code on write failure</h3>
+
+<p><strong>Severity:</strong> Critical &nbsp;·&nbsp; <strong>Panel:</strong> C — Logic &amp; Completeness &nbsp;·&nbsp; <strong>Experts:</strong> McConnell (defensive programming), Martin (structured error handling), Fagan (entry/exit criteria)</p>
+
+<p><strong>File:Line:</strong> <code>src/gvm_hooks/new_rule.py:68-71</code> (callee) + <code>src/gvm_hooks/new_rule.py:183</code> (caller)</p>
+
+<p><strong>Spec Reference:</strong> ADR-RA-010 mandates the no-editor fallback path "must not raise". Rule 25 (build-loop): exit codes contract per the prompt's API boundary table (0 / 1 / 2 only).</p>
+
+<p><strong>Issue:</strong> <code>_scaffold_draft()</code> calls <code>atomic_write_bytes(draft_path, ...)</code> which can raise <code>OSError</code> when the skill directory is read-only, disk is full, or permission is denied. The call at <code>main()</code> line 183 has no try/except. The exception propagates as an unhandled Python traceback to stderr and the process exits with a Python-controlled code (not 0, 1, or 2). Pass-2 build review fixed the equivalent gap at two parallel sites (post-editor read; <code>_finish</code> append+unlink) but did not enumerate this third site.</p>
+
+<p><strong>Consumer-failure path:</strong> CI scripts that branch on exit-code semantics (0 = OK; 1 = tool error; 2 = usage) get an uncontrolled exit code on a read-only skill directory — a realistic state on shared CI runners or skill directories owned by another user. The shell branch path is taken incorrectly and downstream automation either falls through or escalates wrongly.</p>
+
+<p><strong>Fix:</strong> wrap <code>_scaffold_draft(skill_path)</code> in <code>main()</code> in <code>try/except OSError</code>, write a structured <code>error: failed to scaffold draft at &lt;path&gt;: &lt;exc&gt;</code> to stderr, and <code>return 1</code>.</p>
+</div>
+
+<h2>Important findings</h2>
+
+<div class="severity-important">
+<h3>IMP-B-1 — No-editor message instructs the user to run <code>new-rule --finish</code> but no <code>new-rule</code> console script is registered</h3>
+
+<p><strong>Severity:</strong> Important &nbsp;·&nbsp; <strong>Panel:</strong> B — Contracts &amp; Interfaces &nbsp;·&nbsp; <strong>Experts:</strong> Keeling (interface contracts)</p>
+
+<p><strong>File:Line:</strong> <code>src/gvm_hooks/new_rule.py:132-136</code> (the <code>_no_editor_message</code> body)</p>
+
+<p><strong>Spec Reference:</strong> ADR-RA-010 specifies the fallback message verbatim and ADR-RA-010 §"CLI affordance" describes the canonical invocation as <code>python -m gvm_hooks new-rule</code>. <code>pyproject.toml</code> has no <code>[project.scripts]</code> table — there is no <code>new-rule</code> entry point on PATH.</p>
+
+<p><strong>Issue:</strong> The fallback message tells the user to <code>re-run `new-rule --finish &lt;path&gt;` to append</code>. <code>new-rule</code> is a python-module subcommand, not a bare executable. The verbatim instruction will fail with <code>command not found</code>. Two ways to honour the contract: (a) register a <code>new-rule</code> console script in pyproject; (b) emit <code>python -m gvm_hooks new-rule --finish &lt;path&gt;</code> in the fallback message. Option (b) matches how the rest of the framework's documentation refers to invocations (see <code>__main__.py:_USAGE</code>) — uniform with siblings.</p>
+
+<p><strong>Consumer-failure path:</strong> a headless-CI user (the exact audience the no-editor fallback exists for) copy-pastes the instruction and gets <code>command not found</code>. They either give up, or hunt the docs for the real invocation. The fallback path's mission is defeated by an instruction the user cannot execute.</p>
+
+<p><strong>Fix:</strong> change the message body to <code>python -m gvm_hooks new-rule --finish {draft_path}</code> (option b — uniform with sibling subcommand docs; no new pyproject surface).</p>
+
+<p><strong>Spec-text note:</strong> ADR-RA-010 prose contains the bare <code>new-rule --finish</code> phrasing too. Rule 26 (parallel-site sweep): if the code is fixed to <code>python -m gvm_hooks new-rule --finish</code>, the ADR's example block should be updated to match so the doc and the runtime emit the same string.</p>
+</div>
+
+<div class="severity-important">
+<h3>IMP-C-1 — <code>_PLACEHOLDER_RE</code> false-positives on <code>&lt;details&gt;</code> open tag and <code>&lt;https://...&gt;</code> autolinks</h3>
+
+<p><strong>Severity:</strong> Important &nbsp;·&nbsp; <strong>Panel:</strong> C — Logic &amp; Completeness &nbsp;·&nbsp; <strong>Experts:</strong> Fagan (path coverage), Beck (every behaviour has a test)</p>
+
+<p><strong>File:Line:</strong> <code>src/gvm_hooks/new_rule.py:33</code></p>
+
+<p><strong>Spec Reference:</strong> ADR-RA-010 <code>--finish</code> validates placeholders filled. A false-positive rejects legitimate filled drafts.</p>
+
+<p><strong>Issue:</strong> The regex <code>&lt;([^&lt;&gt;/!#][^&lt;&gt;]*)&gt;</code> filters leading <code>/</code> (catches <code>&lt;/details&gt;</code> close) but does NOT filter the open form. <code>details</code> satisfies <code>[^&lt;&gt;/!#][^&lt;&gt;]*</code>; <code>&lt;details&gt;</code> matches as a "placeholder". Similarly, Markdown autolinks like <code>&lt;https://example.com&gt;</code> in a Rationale block also match. An author who fills the template legitimately with a Markdown autolink or a collapsible HTML block sees <code>--finish</code> reject the draft.</p>
+
+<p>The existing test <code>test_find_placeholders_ignores_html_close_tags</code> asserts only the close-tag case — no test exercises the open-tag or autolink case. Beck: every behaviour needs a test; the open-tag and autolink cases have no negative-path test.</p>
+
+<p><strong>Consumer-failure path:</strong> an author writes <code>&lt;details&gt;&lt;summary&gt;edge case&lt;/summary&gt;...&lt;/details&gt;</code> inside the Rationale or Examples section of their filled draft. <code>--finish</code> returns exit 1 with <code>unfilled placeholders: 'details', 'summary'</code>. The author cannot proceed without rewriting their prose.</p>
+
+<p><strong>Fix:</strong> tighten the regex to require the placeholder content to start with a Unicode letter or contain a space (the canonical template placeholders are all multi-word: <code>&lt;short imperative title&gt;</code>, <code>&lt;one-sentence imperative...&gt;</code>). One safe form: <code>&lt;([A-Za-z][A-Za-z0-9 _-]*[ _-][A-Za-z0-9 _-]*)&gt;</code> — require at least one space/underscore/hyphen inside the angle brackets, which legitimately filters all template placeholders while rejecting bare HTML tags and autolink URLs. Add a regression test for <code>&lt;details&gt;</code> and <code>&lt;https://example.com&gt;</code>.</p>
+</div>
+
+<h2>Per-panel detail</h2>
+
+<h3>Panel A — References &amp; Dependencies</h3>
+<p>Pass 1 enumerated every import, path, and cross-reference. Pass 2 cross-checked <code>importlib.resources</code> against pyproject's <code>package-data</code> glob. All resolve correctly in both editable and wheel install modes. <code>atomic_write_bytes</code> keyword-only <code>mode</code> argument is honoured at both call sites. Zero findings.</p>
+
+<h3>Panel B — Contracts &amp; Interfaces</h3>
+<p>All seven documented CLI contract rows are correctly implemented in <code>new_rule.main()</code>. Exit codes 0 / 1 / 2 route correctly; stderr vs stdout placement matches the contract. EBT lint: the two monkeypatches in <code>test_main_editor_spawn_invokes_subprocess_and_appends_when_filled</code> (<code>subprocess.run</code>, <code>shutil.which</code>) are both at external OS boundaries — mock-budget compliant under ADR-MH-02 (wrapper-as-SUT for subprocess; <code>shutil.which</code> is filesystem PATH search). One finding: IMP-B-1 (above).</p>
+
+<h3>Panel C — Logic &amp; Completeness</h3>
+<p>Traced all 13 documented control-flow paths through <code>main()</code> and <code>_finish()</code>. Eleven terminate correctly with structured stderr + exit code. Two findings (above): CRT-C-1 unguarded <code>_scaffold_draft</code>; IMP-C-1 regex false-positive class. TDD-3 realistic-fixture variant <code>test_main_finish_handles_utf8_bom_nbsp_crlf</code> exercises BOM+NBSP+CRLF meaningfully (asserts NBSP round-trip survives via U+00A0 character) — parsing-domain mandate satisfied.</p>
+
+<h3>Panel D — Naming &amp; Spec Compliance</h3>
+<p>Glossary verification against ADR-RA-010: ten of ten canonical names match. The no-editor message wording matches the spec verbatim. <code>_cmd_new_rule</code> sibling-handler shape matches <code>_cmd_migrate</code> and <code>_cmd_precommit</code> (signature, lazy-import body, error routing). Zero findings.</p>
+
+<h3>Panel E — Stub Detection (honesty-triad)</h3>
+<p>Every function in <code>new_rule.py</code> has a complete non-placeholder body. <code>rule-template.md</code> is data, not code — its placeholder shape is the specification, not a deception; HS-5 does not apply. <code>_cmd_new_rule</code> is a two-line trampoline (delegation, not stub). The sole STUBS.md entry (<code>stubs/sessions_registry.py</code>, expiry 2026-08-31) is not expired and out of scope. Zero findings.</p>
+
+<h2>Realistic-fixture mandate (TDD-3)</h2>
+<p>P5-C06 touches the <strong>parsing</strong> domain (UTF-8 decode, template body read, placeholder regex). The chunk ships <code>test_main_finish_handles_utf8_bom_nbsp_crlf</code> exercising BOM + NBSP (U+00A0) + CRLF. Asserts include: exit 0; "Rule 11 — exotic" preserved; NBSP character survives the round-trip. Non-trivial assertions. <strong>Mandate satisfied.</strong></p>
+
+<h2>Capture-recapture estimation</h2>
+<p>R1-only; not computed at R25.</p>
+
+<h2>Borderline filter</h2>
+<p>N/A — R25 strict criterion; no <code>[BORDERLINE]</code> tags emitted.</p>
+
+<h2>Triage state</h2>
+<p>All 3 findings <strong>CLOSED</strong> (fix-now selected; fixes landed in same turn):</p>
+<ul>
+  <li><strong>CRT-C-1</strong> — FIXED. <code>new_rule.py:191-195</code> wraps <code>_scaffold_draft</code> in <code>try/except OSError</code>; returns 1 with structured stderr. Regression test <code>test_main_scaffold_failure_exits_1_with_structured_error</code> pins the contract via <code>monkeypatch</code> on <code>atomic_write_bytes</code> to raise <code>PermissionError</code>.</li>
+  <li><strong>IMP-B-1</strong> — FIXED. <code>_no_editor_message</code> now emits <code>python -m gvm_hooks new-rule --finish &lt;path&gt;</code>. Existing test assertion strengthened to require the canonical invocation form in stdout. Parallel-site sweep (rule 26): <code>specs/rule-authoring.md:386</code> ADR-RA-010 step 4 + paired HTML <code>specs/rule-authoring.html:671</code> updated to match.</li>
+  <li><strong>IMP-C-1</strong> — FIXED. <code>_PLACEHOLDER_RE</code> tightened to <code>&lt;([A-Za-z][A-Za-z0-9]*(?:[ _-][A-Za-z0-9][A-Za-z0-9]*)+)&gt;</code> (requires multi-token content). Three regression tests added: <code>test_find_placeholders_ignores_html_open_tags</code>, <code>test_find_placeholders_ignores_markdown_autolinks</code>, <code>test_find_placeholders_accepts_canonical_template_markers</code>.</li>
+</ul>
+
+<p><strong>Cross-cutting fix theme:</strong> CRT-C-1 reinforces the rule 26 parallel-site-sweep discipline. Build-loop pass-2 fixed the OSError boundary at two sites (post-editor read; <code>_finish</code> append+unlink); pass-3 code review caught the third sibling. The discipline now is: when fixing an OSError-class boundary defect, enumerate EVERY filesystem entry point in the module, not only the sites named by the prior reviewer. Build-check candidate for next round.</p>
+
+</body>
+</html>

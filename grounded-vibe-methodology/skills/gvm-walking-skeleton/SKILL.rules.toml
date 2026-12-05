@@ -1,0 +1,52 @@
+schema_version = 1
+description = "Attestation rules for /gvm-walking-skeleton (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge boundary-selection quality, provider choice, or skeleton design (that stays with the LLM and the practitioner via AskUserQuestion). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 4 — paired boundaries.md + boundaries.html before approval. Attests
+# the pairing EXISTED (a Write to boundaries.md was followed by a Write to
+# boundaries.html within the window), mirroring the proven
+# code-review-findings-sidecar-paired shape. Does not judge row content,
+# completeness, or correctness of the boundary registry — Hard Gates 1-3 stay
+# judgement-only (negative/enum/completeness checks not expressible as a
+# single mechanical predicate).
+[[rules]]
+name = "walking-skeleton-boundaries-paired-md-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "boundaries.md <-> boundaries.html"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: every Write to project-root boundaries.md must be followed by a Write to boundaries.html within 20 Writes. Verifies the pairing was produced before approval; does not judge row content or completeness."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "boundaries.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Phase 1 — Prereq check. Attests the precondition the skill's own gate
+# states ("refuses to start when specs/cross-cutting.md is missing"): the
+# cross-cutting spec exists somewhere in the session that produced a
+# walking-skeleton output. Verifies the precondition's trace holds; does
+# not judge whether the spec's boundary declarations are complete or
+# correct (that is Hard Gate 1, judgement-only).
+[[rules]]
+name = "walking-skeleton-requires-cross-cutting-spec"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/cross-cutting.md (prereq)"
+source_section = "Phase 1 — Prereq check"
+description = "Phase 1 attestation: specs/cross-cutting.md must exist at Stop — the skeleton wires boundaries the spec declared. Verifies the precondition holds; does not judge spec content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "specs/cross-cutting.md"
+must_exist = true

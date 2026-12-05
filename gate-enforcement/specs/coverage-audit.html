@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coverage Audit — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <p style="font-size: 0.9rem; color: #888; margin-bottom: 1rem;"><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14 · <strong>Requirements source:</strong> <code>requirements/requirements.md</code> (45 reqs after design-review-001 fixes 2026-05-14) · <strong>Specs scope:</strong> all six files under <code>specs/</code></p>
+
+  <h1>Coverage Audit — Requirements ↔ Specs Traceability</h1>
+  <p>Maps every requirement ID to the spec section(s) addressing it. Flags zero-coverage gaps and orphan spec sections.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>1. Domain 1 — Runtime Substrate (GE-1..GE-13)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Req</th>
+        <th>Spec coverage</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>GE-1</td>
+        <td>Hook runtime intercepts PreToolUse / PostToolUse / Stop on Claude Code; runtime-substrate ASR-RT-1; ADR-RT-002 stage 1; ADR-RT-003 (CanonicalEvent.kind enum)</td>
+      </tr>
+      <tr>
+        <td>GE-2</td>
+        <td>Manifest loaded at skill entry; explicit opt-in/out marker required; runtime-substrate ADR-RT-008b (no implicit allow); ADR-RT-002 stage 2 (skill resolution); rule-authoring ADR-RA-002</td>
+      </tr>
+      <tr>
+        <td>GE-3</td>
+        <td>Enforcement actions block / warn on violation; runtime-substrate ADR-RT-005 (enforcement matrix); rule-authoring ADR-RA-001 (enforcement field)</td>
+      </tr>
+      <tr>
+        <td>GE-4</td>
+        <td>Fail-closed default on predicate / enforcement exception; runtime-substrate ADR-RT-005 (matrix); ADR-RT-008b (no implicit allow)</td>
+      </tr>
+      <tr>
+        <td>GE-5</td>
+        <td>Per-rule <code>on_error="continue"</code> opt-in; runtime-substrate ADR-RT-005 row 4 + combination matrix</td>
+      </tr>
+      <tr>
+        <td>GE-6</td>
+        <td>Append-only audit log of every rule evaluation; runtime-substrate ADR-RT-011 (one-record-per-rule-evaluation); ADR-RT-006 (write semantics); observability ADR-OB-001 (schema)</td>
+      </tr>
+      <tr>
+        <td>GE-7</td>
+        <td>Predicate library covers eight common patterns; rule-authoring ADR-RA-005 (table) + §4.1..4.8 schemas</td>
+      </tr>
+      <tr>
+        <td>GE-8</td>
+        <td>Predicates implement defined pure-function signature; cross-cutting §4.3 (PredicateResult); runtime-substrate ADR-RT-004 (signature constraint); ADR-RT-008 (AST lint)</td>
+      </tr>
+      <tr>
+        <td>GE-9</td>
+        <td>Predicates unit-testable in isolation; cross-cutting §4.3; runtime-substrate ADR-RT-004 (pure-function rule); cross-cutting ADR-CC-007 (pytest)</td>
+      </tr>
+      <tr>
+        <td>GE-10</td>
+        <td>Custom predicates registrable from project-local Python; rule-authoring ADR-RA-006</td>
+      </tr>
+      <tr>
+        <td>GE-11</td>
+        <td>Stop event runs declared exit assertions (within-skill Stop-event predicates querying audit log; distinct from cross-skill tail-checks per GE-28); runtime-substrate §4.3 (Stop-hook exit assertions semantics); rule-authoring ADR-RA-003 (event grammar — declaration form for <code>event="Stop"</code>)</td>
+      </tr>
+      <tr>
+        <td>GE-12</td>
+        <td>Exit assertion failure surfaced with state and source pointer; runtime-substrate ADR-RT-005 (failure surface + stderr format); ADR-RT-002 stage 6 (emit_decision)</td>
+      </tr>
+      <tr>
+        <td>GE-13</td>
+        <td>Exit assertions reference accumulated audit-log state; runtime-substrate §4.3 (Stop-hook query); observability ADR-OB-002 (iter_records API)</td>
+      </tr>
+      <tr>
+        <td>GE-32</td>
+        <td>Manifest-disappearance detection (registry); explicit opt-out marker required; runtime-substrate ADR-RT-009 (registry); ADR-RT-008b (opt-out states)</td>
+      </tr>
+      <tr>
+        <td>GE-35</td>
+        <td>Global cross-cutting rules manifest (plugin-wide enforcement); runtime-substrate ADR-RT-018 (global-manifest discovery + composition/precedence; sibling of contract-registry ADR-CS-003); implementation-guide Phase 41 / Slice K (P41-C01 discovery, P41-C02 composition, P41-C03 default-manifest+CLI, P41-C04 cross-cutting-rule migration); tests TC-GE-35-01..08</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Coverage:</strong> 15/15 (Domain 1 includes GE-32 + GE-35 — see corrected totals in §6).</p>
+
+  <h2>2. Domain 2 — Rule Authoring (GE-14..GE-23)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Req</th>
+        <th>Spec coverage</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>GE-14</td>
+        <td>Mechanically-enforceable rules use (event, predicate, enforcement) schema across all rule-bearing files; rule-authoring ADR-RA-001 (TOML schema); ADR-RA-007 (rule-bearing file scope)</td>
+      </tr>
+      <tr>
+        <td>GE-15</td>
+        <td>Rules declare gated artefact / tool and failure-mode classification; rule-authoring ADR-RA-001 (per-rule keys <code>gated_artefact_or_tool</code> + <code>failure_mode</code> — DR6-C2); observability §5.1 / ADR-OB-001 (<code>failure_mode</code> carried into the audit record)</td>
+      </tr>
+      <tr>
+        <td>GE-16</td>
+        <td>Every SKILL.md has a companion rule-manifest file; rule-authoring ADR-RA-001 (SKILL.rules.toml at skill root); ADR-RA-002 (SKILL.no-rules marker); runtime-substrate ADR-RT-002 stage 2</td>
+      </tr>
+      <tr>
+        <td>GE-17</td>
+        <td>Manifest human-readable / hand-editable / git-diff readable; cross-cutting ADR-CC-002 (TOML); rule-authoring ADR-RA-001</td>
+      </tr>
+      <tr>
+        <td>GE-18</td>
+        <td>Per-rule manifest configuration support (predicate type, predicate-specific args, enforcement, on_error override); rule-authoring ADR-RA-001 (per-rule key table); ADR-RA-005 (predicate-type registry)</td>
+      </tr>
+      <tr>
+        <td>GE-19</td>
+        <td>Migration script generates draft manifests from prose Hard Gates; rule-authoring ADR-RA-009</td>
+      </tr>
+      <tr>
+        <td>GE-20</td>
+        <td>Per-skill migration report (auto / judgement / ambiguous); rule-authoring ADR-RA-009b</td>
+      </tr>
+      <tr>
+        <td>GE-21</td>
+        <td>Rule-authoring template required for new rules; rule-authoring ADR-RA-010</td>
+      </tr>
+      <tr>
+        <td>GE-22</td>
+        <td>Pre-commit hook flags mechanical-sounding contracts without manifest; rule-authoring ADR-RA-011 (Check 1)</td>
+      </tr>
+      <tr>
+        <td>GE-23</td>
+        <td>Pre-commit hook flags manifest entries pointing at non-existent rules; rule-authoring ADR-RA-011 (Check 2)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Coverage:</strong> 10/10.</p>
+
+  <h2>3. Domain 3 — Observability (GE-24..GE-27)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Req</th>
+        <th>Spec coverage</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>GE-24</td>
+        <td>End-of-run summary surfaces evaluations / verdicts / actions / assertions inline at skill completion; observability ADR-OB-004 (automatic end-of-run summary; 8-step construction by <code>summary.py</code>, DR5-C6)</td>
+      </tr>
+      <tr>
+        <td>GE-25</td>
+        <td>End-of-run summary distinguishes pass-throughs (vacuous passes) from active passes; observability ADR-OB-004 step 4 (partition logic); cross-cutting §4.3 <code>PredicateResult.pass_kind</code> field (the runtime field that powers the partition)</td>
+      </tr>
+      <tr>
+        <td>GE-26</td>
+        <td>Audit-query script answers historical questions over the audit log; observability ADR-OB-002 (<code>iter_records</code> filters); ADR-OB-004 (<code>audit tail</code>, <code>audit grep</code> CLI subcommands)</td>
+      </tr>
+      <tr>
+        <td>GE-27</td>
+        <td>Drift signals: stopped-firing + degrading (with numeric thresholds); observability ADR-OB-003</td>
+      </tr>
+      <tr>
+        <td>GE-27a</td>
+        <td>Drift threshold configurability via config.toml <code>[drift]</code> table; observability ADR-OB-003 (configurability paragraph + config.py extension)</td>
+      </tr>
+      <tr>
+        <td>GE-33</td>
+        <td>LLM-actor visibility surface (per-turn context injection of recent warn/block/error records); observability ADR-OB-006 (decision); §4.3 (data flow); §5.5 (<code>visibility.collect</code> / <code>VisibilityPayload</code> / <code>VisibilityRow</code> contracts + <code>gvm-hooks visibility emit|confirm-ready</code> CLI); runtime-substrate ADR-RT-016 (<code>UserPromptSubmit</code> event wiring); cross-cutting §4.5 (<code>[visibility].lookback_duration</code> config key)</td>
+      </tr>
+      <tr>
+        <td>GE-34</td>
+        <td>Block-mode promotion-safety precondition (no warn→block until visibility ready); runtime-substrate ADR-RT-017 (manifest-load guard + registry schema bump v1→v2); cross-cutting §4.5 (<code>[visibility].surface_ready</code> config key); observability §5.5 (<code>gvm-hooks visibility confirm-ready</code> is the only sanctioned path to the flag)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Coverage:</strong> 7/7 (was 5/5; +GE-33 + GE-34 promoted from <code>requirements.md</code> on 2026-05-24 in response to the P6-C06-audit dogfood discovery).</p>
+
+  <h2>4. Domain 4 — Cross-Skill Contracts (GE-28..GE-31, GE-36)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Req</th>
+        <th>Spec coverage</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>GE-28</td>
+        <td>Tail-check verifies downstream artefact contract on Stop; <code>specs/cross-skill-contracts.md</code> ADR-CS-001 (declaration), ADR-CS-002 (execution), ADR-CS-002b (baselines)</td>
+      </tr>
+      <tr>
+        <td>GE-29</td>
+        <td>Tail-check result recorded in audit log + end-of-run summary; <code>specs/cross-skill-contracts.md</code> ADR-CS-002 (audit emission), ADR-CS-006 (outcome enum extension)</td>
+      </tr>
+      <tr>
+        <td>GE-30</td>
+        <td>Contract registry declares producer/consumer artefact pairs; <code>specs/cross-skill-contracts.md</code> ADR-CS-003 (registry file format)</td>
+      </tr>
+      <tr>
+        <td>GE-31</td>
+        <td>Consuming skill blocked when upstream tail-check failed; <code>specs/cross-skill-contracts.md</code> ADR-CS-004 (consumer-block + accept-stale override)</td>
+      </tr>
+      <tr>
+        <td>GE-36</td>
+        <td>Consumer-block wait adapts to a busy (currently-running) producer; <code>specs/cross-skill-contracts.md</code> ADR-CS-007 (producer-session-started emission + busy-producer consumer matching), ADR-CS-006 (+<code>producer-session-started</code> outcome), ADR-CS-004 step 5.3 (consumer extension); <code>cross-cutting.md §4.4</code> (outcome set); <code>implementation-guide.md</code> P7-C10c + §3 wiring row; tests TC-GE-36-01..06</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Coverage:</strong> 5/5 (GE-36 added 2026-06-04 — busy-producer extension of GE-31, traced to ADR-CS-007 + TC-GE-36-01..06).</p>
+
+  <h2>5. Non-Functional Requirements (GE-N1..GE-N13)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Req</th>
+        <th>Spec coverage</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>GE-N1</td>
+        <td>Latency ≤200ms p95; cross-cutting §2 ASR-CC-2; runtime-substrate ASR-RT-1, ADR-RT-001 (cold-start budget)</td>
+      </tr>
+      <tr>
+        <td>GE-N2</td>
+        <td>Determinism; cross-cutting ASR-CC-1; runtime-substrate ADR-RT-004, ADR-RT-008</td>
+      </tr>
+      <tr>
+        <td>GE-N3</td>
+        <td>Schema and manifest hand-editable in a text editor without specialised tooling; cross-cutting ADR-CC-002 (TOML chosen for hand-editability); rule-authoring ADR-RA-001 (flat per-rule schema); cross-skill-contracts ADR-CS-003 (registry hand-editability rationale)</td>
+      </tr>
+      <tr>
+        <td>GE-N4</td>
+        <td>Audit fidelity (every evaluation logged, passes included); runtime-substrate ADR-RT-011 (one-record-per-rule-evaluation)</td>
+      </tr>
+      <tr>
+        <td>GE-N5</td>
+        <td>Host-adapter isolation (grep-verifiable); cross-cutting ADR-CC-005 (layout); runtime-substrate ADR-RT-003</td>
+      </tr>
+      <tr>
+        <td>GE-N6</td>
+        <td>Runtime is inspection-only; does not modify project files outside enforcement; runtime-substrate ADR-RT-002 (dispatch pipeline; stages 0, 1, 2, 5 are pure; stages 1.5, 3, 4, 6 have explicit side effects — all under <code>~/.claude/gvm/</code>); architecture-overview §1 (C4 diagram enumerates all framework-managed files under <code>~/.claude/gvm/</code>)</td>
+      </tr>
+      <tr>
+        <td>GE-N7</td>
+        <td>Audit-log integrity; cross-cutting ADR-CC-003, ADR-CC-004; runtime-substrate ADR-RT-006</td>
+      </tr>
+      <tr>
+        <td>GE-N8</td>
+        <td>Audit-log corruption detection on append; runtime-substrate ADR-RT-006 (verify_tail)</td>
+      </tr>
+      <tr>
+        <td>GE-N9</td>
+        <td>Concurrent-write atomicity; cross-cutting ADR-CC-004; runtime-substrate ADR-RT-006 (flock window)</td>
+      </tr>
+      <tr>
+        <td>GE-N10</td>
+        <td>Config-path validation + first-seen warning; runtime-substrate ADR-RT-008c</td>
+      </tr>
+      <tr>
+        <td>GE-N11</td>
+        <td><code>status --exit-on-error</code> active surfacing; runtime-substrate ADR-RT-012; observability ADR-OB-004</td>
+      </tr>
+      <tr>
+        <td>GE-N12</td>
+        <td>Automatic 100 MB rotation with async gzip; observability ADR-OB-005</td>
+      </tr>
+      <tr>
+        <td>GE-N13</td>
+        <td>Concurrent-read concurrency — shared lock for <code>iter_records</code> consumers; observability ADR-OB-002 (<code>acquire_lock</code> parameter; shared-lock semantics on POSIX via <code>_platform.acquire_shared_lock</code>); ✓ shipped P3-C04b (R13 C-4 fix — was missing from prior coverage-audit)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Coverage:</strong> 13/13 (NFR section now contains GE-N1..GE-N13 after R13 C-4 fix added GE-N13; was stale at 12/12 from before requirements promotion).</p>
+
+  <h2>6. Cross-Cutting Totals</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Requirement set</th>
+        <th>Count</th>
+        <th>Covered</th>
+        <th>Gap</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Domain 1 Runtime</td>
+        <td>15 (incl. GE-32, GE-35)</td>
+        <td>15</td>
+        <td>0</td>
+      </tr>
+      <tr>
+        <td>Domain 2 Authoring</td>
+        <td>10</td>
+        <td>10</td>
+        <td>0</td>
+      </tr>
+      <tr>
+        <td>Domain 3 Observability</td>
+        <td>7 (incl. GE-27a, GE-33, GE-34)</td>
+        <td>7</td>
+        <td>0</td>
+      </tr>
+      <tr>
+        <td>Domain 4 Cross-skill</td>
+        <td>5 (incl. GE-36)</td>
+        <td>5</td>
+        <td>0</td>
+      </tr>
+      <tr>
+        <td>NFRs</td>
+        <td>13 (incl. GE-N10, GE-N11, GE-N12, GE-N13)</td>
+        <td>13</td>
+        <td>0</td>
+      </tr>
+      <tr>
+        <td><strong>Total</strong></td>
+        <td><strong>50</strong></td>
+        <td><strong>50</strong></td>
+        <td><strong>0</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>7. Orphan Spec Sections — resolved</h2>
+  <p>The previous orphan trail (ADR-RT-008c, ADR-RT-009, ADR-RT-012 not tracing to any requirement) is closed as of the 2026-05-14 requirements promotion:</p>
+  <ul>
+    <li><strong>ADR-RT-008c</strong> ↔ <strong>GE-N10</strong> (config-path validation + first-seen warning).</li>
+    <li><strong>ADR-RT-009</strong> ↔ <strong>GE-32</strong> (manifest-disappearance detection; registry).</li>
+    <li><strong>ADR-RT-012</strong> ↔ <strong>GE-N11</strong> (<code>status --exit-on-error</code> active surfacing).</li>
+  </ul>
+
+  <p>Zero remaining orphans.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>8. Outstanding Open Questions</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>OQ</th>
+        <th>Status</th>
+        <th>Resolution</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>OQ-1</td>
+        <td>Resolved</td>
+        <td>Manifest format — TOML — cross-cutting ADR-CC-002</td>
+      </tr>
+      <tr>
+        <td>OQ-2</td>
+        <td>Resolved</td>
+        <td>Audit-log path — <code>~/.claude/gvm/hook-audit.jsonl</code> — cross-cutting ADR-CC-003</td>
+      </tr>
+      <tr>
+        <td>OQ-3</td>
+        <td>Resolved</td>
+        <td>Skill-id discovery — Skill folder name — cross-cutting ADR-CC-008, architecture-overview §3.1</td>
+      </tr>
+      <tr>
+        <td>OQ-4</td>
+        <td>Resolved</td>
+        <td>Predicate filesystem access — Read-only via <code>path</code> / <code>path_glob</code> / <code>path_in_payload</code>; no <code>..</code> traversal — rule-authoring ADR-RA-007</td>
+      </tr>
+      <tr>
+        <td>OQ-5</td>
+        <td>Resolved</td>
+        <td>Self-enforcement — Framework ships own <code>SKILL.rules.toml</code>; same runtime — architecture-overview §3.4</td>
+      </tr>
+      <tr>
+        <td>OQ-6</td>
+        <td>Resolved</td>
+        <td>Rule-bearing-file enumeration — Any *.md under skill tree (SKILL.md + references/**/*.md) — rule-authoring ADR-RA-007</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>All 6 OQs resolved in specs.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>9. Verdict</h2>
+  <p><strong>Coverage:</strong> 50/50 requirements traced (49 + GE-36 added 2026-06-04, traced to cross-skill-contracts ADR-CS-007 + implementation-guide P7-C10c + TC-GE-36-01..06). Zero coverage gaps. Zero orphans. All 6 open questions resolved. Design-review-001 critical and important findings have been actioned: GE-N1 latency relaxed to ≤200ms; GE-2 amended to explicit opt-in/opt-out; rotation promoted to GE-N12 (removed OOS-6); drift configurability split into GE-27a; Domain 2 (GE-19/20/21/22/23) gained ADR-RA-009/009b/010/011 in rule-authoring.md. GE-N13 (R13 C-4) and GE-33/GE-34 (2026-05-24 P6-C06-audit dogfood discovery) added to Domain 3 + NFRs.</p>
+  <p><strong>Recommended next step:</strong> <code>/gvm-design-review</code> (optional) or proceed directly to <code>/gvm-build</code>.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>Changelog</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Change</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>2026-06-04</td>
+        <td><strong>GE-36 traced (busy-producer extension of GE-31).</strong> Domain 4 coverage row added: GE-36 → cross-skill-contracts ADR-CS-007 (producer-session-started emission + busy-producer consumer matching) + ADR-CS-006 (+outcome) + ADR-CS-004 step 5.3 + cross-cutting §4.4 + implementation-guide P7-C10c &amp; §3 wiring row + tests TC-GE-36-01..06. §4 header → <code>(GE-28..GE-31, GE-36)</code>. §6 totals: Domain 4 4→5, Total 49→50. §9 Verdict 49/49→50/50. No orphans — ADR-CS-007 traces back to GE-36; GE-36 traces forward to ADR-CS-007 and TC-GE-36-01..06. The consumer side (ADR-CS-004 step 5.3 / DR5-I12) pre-existed; ADR-CS-007 supplies the previously-unspecified producer-side liveness signal. | GE-36 promoted 2026-06-04 (P7-C10c) through <code>/gvm-requirements</code> → <code>/gvm-test-cases</code> → <code>/gvm-tech-spec</code> per shared rule 27.</td>
+      </tr>
+      <tr>
+        <td>2026-05-29</td>
+        <td><strong>GE-35 traced (coverage re-confirm pass).</strong> Domain 1 coverage row added: GE-35 (global cross-cutting rules manifest) → runtime-substrate ADR-RT-018 + implementation-guide Phase 41 / Slice K (P41-C01..C04) + tests TC-GE-35-01..08. §6 totals: Domain 1 14→15, Total 48→49. §9 Verdict 48/48→49/49. No orphans introduced — ADR-RT-018 and Phase 41 each trace back to GE-35; GE-35 traces forward to both. Closes the requirement↔design↔test loop opened when GE-35 was promoted ahead of its design (ADR-RT-018 + Phase 41 were authored during the 2026-05-29 propagation scoping before GE-35 existed, matching the GE-33/34 pattern). | <code>/gvm-tech-spec</code> coverage re-confirm after GE-35 + TC-GE-35 promoted through the full pipeline (shared rule 27).</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>R11 confirmation re-review fix applied (SP-R11-A1 Minor).</strong> §9 Verdict paragraph said "45/45 requirements traced" — stale by 3 (was the pre-GE-N13/GE-33/GE-34 count). The §6 totals table at 48/48 is authoritative; the §9 prose diverged. Now consistent at 48/48. | R11 Panel A — coverage metric whose summary count diverges from its supporting table is not actionable; the consumer cannot know which row to trust without cross-referencing both.</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>GE-33 + GE-34 promoted to <code>requirements.md</code> and traced to specs.</strong> Domain 3 coverage row extended with two new entries: GE-33 → observability ADR-OB-006 + §4.3 + §5.5 + runtime-substrate ADR-RT-016 + cross-cutting §4.5; GE-34 → runtime-substrate ADR-RT-017 + cross-cutting §4.5 + observability §5.5. Cross-Cutting Totals: 46→48 (Domain 3: 5→7). Test traceability extended: TC-GE-33-01/02/03 + TC-GE-34-01/02/03 ship in <code>test-cases/test-cases.md</code> (2026-05-24 changelog row there). No orphans introduced; every new ADR / module is referenced by at least one requirement. | P6-C06-audit dogfood discovery surfaced the LLM-as-actor visibility gap (the live triage-bypass rule was firing <code>warn</code> records invisible to the LLM agent). The framework was reproducing the phantom-gate failure mode it exists to prevent; the visibility surface closes the loop, and the block-mode promotion-safety precondition prevents the gap's worst consequence (a <code>block</code> mode rule rejecting the agent's tool call with no actionable feedback).</td>
+      </tr>
+      <tr>
+        <td>2026-05-14</td>
+        <td>Initial audit. 40/40 covered; 3 orphans for future promotion.</td>
+      </tr>
+      <tr>
+        <td>2026-05-22</td>
+        <td>Phase 9 extended (P9-C02 dispatch_e2e test migration, P9-C03 <code>_atomic_write</code> extraction) and Phase 10 added (P10-C01 reference-integrity predicate + P10-C02 self-application — both Deferred). No new requirements: P9-C02 traces to existing GE-4/GE-5/GE-18; P9-C03 is a pure DRY refactor; P10-C01/C02 are Deferred and will trace to a new requirement when prerequisites land — surfaced for <code>/gvm-requirements</code> next round. Coverage still 40/40.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+</body>
+</html>

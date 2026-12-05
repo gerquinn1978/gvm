@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Enforcement — Design Review R13</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
+
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 640px;
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 640px;
+    }
+
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
+
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
+
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
+
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
+
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+    }
+
+    /* ── Sidenotes (Right Margin) ── */
+    .sidenote {
+      float: right;
+      clear: right;
+      width: 220px;
+      margin-right: -260px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #666;
+      padding-left: 1rem;
+      border-left: 2px solid #e0e0e0;
+    }
+
+    /* ── Tables (Few's principles) ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+    }
+
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      color: #111;
+    }
+
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
+
+    /* ── Inline Code ── */
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
+
+    /* ── Verdict Box ── */
+    .verdict {
+      border: 2px solid #333;
+      padding: 1.2rem 1.5rem;
+      margin: 2rem 0;
+      max-width: 640px;
+    }
+
+    .verdict-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 0.3rem;
+    }
+
+    .verdict-text {
+      font-size: 1.3rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.4rem;
+    }
+
+    .verdict-basis {
+      font-size: 0.88rem;
+      color: #555;
+      max-width: 640px;
+    }
+
+    .verdict.caveats { border-color: #e67e22; background: #fef8f0; }
+    .verdict.caveats .verdict-text { color: #e67e22; }
+
+    /* ── Score Card ── */
+    .score-card {
+      background: #f7f7f0;
+      border: 2px solid #333;
+      padding: 1.5rem 2rem;
+      margin: 2rem 0;
+      max-width: 640px;
+      text-align: center;
+    }
+
+    .overall-score {
+      font-size: 2.4rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.8rem;
+    }
+
+    .score-breakdown {
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .score-item {
+      font-size: 0.88rem;
+      color: #555;
+    }
+
+    /* ── Issue Blocks ── */
+    .issue {
+      border-left: 3px solid;
+      padding: 0.8rem 1rem;
+      margin: 0.8rem 0;
+      max-width: 640px;
+    }
+
+    .issue.critical {
+      border-left-color: #c0392b;
+      background: #fdf0ef;
+    }
+
+    .issue.important {
+      border-left-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .issue.minor {
+      border-left-color: #7f8c8d;
+      background: #f7f7f4;
+    }
+
+    .issue-title {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-detail {
+      font-size: 0.92rem;
+      color: #555;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-location {
+      font-size: 0.78rem;
+      color: #999;
+      font-style: italic;
+    }
+
+    /* ── GVM Attribution ── */
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+      .sidenote {
+        float: none;
+        width: 100%;
+        margin: 0.8rem 0;
+        padding: 0.6rem 0 0.6rem 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">2026-05-15 — Design Review Round 13</p>
+    <h1>Gate Enforcement — Design Review R13</h1>
+    <p class="subtitle">Vertical-slice replan revision. Verdict: Build with caveats. Overall score: 6.0/10.</p>
+
+    <h2 id="verdict">Verdict</h2>
+    <div class="verdict caveats">
+      <div class="verdict-label">Verdict</div>
+      <div class="verdict-text">Build with caveats</div>
+      <p class="verdict-basis">The slice queue is structurally sound and represents a step up from R12's 4.0 score. But Slice A — the next slice to ship — has a Critical structural gap that blocks its live-verification success criterion: the rule fires on Stop events, but the P1-C03 stub host adapter does not parse Stop events, and the P7-C01 full adapter is demand-driven (not in Slice A's required parts). The plan demands an event the runtime cannot produce. Three other Critical findings concern overclaimed coverage in Slice A's "Must reqs covered" cell. Do not start /gvm-build P6-C05 until these are addressed.</p>
+    </div>
+
+    <h2 id="scores">Scores (out of 10)</h2>
+    <table>
+      <caption>Table 1 — Design review scores by panel (calibrated + blind)</caption>
+      <thead>
+        <tr>
+          <th>Panel</th>
+          <th>Calibrated</th>
+          <th>Blind</th>
+          <th>Average</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>A — Requirements Coverage</td>
+          <td>6</td>
+          <td>6</td>
+          <td>6</td>
+        </tr>
+        <tr>
+          <td>B — Interface Contracts</td>
+          <td>7</td>
+          <td>4</td>
+          <td>5.5</td>
+        </tr>
+        <tr>
+          <td>C — Structural Soundness</td>
+          <td>7</td>
+          <td>6</td>
+          <td>6.5</td>
+        </tr>
+        <tr>
+          <td>D — Implementability</td>
+          <td>6</td>
+          <td>6</td>
+          <td>6</td>
+        </tr>
+        <tr>
+          <td><strong>Overall</strong></td>
+          <td colspan="2"></td>
+          <td><strong>6.0</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>This is the highest design score across all rounds (R1–R7 averaged 4.50). The replan resolves the systemic structural failure of prior rounds; remaining defects are specific scope-and-contract gaps, not architectural failure.</p>
+
+    <h2 id="critical-findings">Critical Findings</h2>
+    <p>Seven critical findings block progression to build. Each must be resolved before /gvm-build P6-C05 begins.</p>
+
+    <div class="issue critical">
+      <div class="issue-title">C-1 — Stop event not parsed by stub host adapter; Slice A's live rule unreachable</div>
+      <p class="issue-detail"><code>specs/implementation-guide.md:242</code> says stub parses "PreToolUse:Read + PostToolUse:Write only". Slice A's rule uses <code>event = "Stop"</code>. P7-C01 (full adapter) is demand-driven, not in Slice A's required parts.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Extend P1-C03 stub to parse Stop events (minimal: handle <code>hook_event_name = "Stop"</code> returning <code>CanonicalEvent(kind="Stop", tool=None, args={}, session_id=...)</code>) OR explicitly lift partial P7-C01 in Slice A.</p>
+      <div class="issue-location">specs/implementation-guide.md:242</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-2 — GE-11/12/13 mis-attributed to Slice A</div>
+      <p class="issue-detail"><code>specs/implementation-guide.md:158</code> claims GE-11, GE-12, GE-13 covered by Slice A's "Stop-event predicate + audit-log query + stderr surface". But <code>status.py</code> + <code>summary.py</code> are read-display surfaces, not exit-assertion executors. GE-12 is partially shipped by P2-C08 emit_decision stage 6.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Move GE-11/12/13 to Slice I's coverage cell (alongside GE-28/29) where P7-C09 actually executes tail-checks; mark the dispatch-pipeline-emit portion of GE-12 as shipped.</p>
+      <div class="issue-location">specs/implementation-guide.md:158</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-3 — GE-26 audit-query interface has no named slice</div>
+      <p class="issue-detail"><code>specs/implementation-guide.md:158</code> claims GE-26 covered by Slice A. GE-26 requires last-N-days, by-skill, trend queries — these are <code>audit</code> subcommand operations. Slice A explicitly defers <code>audit</code>/<code>drift</code>/<code>archives</code> subcommands (line 198). <code>iter_records</code> is a building block, not the user-facing query interface.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Add a new slice (or extend Slice A) with the <code>audit</code> subcommand named as a required part.</p>
+      <div class="issue-location">specs/implementation-guide.md:158, 198</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-4 — GE-N13 missing from all tracking artefacts</div>
+      <p class="issue-detail"><code>requirements/requirements.md:262</code> declares GE-N13 (concurrent-read shared-lock) as Must. <code>specs/coverage-audit.md</code> §5 NFR table lacks the row; total reads "12/12 NFRs" (should be 13/13). <code>impl-guide</code> §2.2 has no Shipped annotation for GE-N13. The code is shipped (P3-C04b shared-lock); the tracking is missing.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Add GE-N13 to <code>coverage-audit.md</code>, mark Shipped in <code>impl-guide</code>, add TC-GE-N13-01 to test-cases summary.</p>
+      <div class="issue-location">requirements/requirements.md:262; specs/coverage-audit.md; specs/implementation-guide.md §2.2</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-5 — write_end_of_run_summary signature not declared in observability.md</div>
+      <p class="issue-detail">Wiring matrix <code>specs/implementation-guide.md:370</code> references <code>gvm_hooks.observability.summary.write_end_of_run_summary</code> but <code>observability.md</code> never declares the function signature. ADR-OB-004 describes the 8-step construction but no §5.x entry for <code>summary.py</code>. Builder has no contract.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Add API boundary declaration to observability §5.</p>
+      <div class="issue-location">specs/implementation-guide.md:370; specs/observability.md</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-6 — observability.cli.status vs observability/status.py conflated</div>
+      <p class="issue-detail">Wiring matrix names <code>gvm_hooks.observability.cli.status</code> but P6-C05's deliverable is <code>observability/status.py</code>; P6-C06-min wires it into <code>cli.py</code>. Two distinct modules in one row.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Split the row into two — one for <code>status.py</code> (P6-C05) and one for <code>cli.py status</code> subcommand (P6-C06-min).</p>
+      <div class="issue-location">specs/implementation-guide.md:370</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-7 — §6 P4 predicate library row still recommends parallel build mode</div>
+      <p class="issue-detail"><code>specs/implementation-guide.md:429</code> table body reads "Eight independent modules, spawn 8 Haiku subagents simultaneously" with "Superseded." in the disposition cell. A reader skimming §6 absorbs the old model from the body.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Replace the table body with a one-line redirect ("See §2.2 Slices B–H; parallel build model abandoned"); remove the parallel-dispatch language.</p>
+      <div class="issue-location">specs/implementation-guide.md:429</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-8 — Slice Z bundling reverses the replan's principle</div>
+      <p class="issue-detail"><code>specs/implementation-guide.md:167</code> bundles five chunks (P5-C04..C08) with no internal ordering, no seam test, no integration-risk mitigation. The replan was created to enforce one-live-rule-per-slice; Slice Z is the explicit exception, but the exception isn't disciplined.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Add intra-slice dependency ordering (P5-C08 → {P5-C05, P5-C07} → {P5-C04, P5-C06}) and a per-Slice-Z success criterion equivalent to slices A–I.</p>
+      <div class="issue-location">specs/implementation-guide.md:167</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-9 — P6-C05 exit-code contract truncated</div>
+      <p class="issue-detail"><code>specs/implementation-guide.md:197</code> says "--exit-on-error returns non-zero if any outcome == block | error record exists". Observability ADR-OB-004 specifies three conditions: (a) error outcome, (b) BLOCKED-state skill, (c) missing enabled_roots.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Replace with full three-condition contract referencing observability §4.2.</p>
+      <div class="issue-location">specs/implementation-guide.md:197</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C-10 — write_end_of_run_summary call site in dispatch pipeline unspecified</div>
+      <p class="issue-detail">Slice A's P6-C05b description names the function but not where it's invoked in the 8-stage pipeline. Stage 6? Stage 7? Separate Stop entry? Three valid paths; only one correct.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Name the call site (recommended: end of stage 6 gated by <code>if event.kind == 'Stop'</code>).</p>
+      <div class="issue-location">specs/implementation-guide.md §Slice A</div>
+    </div>
+
+    <h2 id="important-findings">Important Findings</h2>
+    <p>Nine important findings; recommend resolution before build but do not block.</p>
+
+    <div class="issue important">
+      <div class="issue-title">I-1 — Slice Z compound trigger condition may never fire</div>
+      <p class="issue-detail">Must-priority indefinite-deferral risk.</p>
+      <div class="issue-location">specs/implementation-guide.md:167</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-2 — coverage-audit.md total stale</div>
+      <p class="issue-detail">Propagation from missing GE-N13. Count reads 45/45; should be 46/46 after GE-N13 added.</p>
+      <div class="issue-location">specs/coverage-audit.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-3 — GE-N1 ≤200ms latency not in Slice A success criterion</div>
+      <p class="issue-detail">Stop-fire ≤2000ms also unverified per slice.</p>
+      <div class="issue-location">specs/implementation-guide.md §Slice A</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-4 — <code>--since DUR</code> duration syntax for status CLI unspecified</div>
+      <div class="issue-location">specs/observability.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-5 — P6-C05b silence on summary steps 5/6</div>
+      <p class="issue-detail">Tail-check sections when tail-checks absent in Slice A.</p>
+      <div class="issue-location">specs/implementation-guide.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-6 — P5-C03 forward-notes contain Must-level dispatch-core work</div>
+      <p class="issue-detail">Multi-rule fan-out + registry check parked in Could-priority chunk.</p>
+      <div class="issue-location">specs/forward-notes.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-7 — iter_records wiring-matrix consumer list overclaims</div>
+      <p class="issue-detail">Slices B/E don't name <code>iter_records</code> as required.</p>
+      <div class="issue-location">specs/implementation-guide.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-8 — validate_cli.main module path not declared</div>
+      <p class="issue-detail">Any source spec layout.</p>
+      <div class="issue-location">specs/cross-cutting.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-9 — Slice I conditional P7-C06 OR C07 OR C08 unresolved</div>
+      <p class="issue-detail">Consumer demand; cannot size slice.</p>
+      <div class="issue-location">specs/implementation-guide.md §Slice I</div>
+    </div>
+
+    <h2 id="minor-findings">Minor Findings</h2>
+    <p>Eleven minor findings grouped by theme. Address at next checkpoint.</p>
+
+    <ul>
+      <li><strong>M-1:</strong> <code>specs/coverage-audit.md</code> total stale at 45 (was 46 after GE-N13)</li>
+      <li><strong>M-2:</strong> <code>test-cases.md</code> header still says "40 requirements" (count is now 46)</li>
+      <li><strong>M-3:</strong> <code>cross-cutting.md</code> ADR-CC-005 layout omits <code>summary.py</code></li>
+      <li><strong>M-4:</strong> <code>observability.md</code> §4.1 module layout omits <code>summary.py</code></li>
+      <li><strong>M-5:</strong> Implementation-guide critical path omits P3-C04b (shipped; trivial)</li>
+      <li><strong>M-6:</strong> §2A phase headings claim authority while marked superseded</li>
+      <li><strong>M-7:</strong> <code>cli.py</code> vs <code>status.py</code> entry-point naming inconsistency</li>
+      <li><strong>M-8:</strong> AuditRecord wiring matrix row functions as silent allow on known spec-implementation gap</li>
+      <li><strong>M-9:</strong> Citation-extraction <code>${captured}</code> interpolation contract undefined (rule-authoring §4.7)</li>
+      <li><strong>M-10:</strong> P7-C02 Demanded-by self-referential</li>
+      <li><strong>M-11:</strong> <code>verify_tail</code> spec uses real Python call expressions (runtime-substrate borderline HG7)</li>
+    </ul>
+
+    <h2 id="themes">Cross-Panel Themes</h2>
+    <p>Five recurring themes across calibrated and blind panels:</p>
+
+    <ol>
+      <li><strong>Slice A scope is overclaimed.</strong> Panels A, B, D converge on multiple findings. Requirements GE-11/12/13 and GE-26 cannot be delivered by <code>status.py</code> + <code>summary.py</code> alone.</li>
+      <li><strong>Module signatures don't match wiring matrix.</strong> C-5 and C-6 expose mismatches between declared API boundaries and implementation-guide references.</li>
+      <li><strong>Slice Z structural weakness.</strong> Bundling five chunks without internal ordering or seam tests reverses the replan's core principle (one live rule per slice).</li>
+      <li><strong>GE-N1 latency QA defer per-slice.</strong> Success criteria for latency-dependent requirements (≤200ms, ≤2000ms) not tied to slice verification.</li>
+      <li><strong>Forward-notes consumption-timing drift.</strong> Critical must-priority work (multi-rule dispatch, registry check) parked in Could-priority chunk.</li>
+    </ol>
+
+    <h2 id="capture-recapture">Capture-Recapture (Informational)</h2>
+    <p>High overlap between panels — most Criticals confirmed by 2+ panels. Estimated coverage >85%. R14 dual-review recommended if scope changes are minor; full re-review if Slice A or Z are restructured.</p>
+
+    <h2 id="path-to-higher-score">What Prevents a Higher Score</h2>
+    <p><strong>To reach 8/10 average:</strong> Slice A's structural gaps (C-1, C-9, C-10) must be fixed. Coverage map fidelity (C-2, C-3, C-4) must be true. Wiring matrix module declarations (C-5, C-6) must match.</p>
+    <p><strong>To reach 9–10:</strong> Also fix Slice Z (C-8) and §6 contradiction (C-7).</p>
+
+    <h2 id="scope-under-review">Scope Under Review</h2>
+    <p><code>specs/implementation-guide.md</code> revision in commits dcac1e7 + 52c0bc1 + df311b2 (paired HTML). The 2026-05-15 vertical-slice replan revised to provide full Must-priority requirements coverage via slices A–I + Z.</p>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+    (function () {
+      const toc = document.getElementById('toc');
+      const headings = document.querySelectorAll('h2[id], h3[id]');
+      const links = [];
+
+      headings.forEach(function (h) {
+        const a = document.createElement('a');
+        a.href = '#' + h.id;
+        a.textContent = h.textContent;
+        if (h.tagName === 'H3') a.classList.add('toc-h3');
+        toc.appendChild(a);
+        links.push({ el: a, target: h });
+      });
+
+      function onScroll() {
+        let current = links[0];
+        for (let i = 0; i < links.length; i++) {
+          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+        }
+        links.forEach(function (l) { l.el.classList.remove('active'); });
+        if (current) {
+          current.el.classList.add('active');
+          const tocEl = document.getElementById('toc');
+          const elTop = current.el.offsetTop - tocEl.offsetTop;
+          const elBot = elTop + current.el.offsetHeight;
+          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
+            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
+          }
+        }
+      }
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+  </script>
+</body>
+</html>

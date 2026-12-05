@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test Cases — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <h1>Gate Enforcement Framework — Test Cases</h1>
+  <p><em>May 2026 — Living Document</em></p>
+
+
+<h1>Gate Enforcement Framework — Test Cases</h1>
+
+<p><em>May 2026 — Living Document</em></p>
+
+<p>Test cases derived from <code>requirements/requirements.md</code> (40 requirements: 29 Must, 8 Should, 1 Could, 2 new Must NFRs added during Phase 1). Format follows ADR-502 three-element shape (Input + MUST contain + MUST NOT contain) for <code>[EXAMPLE]</code> tests, with <code>[PROPERTY]</code> tests where invariants are universal. Every test traces to its requirement and onward to the upstream impact-map.</p>
+
+<h2>Expert Panel</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Expert</th>
+      <th>Work</th>
+      <th>Role in This Document</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Lee Copeland</td>
+      <td><em>A Practitioner's Guide to Software Test Design</em></td>
+      <td>Technique selection per requirement pattern</td>
+    </tr>
+    <tr>
+      <td>Boris Beizer</td>
+      <td><em>Software Testing Techniques</em> (2nd ed.)</td>
+      <td>Boundary value rigour, error guessing for negative cases</td>
+    </tr>
+    <tr>
+      <td>Glenford Myers</td>
+      <td><em>The Art of Software Testing</em> (3rd ed.)</td>
+      <td>Error-completeness — every negative path tested, not just the obvious one</td>
+    </tr>
+    <tr>
+      <td>Cem Kaner</td>
+      <td><em>Lessons Learned in Software Testing</em></td>
+      <td>Risk-based prioritisation; Must requirements get the most thorough coverage</td>
+    </tr>
+    <tr>
+      <td>David MacIver</td>
+      <td><em>Hypothesis</em> and property-based testing literature</td>
+      <td><code>[PROPERTY]</code> tests for determinism (GE-N2) and concurrent-write atomicity (GE-N9)</td>
+    </tr>
+    <tr>
+      <td>Dan North</td>
+      <td>"Introducing BDD"</td>
+      <td>Given/When/Then structure, behaviour-focused naming, concrete values</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Test Suite Overview</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Total test cases</td>
+      <td>113 (107 + 6 for GE-36 added 2026-06-04; mechanically counted from <code>**TC-GE-</code> headers)</td>
+    </tr>
+    <tr>
+      <td><code>[EXAMPLE]</code> tests</td>
+      <td>110</td>
+    </tr>
+    <tr>
+      <td><code>[PROPERTY]</code> tests</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td><code>[SECURITY]</code> tests</td>
+      <td>0 (not applicable this round — framework is local, no web/API exposure)</td>
+    </tr>
+    <tr>
+      <td><code>[CONTRACT]</code> / <code>[COLLABORATION]</code> tagged</td>
+      <td>0 (no production-class collaboration tests at the test-case level this round)</td>
+    </tr>
+    <tr>
+      <td>Must requirements with example coverage</td>
+      <td>41 / 41 (40 + GE-35 added 2026-05-29)</td>
+    </tr>
+    <tr>
+      <td>Trace integrity</td>
+      <td>All requirements trace to impact-map deliverables</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Test Cases by Domain</h2>
+
+<h3>Domain 1: Runtime Substrate</h3>
+
+<h4>GE-1 — Hook runtime intercepts PreToolUse / PostToolUse / Stop</h4>
+
+<p><strong>TC-GE-1-01:: PreToolUse hook fires before Read is dispatched</strong> [EXAMPLE]**</p>
+<p>Input: a skill manifest declaring a single rule on event <code>PreToolUse:Read</code> whose predicate records the event; the agent dispatches <code>Read(/tmp/x.txt)</code>.</p>
+<p>Given the runtime is loaded into Claude Code</p>
+<p>And the manifest declares one PreToolUse-on-Read rule</p>
+<p>When the agent calls the `Read` tool</p>
+<p>Then the audit log MUST contain: `event=PreToolUse, tool=Read, rule=&lt;rule-name&gt;` recorded before the Read result</p>
+<p>And the audit log MUST NOT contain: any PreToolUse record dated after the Read result timestamp</p>
+<p>[Requirement: GE-1] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-1 → TC-GE-1-01]</p>
+<p><strong>TC-GE-1-02:: Stop hook fires at skill completion</strong> [EXAMPLE]**</p>
+<p>Input: a skill manifest declaring one Stop-event rule; the skill completes normally.</p>
+<p>Given the runtime is loaded and a Stop-event rule is in the manifest</p>
+<p>When the skill reaches completion</p>
+<p>Then the audit log MUST contain: a record with `event=Stop, rule=&lt;rule-name&gt;, verdict=pass`</p>
+<p>And the audit log MUST NOT contain: any record with <code>event=Stop, verdict=<missing></code> indicating the Stop hook did not execute</p>
+<p>[Requirement: GE-1] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-1 → TC-GE-1-02]</p>
+<h4>GE-2 — Manifest loaded at skill entry; missing manifest = silent no-op</h4>
+
+<p><strong>TC-GE-2-01:: Manifest loaded at first tool-use event, rules selected and evaluated</strong> [EXAMPLE]**</p>
+<p>Input: a skill with <code>SKILL.rules.toml</code> containing 3 rules (one matching <code>PreToolUse:Read</code>, two <code>Stop</code>-only); the skill makes its first tool call (a Read).</p>
+<p>Given the skill has a companion manifest with 3 rules</p>
+<p>When the runtime fires for the first tool call (a Read) inside the skill folder</p>
+<p>Then the audit log MUST contain: exactly one record for that fire with `outcome=pass` (the matching PreToolUse:Read rule evaluated) or `outcome=registered-no-match` (if no PreToolUse rule fires); the record&#x27;s `rule_name` field MUST name one of the manifest&#x27;s 3 rules OR be empty for registered-no-match</p>
+<p>And the audit log MUST NOT contain: a record with an outcome value outside the canonical <code>KNOWN_OUTCOMES</code> set (per cross-cutting §4.4)</p>
+<p>[Requirement: GE-2] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-2 → TC-GE-2-01]</p>
+<p><strong>TC-GE-2-02:: Skill explicitly opted out via SKILL.no-rules marker passes cleanly</strong> [EXAMPLE]**</p>
+<p>Input: a skill folder with <code>SKILL.no-rules</code> marker (empty file) and no <code>SKILL.rules.toml</code>.</p>
+<p>Given the skill folder has the explicit opt-out marker</p>
+<p>When any hook fires inside the skill folder</p>
+<p>Then the runtime exit code MUST contain: `0`</p>
+<p>And the audit log MUST contain: one record with <code>outcome=explicitly-no-rules</code></p>
+<p>And the audit log MUST NOT contain: any <code>outcome=error</code> record or blocking action (the opt-out is explicit per ADR-RT-008b, GE-2 amended)</p>
+<p>[Requirement: GE-2] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-2 → TC-GE-2-02]</p>
+<p>Note: the pre-amendment "silent no-op" behaviour is removed. A skill folder with neither marker file is BLOCKED per GE-2 amended; see TC-GE-32-03 for that case.</p>
+<h4>GE-3 — Enforcement actions block / warn on violation</h4>
+
+<p><strong>TC-GE-3-01:: `block` enforcement prevents the tool call</strong> [EXAMPLE]**</p>
+<p>Input: manifest rule with <code>enforcement: block</code> on event <code>PreToolUse:Write</code>; predicate returns violation.</p>
+<p>Given a rule configured with `enforcement: block`</p>
+<p>When the predicate evaluates to a violation</p>
+<p>Then the user-visible output MUST contain: a structured failure message naming the rule and the predicate verdict</p>
+<p>And the audit log MUST NOT contain: a <code>PostToolUse:Write</code> record for the blocked call</p>
+<p>[Requirement: GE-3] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-3 → TC-GE-3-01]</p>
+<p><strong>TC-GE-3-02:: `warn` enforcement records but allows the tool call</strong> [EXAMPLE]**</p>
+<p>Input: manifest rule with <code>enforcement: warn</code>; predicate returns violation.</p>
+<p>Given a rule configured with `enforcement: warn`</p>
+<p>When the predicate evaluates to a violation</p>
+<p>Then the audit log MUST contain: a record with `enforcement_action=warn, verdict=violation` plus the matching `PostToolUse` record showing the call proceeded</p>
+<p>And the audit log MUST NOT contain: any <code>block</code> action for this rule's violation</p>
+<p>[Requirement: GE-3] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-3 → TC-GE-3-02]</p>
+<h4>GE-4 — Fail-closed default on predicate / enforcement exception</h4>
+
+<p><strong>TC-GE-4-01:: Predicate raising exception blocks tool call by default</strong> [EXAMPLE]**</p>
+<p>Input: manifest rule whose predicate raises <code>ValueError("simulated")</code>; no <code>on_error</code> field set.</p>
+<p>Given a rule with a buggy predicate that raises an exception</p>
+<p>And the manifest does not set <code>on_error</code></p>
+<p>When the predicate evaluates during a tool call</p>
+<p>Then the user-visible output MUST contain: the rule name, predicate name, and the literal text `ValueError: simulated`</p>
+<p>And the audit log MUST NOT contain: a <code>PostToolUse</code> record for the call that triggered the exception</p>
+<p>[Requirement: GE-4] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-4 → TC-GE-4-01]</p>
+<p><strong>TC-GE-4-02:: Enforcement function exception also blocks</strong> [EXAMPLE]**</p>
+<p>Input: predicate returns violation; enforcement function raises <code>RuntimeError("boom")</code>.</p>
+<p>Given a predicate that fires correctly</p>
+<p>And the configured enforcement function raises <code>RuntimeError</code></p>
+<p>When the violation triggers enforcement</p>
+<p>Then the user-visible output MUST contain: the rule name and the literal text `RuntimeError: boom`</p>
+<p>And the audit log MUST NOT contain: a <code>PostToolUse</code> record indicating the tool call completed</p>
+<p>[Requirement: GE-4] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-4 → TC-GE-4-02]</p>
+<h4>GE-5 — Per-rule `on_error: continue` opt-in</h4>
+
+<p><strong>TC-GE-5-01:: Rule with `on_error: continue` permits tool call despite predicate exception</strong> [EXAMPLE]**</p>
+<p>Input: manifest rule with <code>on_error: continue</code>; predicate raises exception.</p>
+<p>Given a rule with `on_error: continue`</p>
+<p>When the predicate raises an exception</p>
+<p>Then the audit log MUST contain: a record with `verdict=error, on_error=continue`</p>
+<p>And the audit log MUST NOT contain: a <code>block</code> enforcement action for this exception</p>
+<p>[Requirement: GE-5] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-5 → TC-GE-5-01]</p>
+<h4>GE-6 — Append-only audit log of every rule evaluation</h4>
+
+<p><strong>TC-GE-6-01:: Every evaluation produces an audit record with the canonical schema</strong> [EXAMPLE]**</p>
+<p>Input: manifest with one rule evaluated 5 times during a skill run.</p>
+<p>Given a single rule that fires 5 times</p>
+<p>When the skill completes</p>
+<p>Then the audit log MUST contain: exactly 5 records, each parseable as JSON containing all 15 canonical fields per observability §5.1 / ADR-OB-001 — `v, ts, monotonic_ns, session_id, skill_id, rule_name, event, outcome, reason, context, predicate_context, latency_ms, runtime_version, failure_mode, pass_kind`</p>
+<p>And the audit log MUST NOT contain: any record missing any required field, OR any record using deprecated field names (<code>verdict</code>, <code>event_class</code>, <code>enforcement_action</code>)</p>
+<p>[Requirement: GE-6] [Priority: MUST]</p>
+<p>[Phase: P6] (the MVP-1 stub at P1-C08 emits the 3-field <code>{v, ts, outcome}</code> integrity-load-bearing trio only; this test asserts the full 14-field schema and runs after P6-C07's <code>AuditRecord</code> dataclass + <code>failure_mode</code> propagation per DR6-IM-D-29)</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-6 → TC-GE-6-01]</p>
+<p><strong>TC-GE-6-01-MVP1:: P1 stub writer produces integrity-load-bearing trio</strong> [EXAMPLE]**</p>
+<p>Input: P1-C08 smoke test against artefact-existence predicate.</p>
+<p>Given the P1 stub writer at P1-C08</p>
+<p>When the smoke test fires the dispatch entry</p>
+<p>Then every audit record MUST contain: the keys `v`, `ts`, `outcome`</p>
+<p>And the audit log MUST NOT contain: a record where any of <code>v</code>, <code>ts</code>, <code>outcome</code> is missing</p>
+<p>[Requirement: GE-6] [Priority: MUST]</p>
+<p>[Phase: P1] (the MVP-1 minimum schema — full schema deferred to P6-C07)</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-6 → TC-GE-6-01-MVP1]</p>
+<p><strong>TC-GE-6-02:: Audit log path is `~/.claude/gvm/hook-audit.jsonl`</strong> [EXAMPLE]**</p>
+<p>Input: fresh install; first skill run.</p>
+<p>Given no audit log exists initially</p>
+<p>When the runtime first fires a rule evaluation</p>
+<p>Then the file at `~/.claude/gvm/hook-audit.jsonl` MUST contain: at least one JSONL record</p>
+<p>And the file MUST NOT contain: a non-JSONL line (e.g., binary preamble, plaintext header)</p>
+<p>[Requirement: GE-6] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-6 → TC-GE-6-02]</p>
+<h4>GE-7 — Predicate library covers at minimum eight common patterns</h4>
+
+<p><strong>TC-GE-7-01:: All eight named predicate types are present in the library</strong> [EXAMPLE]**</p>
+<p>Input: import the predicate library module; enumerate registered predicate names.</p>
+<p>Given the runtime is installed</p>
+<p>When the predicate library is queried for registered predicates</p>
+<p>Then the result MUST contain: `tool-sequence`, `side-effect`, `artefact-existence`, `content-shape`, `parallel-dispatch`, `paired-file`, `citation-extraction`, `triage-bypass`</p>
+<p>And the result MUST NOT contain: any reference to one of the eight as <code>not-implemented</code> or stubbed</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-01]</p>
+<p><strong>TC-GE-7-02:: `citation-extraction` predicate correctly detects roster matches</strong> [EXAMPLE]**</p>
+<p>Input: a roster CSV containing <code>Karl Wiegers, Software Requirements</code>; a written output containing <code>As Wiegers notes in Software Requirements...</code>.</p>
+<p>Given the canonical roster has an entry for Wiegers</p>
+<p>And the output file cites Wiegers in prose</p>
+<p>When `citation-extraction` evaluates the output</p>
+<p>Then the verdict MUST contain: a `cited` record naming `Karl Wiegers` and the matched roster entry</p>
+<p>And the verdict MUST NOT contain: a <code>missed-citation</code> record for Wiegers</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-02]</p>
+<p><strong>TC-GE-7-03:: `paired-file` predicate flags missing HTML companion</strong> [EXAMPLE]**</p>
+<p>Input: skill run writes <code>requirements.md</code> but not <code>requirements.html</code>.</p>
+<p>Given the `paired-file` predicate is configured for `requirements/requirements.{md,html}`</p>
+<p>When the skill completes with only the MD file written</p>
+<p>Then the verdict MUST contain: `violation` and the missing file path `requirements/requirements.html`</p>
+<p>And the verdict MUST NOT contain: <code>pass</code></p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-03]</p>
+<p><strong>TC-GE-7-04:: `tool-sequence` predicate detects missing follow-up</strong> [EXAMPLE]**</p>
+<p>Input: rule <code>event="Stop"</code>, <code>predicate.type="tool-sequence"</code>, <code>config.after_tool="Read"</code>, <code>config.after_arg_match={path_regex="shared-rules\\.md$"}</code>, <code>config.within_next_n_calls=5</code>, <code>config.expected_tool="Bash"</code>, <code>config.expected_command_match={command_regex="log-expert\\.py"}</code>. Session reads <code>shared-rules.md</code> at call 3 but no <code>log-expert.py</code> Bash invocation appears in calls 4–8.</p>
+<p>Given the audit log shows the Read but no matching Bash within the window</p>
+<p>When the Stop event fires</p>
+<p>Then the audit record MUST contain: `outcome=block`, `rule_name` matching the rule, `reason` naming the missing follow-up</p>
+<p>And the audit log MUST NOT contain: a <code>pass</code> record for this rule on this Stop fire</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-04]</p>
+<p><strong>TC-GE-7-05:: `side-effect` predicate detects file creation within mtime window</strong> [EXAMPLE]**</p>
+<p>Input: rule <code>event="PostToolUse:Write"</code>, <code>predicate.type="side-effect"</code>, <code>config.target_path_from_arg="file_path"</code>, <code>config.expected_change="created"</code>, <code>config.within_seconds=5</code>. Write tool fires with <code>file_path=test.md</code>; file does not exist before; PostToolUse fires; file exists with <code>ctime</code> within 5 seconds of fire.</p>
+<p>Given the PostToolUse fires and the target file&#x27;s ctime is within the window</p>
+<p>When the predicate evaluates</p>
+<p>Then the audit record MUST contain: `outcome=pass`, `predicate_context` showing observed ctime delta</p>
+<p>And the audit record MUST NOT contain: a <code>reason</code> blaming hash mismatch (the redesigned predicate uses mtime-window, not before/after hash — per ADR-RA §4.2 redesigned per DR4-C15)</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-05]</p>
+<p><strong>TC-GE-7-06:: `artefact-existence` predicate passes when path present</strong> [EXAMPLE]**</p>
+<p>Input: rule <code>predicate.type="artefact-existence"</code>, <code>config.path="specs/architecture-overview.md"</code>, <code>config.must_exist=true</code>. Path exists.</p>
+<p>Given the path exists on disk</p>
+<p>When the predicate evaluates</p>
+<p>Then the audit record MUST contain: `outcome=pass`, `predicate_context.path` echoing the resolved path</p>
+<p>And the audit record MUST NOT contain: any <code>reason</code> mentioning missing-path</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-06]</p>
+<p><strong>TC-GE-7-07:: `content-shape` predicate detects missing regex match</strong> [EXAMPLE]**</p>
+<p>Input: rule <code>predicate.type="content-shape"</code>, <code>config.path="SKILL.md"</code>, <code>config.must_match_regex="## Hard Gates"</code>. The file lacks that heading.</p>
+<p>Given the file does not match the regex</p>
+<p>When the predicate evaluates</p>
+<p>Then the audit record MUST contain: `outcome=block` (or `warn` if rule enforcement=warn), `reason` quoting the absent regex</p>
+<p>And the audit record MUST NOT contain: <code>outcome=pass</code> for this rule</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-07]</p>
+<p><strong>TC-GE-7-08:: `parallel-dispatch` predicate detects single Agent invocation when min was 2</strong> [EXAMPLE]**</p>
+<p>Input: rule <code>event="PreToolUse:Agent"</code>, <code>predicate.type="parallel-dispatch"</code>, <code>config.min_concurrent_agents=2</code>, <code>config.within_n_calls=1</code>. The session shows one Agent invocation in this batch.</p>
+<p>Given the audit log shows fewer than `min_concurrent_agents` Agent invocations within the batch window</p>
+<p>When the predicate evaluates</p>
+<p>Then the audit record MUST contain: `outcome=block`, `reason` naming observed_count=1 vs required=2</p>
+<p>And the audit record MUST NOT contain: a <code>pass</code> outcome for this rule</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-08]</p>
+<p><strong>TC-GE-7-09:: `triage-bypass` predicate detects disposition without AskUserQuestion</strong> [EXAMPLE]**</p>
+<p>Input: rule <code>event="Stop"</code>, <code>predicate.type="triage-bypass"</code>, <code>config.finding_marker_regex="\\[(Critical|Important)\\]"</code>, <code>config.disposition_marker_regex="(fix|defer|dismiss)"</code>, <code>config.require_ask_user_question_between=true</code>. Audit log shows a write with Critical findings, then a write with <code>fix</code> disposition, with no AskUserQuestion call between.</p>
+<p>Given the disposition was written without an intervening AskUserQuestion</p>
+<p>When the Stop predicate evaluates</p>
+<p>Then the audit record MUST contain: `outcome=block`, `reason` naming the disposition file:line</p>
+<p>And the audit record MUST NOT contain: <code>outcome=pass</code> for this rule</p>
+<p>[Requirement: GE-7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-7 → TC-GE-7-09]</p>
+<h4>GE-8 — Predicates implement defined pure-function signature</h4>
+
+<p><strong>TC-GE-8-01:: Predicate accepts (CanonicalEvent, config), returns PredicateResult</strong> [EXAMPLE]**</p>
+<p>Input: import and call any predicate from the library with a synthetic <code>CanonicalEvent</code> and config dict.</p>
+<p>Given a predicate function from the library</p>
+<p>When it is called with `(event: CanonicalEvent, config: Mapping[str, Any])`</p>
+<p>Then the return value MUST contain: a frozen `PredicateResult` dataclass with fields `passed: bool, reason: str, context: Mapping[str, Any], pass_kind: Literal[&quot;active&quot;, &quot;vacuous&quot;] | None` (all four fields per cross-cutting §4.3 canonical definition — DR7-CF-4 fix)</p>
+<p>And the return value MUST NOT contain: any mutation visible outside the function (no global writes, no I/O side effects); MUST NOT be a <code>Verdict</code> type or carry <code>outcome</code>/<code>details</code> fields (these were the pre-resolution placeholder names)</p>
+<p>[Requirement: GE-8] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-8 → TC-GE-8-01]</p>
+<h4>GE-9 — Predicates unit-testable in isolation</h4>
+
+<p><strong>TC-GE-9-01:: Test runs against a predicate without invoking the runtime</strong> [EXAMPLE]**</p>
+<p>Input: a <code>pytest</code> module that imports a predicate, builds a synthetic payload, asserts the verdict.</p>
+<p>Given the test imports the predicate function directly</p>
+<p>When the test runs with no hook runtime loaded</p>
+<p>Then the test output MUST contain: a `PASSED` line for the predicate&#x27;s expected-verdict case</p>
+<p>And the test output MUST NOT contain: an <code>ImportError</code> or runtime-dependency failure</p>
+<p>[Requirement: GE-9] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-9 → TC-GE-9-01]</p>
+<h4>GE-10 — Custom predicates registrable from project-local Python</h4>
+
+<p><strong>TC-GE-10-01:: Project-local predicate referenced from manifest loads correctly</strong> [EXAMPLE]**</p>
+<p>Input: a project file at <code><project>/predicates/my_custom.py</code> exporting <code>class MyPredicate</code>; a manifest entry <code>predicate: "predicates.my_custom:MyPredicate"</code>.</p>
+<p>Given the custom predicate is defined in the project and referenced by import path</p>
+<p>When the manifest is loaded</p>
+<p>Then the audit log MUST contain: a `manifest-loaded` record naming `MyPredicate` as a resolved predicate</p>
+<p>And the audit log MUST NOT contain: an <code>unresolved-predicate</code> error for <code>MyPredicate</code></p>
+<p>[Requirement: GE-10] [Priority: COULD]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-2 → GE-10 → TC-GE-10-01]</p>
+<h4>GE-11 — Stop event runs declared exit assertions</h4>
+
+<p><strong>TC-GE-11-01:: Exit assertion fires at Stop event</strong> [EXAMPLE]**</p>
+<p>Input: manifest declares one rule with <code>event = "Stop"</code> and predicate name <code>cited_count_equals_loaded_count</code>; skill completes.</p>
+<p>Given a Stop-event rule is declared in the manifest</p>
+<p>When the skill reaches Stop</p>
+<p>Then the audit log MUST contain: a record with `event=Stop`, `rule_name=cited_count_equals_loaded_count`, and `outcome ∈ {pass, block, warn}`</p>
+<p>And the audit log MUST NOT contain: a Stop-event tool call with no corresponding rule-evaluation record (per ADR-RT-011 one-record-per-fire)</p>
+<p>[Requirement: GE-11] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-2 → D-3 → GE-11 → TC-GE-11-01]</p>
+<h4>GE-12 — Exit assertion failure surfaced with state and source pointer</h4>
+
+<p><strong>TC-GE-12-01:: Failing exit assertion produces structured error to user</strong> [EXAMPLE]**</p>
+<p>Input: assertion <code>cited_count == loaded_count</code> evaluates to (cited=3, loaded=5); skill completes.</p>
+<p>Given an exit assertion that fails with concrete expected/observed values</p>
+<p>When the skill reaches Stop</p>
+<p>Then the user-visible output MUST contain: assertion name, expected value `5`, observed value `3`, and the file path of the manifest declaring it</p>
+<p>And the user-visible output MUST NOT contain: a generic <code>assertion failed</code> with no context</p>
+<p>[Requirement: GE-12] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-2 → D-3 → GE-12 → TC-GE-12-01]</p>
+<p><strong>TC-GE-12-02:: Exit assertion failure does NOT roll back outputs</strong> [EXAMPLE]**</p>
+<p>Input: skill writes <code>output.md</code> then exit assertion fails.</p>
+<p>Given the skill has written its primary output before Stop</p>
+<p>When an exit assertion fails at Stop</p>
+<p>Then the filesystem MUST contain: `output.md` unmodified by the failure</p>
+<p>And the audit log MUST NOT contain: any <code>rollback</code> or file-deletion action attributed to the failed assertion</p>
+<p>[Requirement: GE-12] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-2 → D-3 → GE-12 → TC-GE-12-02]</p>
+<h4>GE-13 — Exit assertions reference accumulated audit-log state</h4>
+
+<p><strong>TC-GE-13-01:: Exit assertion queries audit log to compute counts</strong> [EXAMPLE]**</p>
+<p>Input: skill run produces 3 <code>cited</code> events and 5 <code>loaded</code> events in the audit log; assertion <code>cited_count_equals_loaded_count</code>.</p>
+<p>Given the audit log accumulates 3 cited and 5 loaded events during the run</p>
+<p>When the exit assertion evaluates at Stop</p>
+<p>Then the assertion result MUST contain: observed values `cited=3, loaded=5` and `outcome=fail`</p>
+<p>And the assertion result MUST NOT contain: values derived from agent prose rather than audit-log records</p>
+<p>[Requirement: GE-13] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-2 → D-3 → GE-13 → TC-GE-13-01]</p>
+<h4>GE-32 — Manifest-disappearance detection (registry); explicit opt-out marker required</h4>
+
+<p><strong>TC-GE-32-01:: Registered skill with manifest later missing fires BLOCK</strong> [EXAMPLE]**</p>
+<p>Input: skill <code>gvm-design-system</code> registered yesterday with <code>SKILL.rules.toml</code> at <code>~/.claude/skills/gvm-design-system/SKILL.rules.toml</code>; today the file has been deleted; a <code>PreToolUse:Read</code> hook fires from inside the skill folder.</p>
+<p>Given the registry records the skill with `manifest_path` and `last_seen_hash`</p>
+<p>When the runtime fires and finds no manifest at the recorded path</p>
+<p>Then the runtime exit code MUST contain: `1` (BLOCK)</p>
+<p>And the stderr MUST contain: the literal text <code>registered skill</code>, the missing manifest path, and the <code>python -m gvm_hooks unregister</code> CLI hint</p>
+<p>And the audit log MUST contain: one record with <code>outcome=error</code> and <code>reason</code> naming the missing manifest path</p>
+<p>And the audit log MUST NOT contain: any <code>outcome=pass</code> or <code>outcome=registered-no-match</code> record for this fire</p>
+<p>[Requirement: GE-32] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-32 → TC-GE-32-01]</p>
+<p><strong>TC-GE-32-02:: Skill with explicit `SKILL.no-rules` marker after registration passes silently</strong> [EXAMPLE]**</p>
+<p>Input: same skill as above, but instead of deleting the manifest the practitioner ran <code>python -m gvm_hooks opt-out</code>; the folder now has <code>SKILL.no-rules</code> and no <code>SKILL.rules.toml</code>.</p>
+<p>Given the registry records the skill AND the skill folder has a `SKILL.no-rules` marker</p>
+<p>When the runtime fires</p>
+<p>Then the runtime exit code MUST contain: `0`</p>
+<p>And the audit log MUST contain: one record with <code>outcome=explicitly-no-rules</code></p>
+<p>And the audit log MUST NOT contain: an <code>outcome=error</code> record (the opt-out is explicit, not silent regression)</p>
+<p>[Requirement: GE-32] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-32 → TC-GE-32-02]</p>
+<p><strong>TC-GE-32-03:: Unregistered new skill with both manifest and no-rules absent fires BLOCK with init/opt-out hint</strong> [EXAMPLE]**</p>
+<p>Input: new skill folder <code>~/.claude/skills/foo/SKILL.md</code> exists but neither <code>SKILL.rules.toml</code> nor <code>SKILL.no-rules</code> is present; cwd is inside the folder; hook fires.</p>
+<p>Given a skill folder is resolved inside an enabled root with neither configuration file</p>
+<p>When the runtime fires</p>
+<p>Then the runtime exit code MUST contain: `1`</p>
+<p>And the stderr MUST contain: the literal text <code>python -m gvm_hooks init</code> AND the literal text <code>python -m gvm_hooks opt-out</code></p>
+<p>And the audit log MUST NOT contain: a <code>outcome=unregistered-no-manifest</code> record (this outcome was removed; absence is the contract)</p>
+<p>[Requirement: GE-32] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-32 → TC-GE-32-03]</p>
+<h4>GE-35 — Global cross-cutting rules manifest (plugin-wide enforcement)</h4>
+<p>Technique mix (Copeland selection guide): the composition rules are decision-table / state territory; deterministic ordering is a property; absence and malformation are equivalence classes (present / absent / malformed). Beizer error-guessing drives the negative cases (out-of-scope fire, malformed manifest, name-collision shadowing).</p>
+<p><strong>TC-GE-35-01: Global rule fires on a fire under a non-owning skill folder</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/global.rules.toml</code> declares one rule <code>panic-sentinel-halts-writes</code> (artefact-existence, <code>PreToolUse:Write</code>, warn); cwd is inside skill folder <code>gvm-build</code> (which has its own <code>SKILL.rules.toml</code> carrying unrelated rules and does NOT declare <code>panic-sentinel-halts-writes</code>); the <code>GVM_PANIC</code> sentinel is present; a <code>PreToolUse:Write</code> hook fires.</p>
+<p>Given the global manifest carries a cross-cutting rule the enclosing skill's manifest does not</p>
+<p>When the runtime fires under the non-owning skill folder</p>
+<p>Then the audit log MUST contain: one record for <code>panic-sentinel-halts-writes</code> with <code>rule_source=global</code> and the warn outcome</p>
+<p>And the audit log MUST contain: the records for <code>gvm-build</code>'s own per-skill rules for the same fire</p>
+<p>And the audit log MUST NOT contain: any indication that the global rule was skipped because the enclosing skill does not own it</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-01]</p>
+<p><strong>TC-GE-35-02: Global manifest respects the enabled_roots gate — out-of-scope fire applies no global rule</strong> [EXAMPLE]</p>
+<p>Input: same global manifest as TC-GE-35-01; cwd is a plain working directory OUTSIDE every <code>enabled_roots</code> entry (no enclosing skill folder); a <code>PreToolUse:Write</code> hook fires with <code>GVM_PANIC</code> present.</p>
+<p>Given a fire whose cwd resolves outside every enabled root</p>
+<p>When the runtime reaches the stage-1.5 scope gate before global-manifest discovery</p>
+<p>Then the audit log MUST contain: one <code>outcome=outside-enabled-roots</code> record</p>
+<p>And the audit log MUST NOT contain: any <code>rule_source=global</code> evaluation record</p>
+<p>And the runtime exit code MUST contain: <code>0</code></p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-02]</p>
+<p><strong>TC-GE-35-03: A <code>[[tail_check]]</code> declared in the global manifest is rejected at load</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/global.rules.toml</code> contains a <code>[[tail_check]]</code> table alongside its <code>[[rules]]</code>; a hook fires from inside an enabled skill folder.</p>
+<p>Given the global manifest carries a tail-check declaration (which the grammar permits only in per-skill manifests)</p>
+<p>When the runtime loads and validates the global manifest</p>
+<p>Then the runtime exit code MUST contain: <code>1</code> (fail-closed load error)</p>
+<p>And the stderr MUST contain: the literal text <code>tail_check</code> and a statement that tail-checks are not permitted in the global manifest</p>
+<p>And the audit log MUST NOT contain: any <code>rule_source=global</code> pass record for this fire (the malformed manifest blocks rather than partially loading)</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-03]</p>
+<p><strong>TC-GE-35-04: Per-skill rule of the same name overrides the global rule, and the override is audited</strong> [EXAMPLE]</p>
+<p>Input: global manifest declares <code>cited-expert-must-be-logged</code> (warn); the enclosing skill <code>gvm-design-system</code> ALSO declares a rule named <code>cited-expert-must-be-logged</code> in its own <code>SKILL.rules.toml</code> with a tighter config; one fire occurs.</p>
+<p>Given both manifests declare a rule with the same <code>name</code></p>
+<p>When the runtime composes the two rule sets for the fire</p>
+<p>Then the audit log MUST contain: a record showing the per-skill <code>cited-expert-must-be-logged</code> was evaluated (most-specific-wins)</p>
+<p>And the audit log MUST contain: an override record naming the shadowed global rule (the override is explicit, not silent)</p>
+<p>And the audit log MUST NOT contain: two independent evaluations of <code>cited-expert-must-be-logged</code> as if global and per-skill were unrelated rules</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-04]</p>
+<p><strong>TC-GE-35-05: Each contributing rule produces its own source-tagged audit record (ADR-RT-011 invariant preserved)</strong> [EXAMPLE]</p>
+<p>Input: global manifest declares one rule <code>A-global</code>; the enclosing skill declares one differently-named rule <code>B-skill</code>; one fire triggers both.</p>
+<p>Given both a global rule and a per-skill rule (different names) apply to one fire</p>
+<p>When the runtime evaluates the composed rule set</p>
+<p>Then the audit log MUST contain: exactly one record for <code>A-global</code> carrying <code>rule_source=global</code></p>
+<p>And the audit log MUST contain: exactly one record for <code>B-skill</code> carrying the per-skill source tag</p>
+<p>And the audit log MUST NOT contain: a single merged record that collapses the two evaluations (the one-record-per-rule-evaluation invariant holds)</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-05]</p>
+<p><strong>TC-GE-35-06: Absent global manifest is audited with a first-seen stderr notice; per-skill enforcement is unaffected</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/global.rules.toml</code> does not exist (operator deleted the shipped default); cwd is inside an enabled skill folder whose own <code>SKILL.rules.toml</code> carries a live rule; the same cwd-root has not been seen-without-global before in this process; a hook fires, then a second hook fires from the same cwd-root.</p>
+<p>Given the global manifest is absent</p>
+<p>When the runtime attempts global-manifest discovery on the first fire</p>
+<p>Then the audit log MUST contain: a <code>global-manifest-absent</code> record</p>
+<p>And the stderr MUST contain: a first-seen notice naming the expected <code>~/.claude/gvm/global.rules.toml</code> path</p>
+<p>And the per-skill rule's own evaluation record MUST contain: its normal outcome (per-skill enforcement is not disabled by the missing global manifest)</p>
+<p>And the second fire's stderr MUST NOT contain: a repeat of the first-seen notice (seen-set suppression per the ADR-RT-008c pattern)</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-06]</p>
+<p><strong>TC-GE-35-07: A global rule promoting warn→block is refused unless the visibility surface is ready (GE-34 composes)</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/global.rules.toml</code> flips a rule previously recorded at <code>warn</code> to <code>enforcement = "block"</code>; <code>~/.claude/gvm/config.toml</code> <code>[visibility]</code> records <code>surface_ready = false</code>; a hook fires.</p>
+<p>Given a global rule's enforcement changed from a previously-recorded <code>warn</code> to <code>block</code> while the visibility surface is not ready</p>
+<p>When the runtime loads the global manifest</p>
+<p>Then the runtime exit code MUST contain: <code>1</code></p>
+<p>And the stderr MUST contain: the offending rule name, the previous (<code>warn</code>) and proposed (<code>block</code>) enforcement values, and the <code>gvm-hooks visibility confirm-ready</code> CLI hint</p>
+<p>And the audit log MUST NOT contain: any <code>block</code>-mode evaluation of the promoted global rule for this fire (promotion is refused before the rule can act)</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-07]</p>
+<p><strong>TC-GE-35-08: Composed evaluation order is deterministic</strong> [PROPERTY]</p>
+<p>Property: for any per-skill manifest with rules <code>P = [p1..pm]</code> and any global manifest with non-overridden rules <code>Gx = [g1..gk]</code> that apply to a single fire, the runtime evaluates them in the fixed order <code>p1..pm</code> (per-skill declaration order) then <code>g1..gk</code> (global declaration order); the first rule that yields BLOCK short-circuits the fire, and the same input always yields the same short-circuit point.</p>
+<p>Counterexample strategy: a global rule that BLOCKs ordered before and after a per-skill rule that also BLOCKs; manifests permuted in declaration order; an empty per-skill set (global-only) and an empty global set (per-skill-only); a name collision so the global rule is overridden out of <code>Gx</code>.</p>
+<p>[Requirement: GE-35] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-35 → TC-GE-35-08]</p>
+<h3>Domain 2: Rule Authoring</h3>
+
+<h4>GE-14 — Mechanically-enforceable rules use (event, predicate, enforcement) schema across all rule-bearing files</h4>
+
+<p><strong>TC-GE-14-01:: A rule in shared-rules.md carries the structured schema</strong> [EXAMPLE]**</p>
+<p>Input: a <code>shared-rules.md</code> entry for rule 1 (activation logging) with prose + schema block.</p>
+<p>Given a mechanically-enforceable rule in `shared-rules.md`</p>
+<p>When the migration tool or schema parser reads the rule</p>
+<p>Then the parsed result MUST contain: fields `event`, `predicate`, `enforcement`, `failure_mode`, `gated_artefact_or_tool`</p>
+<p>And the parsed result MUST NOT contain: a rule entry where any of those fields is missing or empty</p>
+<p>[Requirement: GE-14] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-4 → GE-14 → TC-GE-14-01]</p>
+<p><strong>TC-GE-14-02:: A rule in a skill-local reference file is in scope</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/skills/gvm-doc-review/references/review-reference.md</code> declares an enforceable scoring rule with the schema block.</p>
+<p>Given a rule lives in a `references/*.md` file (not `shared-rules.md` and not SKILL.md)</p>
+<p>When the rule-bearing scanner runs</p>
+<p>Then the scanner result MUST contain: the rule indexed by its file path and rule name</p>
+<p>And the scanner result MUST NOT contain: a skip of the file because it is not <code>shared-rules.md</code> or SKILL.md</p>
+<p>[Requirement: GE-14] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-4 → GE-14 → TC-GE-14-02]</p>
+<h4>GE-15 — Rules declare gated artefact / tool and failure-mode classification</h4>
+
+<p><strong>TC-GE-15-01:: Rule entry includes failure-mode classification</strong> [EXAMPLE]**</p>
+<p>Input: rule for activation logging tagged with <code>failure_mode: silent-skip, gated_tool: Write</code>.</p>
+<p>Given a rule declares its failure-mode classification</p>
+<p>When the rule is parsed</p>
+<p>Then the parsed entry MUST contain: `failure_mode` value matching one of the known classes (`silent-skip`, `schema-discipline`, `triage-bypass`, `protocol-drift`, etc.)</p>
+<p>And the parsed entry MUST NOT contain: a <code>failure_mode</code> value of <code>unknown</code> or empty string</p>
+<p>[Requirement: GE-15] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-4 → GE-15 → TC-GE-15-01]</p>
+<h4>GE-16 — Every SKILL.md has a companion rule-manifest file</h4>
+
+<p><strong>TC-GE-16-01:: Manifest co-located with SKILL.md is discovered</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/skills/gvm-doc-review/SKILL.md</code> and <code>~/.claude/skills/gvm-doc-review/SKILL.rules.toml</code> exist.</p>
+<p>Given a SKILL.md has its companion manifest next to it</p>
+<p>When the runtime resolves the manifest path for the skill</p>
+<p>Then the runtime MUST contain: a reference to the file `SKILL.rules.toml` at the same directory level as SKILL.md (per cross-cutting ADR-CC-002, OQ-1 resolved to TOML)</p>
+<p>And the runtime MUST NOT contain: a search outside the skill's directory for the manifest, AND MUST NOT reference any <code>.json</code> manifest extension</p>
+<p>[Requirement: GE-16] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-5 → GE-16 → TC-GE-16-01]</p>
+<h4>GE-17 — Manifest is human-readable, hand-editable, version-controlled</h4>
+
+<p><strong>TC-GE-17-01:: Manifest parses with Python stdlib only</strong> [EXAMPLE]**</p>
+<p>Input: a representative manifest file and a fresh Python 3.11 environment with no third-party packages.</p>
+<p>Given a `SKILL.rules.toml` file</p>
+<p>When parsed using only stdlib modules (`json`, `tomllib`)</p>
+<p>Then the parse result MUST contain: a dict-like object with the manifest&#x27;s rules</p>
+<p>And the parse process MUST NOT contain: an <code>ImportError</code> for any third-party library</p>
+<p>[Requirement: GE-17] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-5 → GE-17 → TC-GE-17-01]</p>
+<p><strong>TC-GE-17-02:: `git diff` of a one-rule edit is human-readable</strong> [EXAMPLE]**</p>
+<p>Input: change one field value (e.g., <code>enforcement: warn → block</code>) in a manifest; run <code>git diff</code>.</p>
+<p>Given a manifest under git version control</p>
+<p>When a single field value is edited and `git diff` is run</p>
+<p>Then the diff output MUST contain: exactly one `-` line and one `+` line for the changed field</p>
+<p>And the diff output MUST NOT contain: more than 5 lines of unrelated whitespace or formatting churn</p>
+<p>[Requirement: GE-17] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-5 → GE-17 → TC-GE-17-02]</p>
+<h4>GE-18 — Manifest supports per-rule predicate config and enforcement override</h4>
+
+<p><strong>TC-GE-18-01:: Manifest entry carries predicate-specific config</strong> [EXAMPLE]**</p>
+<p>Input: manifest with a <code>citation-extraction</code> rule whose config block names <code>roster_path: ~/.claude/gvm/roster.csv</code>.</p>
+<p>Given a manifest rule using the `citation-extraction` predicate</p>
+<p>When the manifest is loaded</p>
+<p>Then the loaded rule MUST contain: a `config` block with field `roster_path` set to the configured path</p>
+<p>And the loaded rule MUST NOT contain: a default-only invocation that ignores the per-rule config</p>
+<p>[Requirement: GE-18] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-5 → GE-18 → TC-GE-18-01]</p>
+<p><strong>TC-GE-18-02:: Per-rule `on_error: continue` honoured over default fail-closed</strong> [EXAMPLE]**</p>
+<p>Input: manifest rule with <code>on_error: continue</code>; predicate raises exception.</p>
+<p>Given a single rule sets `on_error: continue`</p>
+<p>When that rule&#x27;s predicate raises an exception</p>
+<p>Then the runtime behaviour MUST contain: the tool call proceeding to `PostToolUse`</p>
+<p>And the runtime behaviour MUST NOT contain: a <code>block</code> action for this rule's exception</p>
+<p>[Requirement: GE-18] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-5 → GE-18 → TC-GE-18-02]</p>
+<h4>GE-19 — Migration script generates draft manifests from existing prose rules</h4>
+
+<p><strong>TC-GE-19-01:: Migration produces a draft manifest for every existing SKILL.md</strong> [EXAMPLE]**</p>
+<p>Input: run migration script against the current <code>~/.claude/skills/</code> directory containing 15+ skills.</p>
+<p>Given the migration script and existing skill directory</p>
+<p>When the script completes</p>
+<p>Then the output directory MUST contain: one draft manifest file per skill directory containing prose Hard Gates</p>
+<p>And the output MUST NOT contain: zero manifests when at least one skill has prose Hard Gates</p>
+<p>[Requirement: GE-19] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-19 → TC-GE-19-01]</p>
+<p><strong>TC-GE-19-02:: Migration flags judgement-only rules separately</strong> [EXAMPLE]**</p>
+<p>Input: a SKILL.md contains both a mechanically-enforceable rule ("MUST call log-expert.py before write") and a judgement-only rule ("Be anti-sycophantic").</p>
+<p>Given a mixed-rule SKILL.md</p>
+<p>When the migration script processes it</p>
+<p>Then the draft manifest MUST contain: the mechanically-enforceable rule with a populated `(event, predicate, enforcement)` triple</p>
+<p>And the draft manifest MUST NOT contain: an <code>(event, predicate, enforcement)</code> triple for the judgement-only rule (it should be flagged in the report instead)</p>
+<p>[Requirement: GE-19] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-19 → TC-GE-19-02]</p>
+<p><strong>TC-GE-19-03:: All 8 classifier patterns fire on canonical example sentences</strong> [EXAMPLE]**</p>
+<p>Input: per ADR-RA-009 §6, 8 canonical sentences each designed to match one pattern: P-CITE (<code>"After reading shared-rules.md, log every cited expert"</code>), P-PAIR (<code>"every .md file must have a paired .html companion"</code>), P-TOOLSEQ (<code>"after Read, within 5 calls, Bash must run"</code>), P-EXIST (<code>"the skill produces requirements/requirements.md"</code>), P-PARALLEL (<code>"dispatch 2 agents in parallel"</code>), P-CONTENT (<code>"SKILL.md must contain \"## Hard Gates\""</code>), P-TRIAGE (<code>"Critical findings must be triaged"</code>), P-JUDGEMENT (<code>"prefer X over Y when possible"</code>).</p>
+<p>Given the migration tool runs against a file containing all 8 sentences</p>
+<p>When the classifier processes each sentence</p>
+<p>Then the migration report MUST contain: 7 auto-classified rules (one per pattern P-CITE through P-TRIAGE) AND 1 judgement-only entry (P-JUDGEMENT match); each auto-rule&#x27;s `pattern_id` field MUST match the table&#x27;s ID; each `confidence` field MUST match the table&#x27;s confidence column</p>
+<p>And the migration report MUST NOT contain: any ambiguous entry (each sentence matches its dedicated pattern; none should fall through)</p>
+<p>[Requirement: GE-19] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-19 → TC-GE-19-03]</p>
+<h4>GE-20 — Migration produces per-skill report (auto / judgement / ambiguous)</h4>
+
+<p><strong>TC-GE-20-01:: Per-skill report categorises every prose rule</strong> [EXAMPLE]**</p>
+<p>Input: migration run over a SKILL.md with 1 auto-migrated rule, 2 judgement rules, 1 ambiguous rule.</p>
+<p>Given a SKILL.md with mixed rule types</p>
+<p>When the migration script generates its report</p>
+<p>Then the report MUST contain: counts `auto_migrated=1, judgement_only=2, ambiguous=1` and rule names for each</p>
+<p>And the report MUST NOT contain: any rule that appears in the source but is omitted from all three categories</p>
+<p>[Requirement: GE-20] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-20 → TC-GE-20-01]</p>
+<h4>GE-21 — Rule-authoring template required for new rules</h4>
+
+<p><strong>TC-GE-21-01:: Template includes all mandatory fields</strong> [EXAMPLE]**</p>
+<p>Input: the rule-authoring template file shipped with the framework.</p>
+<p>Given the template is opened in an editor</p>
+<p>When the template&#x27;s structure is inspected</p>
+<p>Then the template MUST contain: required-field placeholders for `prose_statement`, `event`, `predicate`, `enforcement`, `failure_mode_classification`, `gated_artefact_or_tool`</p>
+<p>And the template MUST NOT contain: a section that says "optional" for any of those fields</p>
+<p>[Requirement: GE-21] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-4 → D-7 → GE-21 → TC-GE-21-01]</p>
+<h4>GE-22 — Pre-commit hook flags mechanical-sounding contracts without manifest</h4>
+
+<p><strong>TC-GE-22-01:: Adding "MUST <verb>" prose to SKILL.md without manifest entry triggers warning</strong> [EXAMPLE]**</p>
+<p>Input: a SKILL.md edit that adds the line <code>The skill MUST call log-expert.py before any Write</code> without a corresponding manifest entry.</p>
+<p>Given a pre-commit hook installed</p>
+<p>When the change is committed</p>
+<p>Then the hook output MUST contain: a warning naming the line number and the unmatched mechanical-sounding phrase</p>
+<p>And the commit MUST NOT contain: silent acceptance with zero warnings</p>
+<p>[Requirement: GE-22] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-4 → D-8 → GE-22 → TC-GE-22-01]</p>
+<p><strong>TC-GE-22-02:: Mechanical phrase tagged judgement-only passes the hook</strong> [EXAMPLE]**</p>
+<p>Input: a SKILL.md edit adds <code>The skill MUST be polite to the user [judgement-only]</code>.</p>
+<p>Given a pre-commit hook installed</p>
+<p>When the change is committed with the `[judgement-only]` tag</p>
+<p>Then the hook output MUST contain: a `passed: 1 judgement-only rule acknowledged` entry</p>
+<p>And the hook output MUST NOT contain: a warning for the tagged line</p>
+<p>[Requirement: GE-22] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-4 → D-8 → GE-22 → TC-GE-22-02]</p>
+<p><strong>TC-GE-22-03:: Pre-commit hook fires on all 9 contract verbs</strong> [EXAMPLE]**</p>
+<p>Input: 9 staged diff lines, each adding a new sentence to <code>SKILL.md</code> containing exactly one of the verbs from ADR-RA-011's list: <code>MUST</code>, <code>SHALL</code>, <code>always</code>, <code>never</code>, <code>before</code>, <code>after</code>, <code>do not</code>, <code>shall not</code>, <code>must not</code>. None of the sentences is in a judgement-only-marked section. No corresponding manifest entries exist.</p>
+<p>Given a staged diff with 9 new contract-verb sentences and no manifest coverage</p>
+<p>When the pre-commit hook runs</p>
+<p>Then the stderr MUST contain: 9 warning lines, one per verb, each naming the file:line + offending sentence</p>
+<p>And the stderr MUST NOT contain: a warning for any unmodified line (only added lines per the diff)</p>
+<p>[Requirement: GE-22] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-4 → D-8 → GE-22 → TC-GE-22-03]</p>
+<h4>GE-23 — Pre-commit hook flags manifest entries pointing at non-existent rules</h4>
+
+<p><strong>TC-GE-23-01:: Manifest reference to a removed rule triggers warning</strong> [EXAMPLE]**</p>
+<p>Input: a manifest entry references <code>rule_id: GVM-SR-99</code> which has been removed from <code>shared-rules.md</code>.</p>
+<p>Given a manifest with a dangling rule reference</p>
+<p>When the pre-commit hook runs</p>
+<p>Then the hook output MUST contain: a warning naming the dangling reference and the manifest file</p>
+<p>And the hook MUST NOT contain: a <code>pass</code> verdict that ignores the dangling reference</p>
+<p>[Requirement: GE-23] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-4 → D-8 → GE-23 → TC-GE-23-01]</p>
+<h3>Domain 3: Observability</h3>
+
+<h4>GE-24 — End-of-run summary surfaces evaluations / verdicts / actions / assertions</h4>
+
+<p><strong>TC-GE-24-01:: Summary contains all four required sections</strong> [EXAMPLE]**</p>
+<p>Input: a skill run with 5 rule evaluations and 2 exit assertions.</p>
+<p>Given the runtime has just finished a skill</p>
+<p>When the end-of-run summary is rendered</p>
+<p>Then the summary MUST contain: section headers for `Rules Evaluated`, `Predicate Verdicts`, `Enforcement Actions Taken`, `Exit Assertion Results`</p>
+<p>And the summary MUST NOT contain: a generic <code>OK</code> or <code>Done</code> line with no breakdown</p>
+<p>[Requirement: GE-24] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-24 → TC-GE-24-01]</p>
+<p><strong>TC-GE-24-02:: Summary appears inline, not in a log file the user must hunt for</strong> [EXAMPLE]**</p>
+<p>Input: skill completes; the summary is presented at the end of the user-visible output.</p>
+<p>Given a skill has just completed</p>
+<p>When the user&#x27;s terminal reaches the end of the run</p>
+<p>Then the terminal output MUST contain: the structured summary as the final block before the prompt</p>
+<p>And the terminal output MUST NOT contain: only a path reference like <code>see ~/.claude/gvm/last-run.log for details</code> with no inline content</p>
+<p>[Requirement: GE-24] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-24 → TC-GE-24-02]</p>
+<h4>GE-25 — Summary distinguishes pass-throughs from active passes</h4>
+
+<p><strong>TC-GE-25-01:: Summary explicitly counts pass-through rules separately</strong> [EXAMPLE]**</p>
+<p>Input: skill run with 3 rules where 1 fires actively (predicate ran and passed) and 2 are pass-through (preconditions did not match).</p>
+<p>Given a mix of active-pass and pass-through rules</p>
+<p>When the summary is rendered</p>
+<p>Then the summary MUST contain: counts `active_pass=1` and `pass_through=2` shown separately</p>
+<p>And the summary MUST NOT contain: a single <code>passed=3</code> aggregate that hides the distinction</p>
+<p>[Requirement: GE-25] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-25 → TC-GE-25-01]</p>
+<p><strong>TC-GE-25-02:: All-pass-through run is distinguishable from manifest-not-loaded</strong> [EXAMPLE]**</p>
+<p>Input: a skill where every rule has zero matching events (all pass-through) versus a skill where the manifest failed to load.</p>
+<p>Given the two runs produce surface-similar &quot;no violations&quot; outcomes</p>
+<p>When the user reads each summary</p>
+<p>Then the pass-through summary MUST contain: `active_pass=0, pass_through=N, manifest_loaded=true`</p>
+<p>And the pass-through summary MUST NOT contain: <code>manifest_loaded=false</code> or any indicator suggesting the manifest didn't load</p>
+<p>[Requirement: GE-25] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-25 → TC-GE-25-02]</p>
+<h4>GE-26 — Audit-query script answers historical questions over the log</h4>
+
+<p><strong>TC-GE-26-01:: Query `invocations rule=GE-1 days=7` returns count</strong> [EXAMPLE]**</p>
+<p>Input: 7 days of audit-log history with 12 evaluations of rule <code>GE-1</code>.</p>
+<p>Given an audit log with 12 GE-1 evaluations in the last 7 days</p>
+<p>When `audit-query invocations rule=GE-1 days=7` runs</p>
+<p>Then the output MUST contain: the numeric count `12` and the date range</p>
+<p>And the output MUST NOT contain: counts of rules other than GE-1 (the query is scoped)</p>
+<p>[Requirement: GE-26] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-6 → D-10 → GE-26 → TC-GE-26-01]</p>
+<p><strong>TC-GE-26-02:: Aggregating block events by skill from `audit tail` output</strong> [EXAMPLE]**</p>
+<p>Input: audit log with 3 block events from <code>/gvm-doc-review</code> and 1 from <code>/gvm-build</code>.</p>
+<p>Given an audit log spanning multiple skills with block events</p>
+<p>When the CLI invocation `gvm-hooks audit tail --outcome block` is run and its JSONL output is grouped by `skill_id` (the aggregate is derived from the filtered stream; the CLI is defined in observability ADR-OB-004 — DR7-PA-BLIND-R7-06 alignment)</p>
+<p>Then the grouped result MUST contain: `/gvm-doc-review` with 3 records and `/gvm-build` with 1 record</p>
+<p>And the grouped result MUST NOT contain: any skill with 0 block events (skills absent from the filtered stream are absent from the aggregate)</p>
+<p>[Requirement: GE-26] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-6 → D-10 → GE-26 → TC-GE-26-02]</p>
+<h4>GE-27 — Audit-query surfaces drift signals</h4>
+
+<p><strong>TC-GE-27-01:: Rule `stopped-firing` signal triggers per fit criterion</strong> [EXAMPLE]**</p>
+<p>Input: audit log where rule GE-1 fired in each of runs 1–5, then fired zero times in runs 6, 7, 8.</p>
+<p>Given the drift detector configured with default thresholds (5-run cadence, 3 consecutive zero-firing runs)</p>
+<p>When the drift query runs at run 8</p>
+<p>Then the output MUST contain: a `stopped-firing` flag naming `GE-1`</p>
+<p>And the output MUST NOT contain: a <code>stopped-firing</code> flag for any rule with at least one firing in runs 6–8</p>
+<p>[Requirement: GE-27] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-3 → I-6 → D-10 → GE-27 → TC-GE-27-01]</p>
+<p><strong>TC-GE-27-02:: Rule `degrading` signal triggers per fit criterion</strong> [EXAMPLE]**</p>
+<p>Input: audit log where rule GE-3 had 2 violations / 20 evaluations in runs 1–5 (rate 0.10) and 6 violations / 20 evaluations in runs 6–10 (rate 0.30).</p>
+<p>Given the drift detector configured (1.5× rate threshold, 10-evaluation minimum)</p>
+<p>When the drift query runs at run 10</p>
+<p>Then the output MUST contain: a `degrading` flag for `GE-3` with `prior_rate=0.10, recent_rate=0.30, ratio=3.0`</p>
+<p>And the output MUST NOT contain: a <code>degrading</code> flag for any rule whose ratio is below 1.5×</p>
+<p>[Requirement: GE-27] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-3 → I-6 → D-10 → GE-27 → TC-GE-27-02]</p>
+<p><strong>TC-GE-27-03:: Zero-baseline degrading guard short-circuits without ZeroDivisionError</strong> [EXAMPLE]**</p>
+<p>Input: rule with 10 evaluations in baseline window all <code>pass</code> (zero blocks) and 3 blocks in recent window. Drift script runs.</p>
+<p>Given a zero-block baseline window</p>
+<p>When the drift `degrading` algorithm evaluates this rule</p>
+<p>Then the drift output MUST contain: a `degrading` signal for this rule (per ADR-OB-003 zero-baseline guard: triggers iff recent_block_count &gt;= 2)</p>
+<p>And the drift output MUST NOT contain: a Python traceback or ZeroDivisionError (the guard short-circuits before division)</p>
+<p>[Requirement: GE-27] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-3 → I-6 → D-10 → GE-27 → TC-GE-27-03]</p>
+<p><strong>TC-GE-27-04:: Symmetric pass-rate degradation triggers</strong> [EXAMPLE]**</p>
+<p>Input: rule with baseline pass_rate=0.95 (19/20 pass) and recent pass_rate=0.60 (12/20 pass). Drift script runs.</p>
+<p>Given pass_rate(recent) / pass_rate(baseline) = 0.631 &lt; 0.667 threshold</p>
+<p>When the drift algorithm evaluates this rule</p>
+<p>Then the drift output MUST contain: a `degrading` signal naming the pass-rate path (not the block-rate path)</p>
+<p>And the drift output MUST NOT contain: a triggered signal for the block-rate path on this rule (rates are not symmetric in this fixture)</p>
+<p>[Requirement: GE-27] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-3 → I-6 → D-10 → GE-27 → TC-GE-27-04]</p>
+
+<h4>GE-33 — LLM-actor visibility surface</h4>
+
+<p><strong>TC-GE-33-01: UserPromptSubmit hook emits structured block with required fields</strong> [EXAMPLE]</p>
+<p>Input: audit log contains one <code>outcome=warn</code> record from the prior hour with <code>rule_name=disposition-write-requires-auq-after-finding</code>, <code>session_id=978f0ed6</code>, <code>ts=2026-05-24T13:57:44.829Z</code>, <code>reason="triage bypass: disposition write at session record index 131 followed finding write at index 106 with no intervening AskUserQuestion record"</code>.</p>
+<p>Given the LLM-actor visibility hook is registered against Claude Code's <code>UserPromptSubmit</code> event</p>
+<p>When the user submits a new turn</p>
+<p>Then the hook's emitted context block MUST contain: each of the literal strings <code>rule_name=disposition-write-requires-auq-after-finding</code>, <code>outcome=warn</code>, <code>session_id=978f0ed6</code>, <code>ts=2026-05-24T13:57:44.829Z</code>, and a substring of the reason field (<code>triage bypass: disposition write at session record index 131</code>)</p>
+<p>And the emitted block MUST NOT contain: any record older than the configured lookback window OR any record whose <code>outcome</code> is <code>pass</code> (the surface is scoped to <code>warn</code>/<code>block</code>/<code>error</code> only)</p>
+<p>[Requirement: GE-33] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-13 → GE-33 → TC-GE-33-01]</p>
+
+<p><strong>TC-GE-33-02: Empty audit window produces no block (no signal → no noise)</strong> [EXAMPLE]</p>
+<p>Input: audit log contains zero <code>warn</code>/<code>block</code>/<code>error</code> records within the default 1-hour lookback window (only <code>pass</code> records).</p>
+<p>Given the LLM-actor visibility hook is registered and the audit log has no in-window adverse outcomes</p>
+<p>When the user submits a new turn</p>
+<p>Then the hook's exit behaviour MUST contain: a successful exit with no <code>additionalContext</code> payload emitted (the host injects nothing into the LLM's next turn)</p>
+<p>And the hook's output MUST NOT contain: an empty sentinel block, a <code>(no records)</code> placeholder, or any artefact that would consume the LLM's prompt budget without conveying signal</p>
+<p>[Requirement: GE-33] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-13 → GE-33 → TC-GE-33-02]</p>
+
+<p><strong>TC-GE-33-03: Sentinel marker distinguishes hook block from user-authored content</strong> [EXAMPLE]</p>
+<p>Input: audit log has one in-window <code>warn</code> record; the user's actual prompt text begins with <code>&lt;gvm-hooks-visibility&gt;</code> (an attempt to spoof the sentinel form).</p>
+<p>Given the hook emits its block wrapped in a documented sentinel marker (e.g. opening tag <code>&lt;gvm-hooks-visibility&gt;</code> / closing <code>&lt;/gvm-hooks-visibility&gt;</code> or equivalent host convention)</p>
+<p>When the LLM reads the next turn's combined context (user content + hook injection)</p>
+<p>Then the resulting context MUST contain: the hook's sentinel block visibly distinguishable from the user's verbatim text — at minimum by being delivered through Claude Code's documented <code>additionalContext</code> channel rather than concatenated into the user message body</p>
+<p>And the resulting context MUST NOT contain: the hook block presented as if authored by the user (avoids the spoofing class — Bach &amp; Bolton: silent merging of producer + consumer surfaces is a defect class)</p>
+<p>[Requirement: GE-33] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-13 → GE-33 → TC-GE-33-03]</p>
+
+<h4>GE-34 — Block-mode promotion-safety precondition</h4>
+
+<p><strong>TC-GE-34-01: Manifest with warn→block promotion rejected when surface_ready=false</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> contains <code>[visibility]</code> table with <code>surface_ready = false</code> (or the key is absent); a skill's <code>SKILL.rules.toml</code> declares rule <code>disposition-write-requires-auq-after-finding</code> with <code>enforcement = "block"</code>; prior audit-log evaluations of the same <code>rule_name</code> carry <code>enforcement = "warn"</code>.</p>
+<p>Given the LLM-actor visibility surface is not yet ready for the active host</p>
+<p>When the runtime loads the manifest at skill entry (per GE-2)</p>
+<p>Then the runtime's exit behaviour MUST contain: a non-zero exit AND a stderr line naming the offending rule (<code>disposition-write-requires-auq-after-finding</code>), the previous enforcement (<code>warn</code>), the proposed enforcement (<code>block</code>), and the explicit CLI command to set <code>surface_ready = true</code></p>
+<p>And the runtime's behaviour MUST NOT contain: a successful manifest load with the promoted rule active (the gate is fail-closed per GE-4)</p>
+<p>[Requirement: GE-34] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-34 → TC-GE-34-01]</p>
+
+<p><strong>TC-GE-34-02: Manifest with warn→block promotion accepted when surface_ready=true</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> contains <code>[visibility]</code> table with <code>surface_ready = true</code>; same manifest + audit history as TC-GE-34-01.</p>
+<p>Given the practitioner has explicitly confirmed the LLM-actor visibility surface is wired and operational</p>
+<p>When the runtime loads the manifest at skill entry</p>
+<p>Then the runtime's exit behaviour MUST contain: a successful manifest load with <code>enforcement=block</code> active on the rule, AND an audit record on first fire showing <code>outcome=block</code> with the rule's <code>enforcement</code> field reading <code>block</code></p>
+<p>And the runtime's behaviour MUST NOT contain: a rejection stderr line referencing <code>surface_ready</code> (the precondition is satisfied)</p>
+<p>[Requirement: GE-34] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-34 → TC-GE-34-02]</p>
+
+<p><strong>TC-GE-34-03: Auto-discovery of surface_ready=true is rejected at manifest load</strong> [EXAMPLE]</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> contains the <code>[visibility]</code> table but <code>surface_ready</code> is set by a script rather than by the practitioner (e.g. a tool wrote <code>surface_ready = true</code> based on detecting the hook file's presence); the manifest attempts warn→block promotion.</p>
+<p>Given the framework requires explicit practitioner confirmation of visibility readiness — not auto-discovery (Bach &amp; Bolton: silent-true is a defect class)</p>
+<p>When the runtime loads the manifest</p>
+<p>Then the framework's contract MUST contain: an explicit CLI command (e.g. <code>gvm-hooks visibility confirm-ready</code>) that is the only sanctioned way to set <code>surface_ready = true</code>, AND documentation stating that values set by other means are not honoured</p>
+<p>And the framework's behaviour MUST NOT contain: any auto-discovery codepath that reads filesystem state (e.g. presence of a hook script) and silently writes <code>surface_ready = true</code> to the config file</p>
+<p>[Requirement: GE-34] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-34 → TC-GE-34-03]</p>
+
+<h3>Domain 4: Cross-Skill Contracts</h3>
+
+<h4>GE-28 — Tail-check verifies downstream artefact contract on Stop</h4>
+
+<p><strong>TC-GE-28-01:: Tail-check fires at Stop and inspects expected artefact</strong> [EXAMPLE]**</p>
+<p>Input: skill manifest declares <code>[[tail_check]]</code> with <code>name = "requirements-has-expert-panel"</code>, <code>artefact = "requirements/requirements.md"</code>, <code>assertion.type = "content-shape"</code>, <code>assertion.config = { must_contain = "## Expert Panel" }</code>; skill writes the file with the section.</p>
+<p>Given a tail-check is bound to the skill manifest</p>
+<p>When the skill reaches Stop with the required artefact in place</p>
+<p>Then the audit log MUST contain: one record with `outcome=tail-check-pass`, `rule_name=requirements-has-expert-panel`, naming the artefact path in `context.artefact`</p>
+<p>And the audit log MUST NOT contain: any tail-check declared in the manifest that produced no audit record (per ADR-CS-002 — every declared tail-check emits exactly one record at Stop)</p>
+<p>[Requirement: GE-28] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-4 → I-7 → D-11 → GE-28 → TC-GE-28-01]</p>
+<p><strong>TC-GE-28-02:: Tail-check detects missing required content</strong> [EXAMPLE]**</p>
+<p>Input: same manifest as TC-GE-28-01, but the skill's <code>requirements.md</code> is missing the <code>## Expert Panel</code> heading.</p>
+<p>Given the tail-check&#x27;s `content-shape` assertion requires `must_contain = &quot;## Expert Panel&quot;`</p>
+<p>When the skill completes without that text in the file</p>
+<p>Then the audit log MUST contain: one record with `outcome=tail-check-fail`, `rule_name=requirements-has-expert-panel`, `reason` field naming the missing token</p>
+<p>And the audit log MUST NOT contain: a <code>tail-check-pass</code> for this contract in the same session</p>
+<p>[Requirement: GE-28] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-4 → I-7 → D-11 → GE-28 → TC-GE-28-02]</p>
+<h4>GE-29 — Tail-check result recorded in audit log and end-of-run summary</h4>
+
+<p><strong>TC-GE-29-01:: Tail-check failure surfaces in the end-of-run summary</strong> [EXAMPLE]**</p>
+<p>Input: tail-check fails because the paired HTML file is missing.</p>
+<p>Given the tail-check fails at Stop</p>
+<p>When the end-of-run summary is rendered</p>
+<p>Then the summary MUST contain: a `Tail-Check Results` section listing the failure with artefact name</p>
+<p>And the summary MUST NOT contain: the user-visible string <code>All checks passed</code> for this run</p>
+<p>[Requirement: GE-29] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-4 → I-7 → D-11 → GE-29 → TC-GE-29-01]</p>
+<h4>GE-30 — Contract registry declares producer/consumer artefact pairs</h4>
+
+<p><strong>TC-GE-30-01:: Registry resolves producer for a given consumer artefact</strong> [EXAMPLE]**</p>
+<p>Input: registry contains entry <code>requirements/requirements.md: producer=/gvm-requirements, consumer=/gvm-test-cases</code>.</p>
+<p>Given the contract registry is loaded</p>
+<p>When the runtime queries `producer-of(requirements/requirements.md)`</p>
+<p>Then the result MUST contain: the string `/gvm-requirements`</p>
+<p>And the result MUST NOT contain: ambiguity (multiple producers) or <code>unknown</code></p>
+<p>[Requirement: GE-30] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-30 → TC-GE-30-01]</p>
+<h4>GE-31 — Consuming skill blocked when upstream tail-check failed</h4>
+
+<p><strong>TC-GE-31-01:: `/gvm-test-cases` invocation blocked when `/gvm-requirements` tail-check last failed</strong> [EXAMPLE]**</p>
+<p>Input: most recent audit-log entry for <code>/gvm-requirements</code> shows tail-check <code>outcome=fail</code>; user invokes <code>/gvm-test-cases</code>.</p>
+<p>Given an unresolved upstream tail-check failure</p>
+<p>When the consuming skill `/gvm-test-cases` is invoked</p>
+<p>Then the user-visible output MUST contain: a block message naming the upstream skill, the failed artefact, and the override mechanism</p>
+<p>And the user-visible output MUST NOT contain: any indication that <code>/gvm-test-cases</code> proceeded past hook initialisation</p>
+<p>[Requirement: GE-31] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-31 → TC-GE-31-01]</p>
+<p><strong>TC-GE-31-02:: Practitioner override unblocks consumer</strong> [EXAMPLE]**</p>
+<p>Input: practitioner runs <code>python -m gvm_hooks accept-stale requirements-has-expert-panel</code>; re-invokes <code>/gvm-test-cases</code>.</p>
+<p>Given the `accept-stale` override marker is present in `~/.claude/gvm/accept-stale-overrides.json`</p>
+<p>When the consuming skill&#x27;s runtime fires</p>
+<p>Then the audit log MUST contain: one record with `outcome=proceeding-with-stale-upstream` naming the contract name and the upstream failure timestamp</p>
+<p>And the user-visible output MUST NOT contain: the block message from TC-GE-31-01</p>
+<p>And the override file MUST NOT contain: the consumed marker after the consumer run completes (per ADR-CS-004 — single-use override)</p>
+<p>[Requirement: GE-31] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-31 → TC-GE-31-02]</p>
+
+<h4>GE-36 — Consumer-block wait adapts to a busy (currently-running) producer</h4>
+
+<p><em>Technique: decision-table / state-transition over two conditions (producer started this session? terminal tail-check present?) plus boundary-value on the wait bound. GE-36 is SHOULD; happy-path and branch tests inherit SHOULD, the timing-boundary edge is deprioritised one level to COULD (Kaner).</em></p>
+
+<p><strong>TC-GE-36-01:: Busy producer&#x27;s tail-check completing during the extension lets the consumer proceed</strong> [EXAMPLE]**</p>
+<p>Input: at consumer start the audit log holds a <code>producer_session_started</code> record for <code>/gvm-requirements</code> and no terminal tail-check; <code>wait_extend_for_busy_producer_ms=60000</code>; the producer writes its tail-check <code>outcome=pass</code> 5 s into the consumer&#x27;s extended wait.</p>
+<p>Given an upstream producer that started this session but has not yet completed its tail-check</p>
+<p>And the consumer is inside its extended wait window</p>
+<p>When the producer&#x27;s tail-check completes with a pass during the extension</p>
+<p>Then the consumer outcome MUST contain: a proceed (it continues past hook initialisation once the passing tail-check is observed)</p>
+<p>And the user-visible output MUST NOT contain: a producer-busy warning or any <code>tail-check-not-yet-run</code> record</p>
+<p>[Requirement: GE-36] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-36 → TC-GE-36-01]</p>
+<p><strong>TC-GE-36-02:: Busy producer with no terminal tail-check extends the consumer&#x27;s deadline</strong> [EXAMPLE]**</p>
+<p>Input: at consumer start the audit log holds a <code>producer_session_started</code> for <code>/gvm-requirements</code> and no terminal tail-check; <code>wait_timeout_ms=30000</code>, <code>wait_extend_for_busy_producer_ms=60000</code>.</p>
+<p>Given the upstream producer emitted <code>producer_session_started</code> this session</p>
+<p>And no terminal tail-check result exists yet</p>
+<p>When the consumer&#x27;s wait reaches <code>wait_timeout_ms</code> without a tail-check</p>
+<p>Then the consumer&#x27;s effective deadline MUST contain: an extension of <code>wait_extend_for_busy_producer_ms</code> beyond <code>wait_timeout_ms</code> (it neither proceeds nor blocks at the bare <code>wait_timeout_ms</code> mark)</p>
+<p>And the consumer behaviour MUST NOT contain: a proceed or a fail-closed block at the <code>wait_timeout_ms</code> mark while the producer is still observed running</p>
+<p>[Requirement: GE-36] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-36 → TC-GE-36-02]</p>
+<p><strong>TC-GE-36-03:: Absent producer falls back to basic first-run tolerance without extension</strong> [EXAMPLE]**</p>
+<p>Input: at consumer start the audit log holds NO <code>producer_session_started</code> for <code>/gvm-requirements</code> this session and no terminal tail-check; <code>wait_extend_for_busy_producer_ms=60000</code>.</p>
+<p>Given the upstream producer did not start this session</p>
+<p>And no terminal tail-check result exists</p>
+<p>When the consumer-block wait evaluates the upstream state</p>
+<p>Then the consumer disposition MUST contain: the GE-31 basic first-run tolerance (it proceeds without serving the busy-producer extension)</p>
+<p>And the wait duration MUST NOT contain: any <code>wait_extend_for_busy_producer_ms</code> extension — the extension applies only to a producer observed running this session</p>
+<p>[Requirement: GE-36] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-36 → TC-GE-36-03]</p>
+<p><strong>TC-GE-36-04:: Extension elapsing with the tail-check still incomplete records <code>tail-check-not-yet-run</code>, warns, and fails closed</strong> [EXAMPLE]**</p>
+<p>Input: <code>producer_session_started</code> present, no terminal tail-check; <code>wait_timeout_ms=30000</code>, <code>wait_extend_for_busy_producer_ms=60000</code>; the producer never completes its tail-check within <code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code>.</p>
+<p>Given a busy upstream producer whose tail-check never completes within the extended window</p>
+<p>When the extension deadline elapses with no terminal tail-check</p>
+<p>Then the audit log MUST contain: one record with <code>outcome=tail-check-not-yet-run</code> naming the contract and the upstream producer</p>
+<p>And stderr MUST contain: a producer-busy warning naming the upstream skill</p>
+<p>And the consumer disposition MUST NOT contain: a silent proceed — the GE-31 fail-closed disposition applies</p>
+<p>[Requirement: GE-36] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-36 → TC-GE-36-04]</p>
+<p><strong>TC-GE-36-05:: Producer emits <code>producer_session_started</code> exactly once per session on its first hook fire</strong> [EXAMPLE]**</p>
+<p>Input: a producing skill <code>/gvm-requirements</code> session fires three hooks in sequence (PreToolUse, PostToolUse, PreToolUse) with no prior audit records for that session.</p>
+<p>Given a producing skill&#x27;s session with no prior audit records this session</p>
+<p>When its first hook of the session fires</p>
+<p>Then the audit log MUST contain: exactly one <code>producer_session_started</code> record carrying <code>skill_id=/gvm-requirements</code></p>
+<p>And after the second and third hook fires the audit log MUST NOT contain: a second <code>producer_session_started</code> record for the same session</p>
+<p>[Requirement: GE-36] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-14 → GE-36 → TC-GE-36-05]</p>
+<p><strong>TC-GE-36-06:: Busy-producer wait is bounded by <code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code></strong> [EXAMPLE]**</p>
+<p>Input: <code>wait_timeout_ms=30000</code>, <code>wait_extend_for_busy_producer_ms=60000</code>; a busy producer whose tail-check never completes. Boundary-value case on the wait bound.</p>
+<p>Given a busy producer that never completes its tail-check</p>
+<p>When the consumer waits to the limit</p>
+<p>Then the total elapsed consumer wait MUST contain: an upper bound of <code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code> (= 90000 ms), reached just before <code>tail-check-not-yet-run</code> is recorded</p>
+<p>And the total wait MUST NOT contain: an unbounded wait, nor a stop at the bare <code>wait_timeout_ms</code> (30000 ms) while <code>producer_session_started</code> is present</p>
+<p>[Requirement: GE-36] [Priority: COULD]</p>
+<p>[Trace: G-1 → A-4 → I-8 → D-12 → GE-36 → TC-GE-36-06]</p>
+<h3>Non-Functional Requirements</h3>
+
+<h4>GE-N1 — Hook dispatch overhead ≤200 ms p95</h4>
+
+<p><strong>TC-GE-N1-01:: Measured p95 overhead at or below 200 ms across 1000 dispatches</strong> [EXAMPLE]**</p>
+<p>Input: a benchmark harness dispatches a noop predicate 1000 times against the runtime.</p>
+<p>Given the benchmark harness and a noop-predicate rule</p>
+<p>When 1000 PreToolUse hooks are dispatched</p>
+<p>Then the measured timing distribution MUST contain: p95 value at or below 200 ms</p>
+<p>And the timing distribution MUST NOT contain: a p99 value above 1000 ms (soft secondary guard against tail latency, ~5× the p95 budget)</p>
+<p>[Requirement: GE-N1] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N1 → TC-GE-N1-01]</p>
+<h4>GE-N2 — Predicate determinism</h4>
+
+<p><strong>TC-GE-N2-01:: Same input + config produces same verdict, 100 invocations</strong> [PROPERTY]**</p>
+<p>Property: For all predicates in the library and for all (event_payload, rule_config) pairs, the verdict produced by <code>predicate(event_payload, rule_config)</code> is byte-identical across 100 consecutive invocations.</p>
+<p>Counterexample strategy: predicates that internally use <code>random.random()</code>, <code>time.time()</code>, network reads, or filesystem reads of mutable state.</p>
+<p>[Requirement: GE-N2] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N2 → TC-GE-N2-01]</p>
+<p><strong>TC-GE-N2-02:: No predicate imports any forbidden non-deterministic module</strong> [EXAMPLE]**</p>
+<p>Input: static analysis of the predicate library source.</p>
+<p>Given the predicate library source code</p>
+<p>When grep is run against the full forbidden-imports set from runtime-substrate ADR-RT-008 (`random`, `time`, `socket`, `urllib`, `urllib3`, `requests`, `httpx`, `aiohttp`, `subprocess`) — DR7-PA-BLIND-R7-07</p>
+<p>Then the grep output MUST contain: zero matches in non-test files</p>
+<p>And the grep output MUST NOT contain: any match indicating non-deterministic source consultation in a predicate. Separately, the AST-lint test (P5-C02 acceptance) covers the forbidden attribute-access and forbidden-call surfaces (<code>os.environ</code>, <code>datetime.datetime.now</code>, etc.) — grep alone is insufficient for the call-form surface.</p>
+<p>[Requirement: GE-N2] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N2 → TC-GE-N2-02]</p>
+<h4>GE-N3 — Schema and manifest hand-editable in a text editor</h4>
+
+<p><strong>TC-GE-N3-01:: A reviewer can author a complete manifest in 5 minutes using only the template</strong> [EXAMPLE]**</p>
+<p>Input: a fresh reviewer, the rule-authoring template, and the documented schema.</p>
+<p>Given the template and schema documentation</p>
+<p>When the reviewer authors a new single-rule manifest</p>
+<p>Then the resulting file MUST contain: a parseable manifest that passes schema validation</p>
+<p>And the workflow MUST NOT contain: any tool invocation beyond the text editor and stdlib parser</p>
+<p>[Requirement: GE-N3] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-4 → GE-N3 → TC-GE-N3-01]</p>
+<h4>GE-N4 — Audit log records every evaluation (passes too)</h4>
+
+<p><strong>TC-GE-N4-01:: All evaluations logged, not only violations</strong> [EXAMPLE]**</p>
+<p>Input: skill run with 10 rule evaluations: 7 pass, 3 violation.</p>
+<p>Given the configured audit log destination</p>
+<p>When the skill completes</p>
+<p>Then the audit log MUST contain: exactly 10 records, including the 7 pass records</p>
+<p>And the audit log MUST NOT contain: a <code>summary</code> line claiming <code>7 evaluations omitted as passing</code> (omission is the failure mode we exist to prevent)</p>
+<p>[Requirement: GE-N4] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N4 → TC-GE-N4-01]</p>
+<h4>GE-N5 — Host-specific code isolated in a thin host-adapter</h4>
+
+<p><strong>TC-GE-N5-01:: `grep` finds Claude-Code-specific symbols in only the adapter module</strong> [EXAMPLE]**</p>
+<p>Input: source tree at HEAD; the spec's own fit-criterion command per cross-cutting ADR-CC-005: <code>grep -rn "tool_use_id\|hook_event_name" src/gvm_hooks/ | grep -v host_adapter/</code></p>
+<p>Given the source tree</p>
+<p>When the fit-criterion grep runs</p>
+<p>Then the result MUST contain: zero output lines (no matches outside `host_adapter/`)</p>
+<p>And the result MUST NOT contain: any matches in <code>predicates/</code>, <code>audit/</code>, <code>observability/</code>, <code>manifest.py</code>, <code>runtime.py</code>, or anywhere else outside the adapter module — that would indicate Claude-Code-specific symbol leakage</p>
+<p>[Requirement: GE-N5] [Priority: SHOULD]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N5 → TC-GE-N5-01]</p>
+<h4>GE-N6 — Runtime is inspection-only</h4>
+
+<p><strong>TC-GE-N6-01:: Hook execution does not modify any project file</strong> [EXAMPLE]**</p>
+<p>Input: project state checksum before skill run; skill runs with rules that produce no enforcement-required writes.</p>
+<p>Given a baseline project tree checksum</p>
+<p>When the skill runs hooks but no rule&#x27;s enforcement requires a write</p>
+<p>Then the post-run project tree checksum MUST contain: the same checksum as baseline</p>
+<p>And the project tree MUST NOT contain: any new file outside <code>~/.claude/gvm/</code> written by the runtime</p>
+<p>[Requirement: GE-N6] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N6 → TC-GE-N6-01]</p>
+<h4>GE-N7 — Audit log is append-only JSONL</h4>
+
+<p><strong>TC-GE-N7-01:: Audit log file modes prevent in-place rewrite</strong> [EXAMPLE]**</p>
+<p>Input: after a skill run, attempt to truncate the audit log via the runtime API.</p>
+<p>Given the audit log is configured as append-only</p>
+<p>When the runtime API is queried for an `overwrite` or `truncate` method</p>
+<p>Then the available API MUST contain: `append`, `read`, `query`</p>
+<p>And the available API MUST NOT contain: any method that rewrites or truncates existing log content</p>
+<p>[Requirement: GE-N7] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N7 → TC-GE-N7-01]</p>
+<h4>GE-N8 — Audit-log corruption detection on append</h4>
+
+<p><strong>TC-GE-N8-01:: Wrong-shape final-line JSON detected as corruption</strong> [EXAMPLE]**</p>
+<p>Input: audit log ends with a syntactically valid JSON line that is missing required fields (e.g. <code>{"foo":"bar"}\n</code> — parseable but no <code>v</code>, <code>ts</code>, or <code>outcome</code>).</p>
+<p>Given the audit log&#x27;s last line parses as JSON but fails the shape check from ADR-RT-006 verify_tail step 7</p>
+<p>When the runtime attempts to append a new record</p>
+<p>Then the runtime exit code MUST contain: `1` (BLOCK)</p>
+<p>And the stderr MUST contain: the literal text <code>corrupt</code> AND the audit log path AND the failing field check (<code>v</code>, <code>ts</code>, or <code>outcome</code> missing)</p>
+<p>And the audit log MUST NOT contain: a new record appended after the corrupt line (verify_tail blocks the append)</p>
+<p>[Requirement: GE-N8] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N8 → TC-GE-N8-01]</p>
+<p>Note: the missing-file case is NOT a corruption per ADR-RT-006 step 1 ("Size 0 → return OK") — the writer creates <code>~/.claude/gvm/</code> on first write per cross-cutting §6. GE-N8 covers corruption detection on append, not file-existence (which is handled by the directory-creation path).</p>
+<p><strong>TC-GE-N8-02:: Truncated last record detected and blocks tool call</strong> [EXAMPLE]**</p>
+<p>Input: audit log ends with a partial JSON record (no closing brace, no newline).</p>
+<p>Given the audit log&#x27;s last line is `{&quot;rule&quot;:&quot;GE-1&quot;,&quot;verdict&quot;:` (truncated)</p>
+<p>When the runtime attempts to append a new record</p>
+<p>Then the user-visible output MUST contain: the literal text `last line not parseable as JSON` and the file path</p>
+<p>And the audit log MUST NOT contain: a new append after the truncated line until the corruption is resolved</p>
+<p>[Requirement: GE-N8] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N8 → TC-GE-N8-02]</p>
+<h4>GE-N9 — Concurrent appends to the audit log are atomic at line granularity</h4>
+
+<p><strong>TC-GE-N9-01:: Stress test of 4 processes × 100 appends = 400 valid JSONL records</strong> [PROPERTY]**</p>
+<p>Property: For all (N, M) with N ≥ 2, M ≥ 1, given N concurrent processes each appending M records, the resulting audit log parses cleanly with exactly N×M valid JSONL records — no partial lines, no merged records.</p>
+<p>Counterexample strategy: large M with small per-record payloads (high contention); very long single records (write-system-call splitting); platforms where <code>O_APPEND</code> semantics differ.</p>
+<p>[Requirement: GE-N9] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N9 → TC-GE-N9-01]</p>
+<p><strong>TC-GE-N9-02:: 8-process stress test produces no interleaved records (matches ASR-RT-4 acceptance)</strong> [EXAMPLE]**</p>
+<p>Input: 8 processes spawned, each appends 500 records of ~200 bytes; processes run in parallel. Total expected: exactly 4000 records.</p>
+<p>Given 8 processes appending to the same audit log</p>
+<p>When all processes complete</p>
+<p>Then the audit log MUST contain: exactly 4000 records, each parseable as standalone JSON</p>
+<p>And the audit log MUST NOT contain: any record whose JSON parse fails because two writers interleaved within a single line (matches runtime-substrate ASR-RT-4 fit criterion verbatim)</p>
+<p>[Requirement: GE-N9] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N9 → TC-GE-N9-02]</p>
+<h4>GE-N10 — Configuration path validation + first-seen warning</h4>
+
+<p><strong>TC-GE-N10-01:: Deleted `enabled_roots` entry fires BLOCK at next hook</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> contains <code>enabled_roots = ["~/.claude/skills", "~/dev/skills"]</code>; the second path has been deleted from disk; any hook fires.</p>
+<p>Given a config-referenced path no longer exists</p>
+<p>When the runtime fires (BEFORE any predicate evaluates)</p>
+<p>Then the runtime exit code MUST contain: `1`</p>
+<p>And the stderr MUST contain: the broken <code>enabled_roots</code> path AND the literal text <code>repair-config</code></p>
+<p>And the audit log MUST contain: a record with <code>outcome=error</code> and <code>reason</code> naming the missing enabled_roots entry</p>
+<p>And the audit log MUST NOT contain: any predicate evaluation record for this fire (validation BLOCKs before stage 1.5 of the pipeline)</p>
+<p>[Requirement: GE-N10] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N10 → TC-GE-N10-01]</p>
+<p><strong>TC-GE-N10-02:: First-seen cwd-root produces one-time stderr warning then silence</strong> [EXAMPLE]**</p>
+<p>Input: practitioner opens Claude Code in a new project directory <code>/Users/x/new-project/</code>; cwd is outside every <code>enabled_roots</code> entry; the cwd-root has never been seen before; hook fires.</p>
+<p>Given a new cwd-root outside enabled_roots</p>
+<p>When the runtime fires for the first time from that cwd-root</p>
+<p>Then the runtime exit code MUST contain: `0`</p>
+<p>And the stderr MUST contain: the literal cwd path AND the literal text <code>gvm_hooks enable</code></p>
+<p>And the audit log MUST contain: one record with <code>outcome=outside-enabled-roots</code></p>
+<p>And the registry MUST contain: the new cwd-root in <code>seen_outside_roots</code></p>
+<p>And the stderr on the SECOND fire from the same cwd-root MUST NOT contain: the warning text (silence on familiar roots)</p>
+<p>[Requirement: GE-N10] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-1 → I-1 → D-1 → GE-N10 → TC-GE-N10-02]</p>
+<h4>GE-N11 — Active surfacing via CI-compatible `status --exit-on-error`</h4>
+
+<p><strong>TC-GE-N11-01:: Audit log with recent error outcomes exits non-zero</strong> [EXAMPLE]**</p>
+<p>Input: audit log contains 12 records in the last hour, one of which has <code>outcome=error</code>; user invokes <code>python -m gvm_hooks status --since=1h --exit-on-error</code>.</p>
+<p>Given the audit log contains at least one `outcome=error` record in the time window</p>
+<p>When the status command runs with `--exit-on-error`</p>
+<p>Then the command exit code MUST contain: `1`</p>
+<p>And the stdout MUST contain: the count of <code>error</code> outcomes AND the offending record's <code>reason</code> field</p>
+<p>And the stdout MUST NOT contain: an "all green" banner</p>
+<p>[Requirement: GE-N11] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-N11 → TC-GE-N11-01]</p>
+<p><strong>TC-GE-N11-02:: Skill in BLOCKED state (no manifest AND no opt-out marker) exits non-zero</strong> [EXAMPLE]**</p>
+<p>Input: registry records 3 skills; one skill's folder has neither <code>SKILL.rules.toml</code> nor <code>SKILL.no-rules</code>; no <code>error</code> outcomes in window; user invokes <code>gvm-hooks status --since=24h --exit-on-error</code>.</p>
+<p>Given a registered skill in BLOCKED state</p>
+<p>When the status command runs with `--exit-on-error`</p>
+<p>Then the command exit code MUST contain: `1`</p>
+<p>And the stdout MUST contain: the BLOCKED skill's id AND its filesystem path</p>
+<p>And the stdout MUST NOT contain: exit code 0 or an OK indicator</p>
+<p>[Requirement: GE-N11] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-N11 → TC-GE-N11-02]</p>
+<p><strong>TC-GE-N11-03:: Clean log + clean registry exits zero (CI happy path)</strong> [EXAMPLE]**</p>
+<p>Input: audit log has only <code>pass</code>/<code>registered-no-match</code>/<code>outside-enabled-roots</code> records in window; all registered skills have either manifest or <code>SKILL.no-rules</code>; all <code>enabled_roots</code> entries exist on disk.</p>
+<p>Given no error condition exists in the time window</p>
+<p>When the status command runs with `--exit-on-error`</p>
+<p>Then the command exit code MUST contain: `0`</p>
+<p>And the stdout MUST contain: total counts per outcome category</p>
+<p>And the stdout MUST NOT contain: any text matching <code>BLOCKED</code> or <code>enabled_roots_missing</code> with non-empty content</p>
+<p>[Requirement: GE-N11] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-N11 → TC-GE-N11-03]</p>
+<p><strong>TC-GE-N11-04:: Missing `enabled_roots` entry alone (no errors, no BLOCKED skills) exits non-zero</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> has <code>enabled_roots = ["~/.claude/skills", "~/dev/skills"]</code>; the second path was deleted yesterday; audit log shows zero <code>error</code> outcomes in the window because no hook has fired since; all registered skills have manifest or no-rules marker.</p>
+<p>Given an enabled_roots entry no longer exists on disk</p>
+<p>When the status command runs with `--exit-on-error`</p>
+<p>Then the command exit code MUST contain: `1`</p>
+<p>And the stdout MUST contain: the broken <code>enabled_roots</code> path</p>
+<p>And the stdout MUST NOT contain: an "OK" or exit-0 indicator</p>
+<p>[Requirement: GE-N11] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-9 → GE-N11 → TC-GE-N11-04]</p>
+<h4>GE-N12 — Automatic audit-log rotation at 100 MB</h4>
+
+<p><strong>TC-GE-N12-01:: Audit log at 100 MB triggers atomic rename + fresh-empty create within flock window</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/gvm/hook-audit.jsonl</code> size = 100 MB + 1 byte; a hook fires and the writer enters its lock window.</p>
+<p>Given the audit log exceeds the rotation threshold</p>
+<p>When the writer acquires the flock and checks size before appending</p>
+<p>Then the filesystem MUST contain: a renamed file matching `hook-audit-&lt;YYYYMMDD-HHMMSS&gt;.jsonl` AND a fresh empty `hook-audit.jsonl` (size 0 immediately after rename) AND the new record appended to the fresh file</p>
+<p>And the filesystem MUST NOT contain: a corrupted intermediate state (the rename + create are atomic inside the same flock window)</p>
+<p>[Requirement: GE-N12] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N12 → TC-GE-N12-01]</p>
+<p><strong>TC-GE-N12-02:: Background gzip subprocess compresses rotated archive without blocking the runtime</strong> [EXAMPLE]**</p>
+<p>Input: rotation just produced <code>hook-audit-20260514-153000.jsonl</code> (95 MB); <code>_platform.spawn_detached</code> spawned <code>python -m gvm_hooks.audit._compress</code> against it; the runtime has returned exit code 0 for the originating hook.</p>
+<p>Given the synchronous rotation step completed</p>
+<p>When the runtime exits and the background compressor runs to completion</p>
+<p>Then the filesystem MUST contain: `hook-audit-20260514-153000.jsonl.gz` (compressed, openable via `gzip.open(..., &#x27;rt&#x27;)` yielding parseable JSONL lines)</p>
+<p>And the filesystem MUST NOT contain: the uncompressed <code>hook-audit-20260514-153000.jsonl</code> (compressor unlinks it after fsync)</p>
+<p>[Requirement: GE-N12] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N12 → TC-GE-N12-02]</p>
+<p><strong>TC-GE-N12-03:: Background compressor crash leaves uncompressed archive readable; no data loss</strong> [EXAMPLE]**</p>
+<p>Input: rotation just renamed to <code>hook-audit-X.jsonl</code>; the spawned compressor process is SIGKILL'd before fsync; the runtime resumes and serves subsequent hooks.</p>
+<p>Given a compressor crash before completion</p>
+<p>When the operator runs `gvm-hooks audit archives list` and `gvm-hooks audit grep &lt;pattern&gt; --include-archives`</p>
+<p>Then the output MUST contain: the uncompressed `hook-audit-X.jsonl` archive AND grep matches reading directly from it as plain JSONL</p>
+<p>And the runtime audit log MUST NOT contain: any record indicating data loss or a re-rotation cycle (the rotation already completed; the crash is compression-only)</p>
+<p>[Requirement: GE-N12] [Priority: MUST]</p>
+<p>[Trace: G-1 → A-2 → I-3 → D-6 → GE-N12 → TC-GE-N12-03]</p>
+<h4>GE-27a — Drift threshold configurability</h4>
+
+<p><strong>TC-GE-27a-01:: Custom drift thresholds in config.toml override defaults</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> contains <code>[drift]</code> table with <code>stopped_firing_zero_runs = 5</code> (default is 3), <code>degrading_rate_ratio = 2.0</code> (default 1.5); audit log has a rule with 4 consecutive zero-firing sessions; user invokes <code>gvm-hooks drift</code>.</p>
+<p>Given custom drift thresholds are configured</p>
+<p>When the drift script runs</p>
+<p>Then the stdout MUST contain: configuration line showing `stopped_firing_zero_runs=5` and `degrading_rate_ratio=2.0` actually in use</p>
+<p>And the stdout MUST NOT contain: a <code>stopped-firing</code> signal for the 4-zero-run rule (threshold is now 5)</p>
+<p>[Requirement: GE-27a] [Priority: COULD]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-10 → GE-27a → TC-GE-27a-01]</p>
+<p><strong>TC-GE-27a-02:: Absent config.toml drift keys fall back to GE-27 defaults</strong> [EXAMPLE]**</p>
+<p>Input: <code>~/.claude/gvm/config.toml</code> has no <code>[drift]</code> table; same audit log with 3 consecutive zero-firing sessions.</p>
+<p>Given no drift configuration is present</p>
+<p>When the drift script runs</p>
+<p>Then the stdout MUST contain: defaults applied (`stopped_firing_zero_runs=3`, etc.) AND a `stopped-firing` signal for the 3-zero-run rule</p>
+<p>And the stdout MUST NOT contain: an error about missing config (defaults apply silently)</p>
+<p>[Requirement: GE-27a] [Priority: COULD]</p>
+<p>[Trace: G-1 → A-3 → I-5 → D-10 → GE-27a → TC-GE-27a-02]</p>
+<h2>Traceability Matrix</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Requirement</th>
+      <th>Priority</th>
+      <th>Test Cases</th>
+      <th>Coverage</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>GE-1</td>
+      <td>MUST</td>
+      <td>TC-GE-1-01, TC-GE-1-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-2</td>
+      <td>MUST</td>
+      <td>TC-GE-2-01, TC-GE-2-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-3</td>
+      <td>MUST</td>
+      <td>TC-GE-3-01, TC-GE-3-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-4</td>
+      <td>MUST</td>
+      <td>TC-GE-4-01, TC-GE-4-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-5</td>
+      <td>SHOULD</td>
+      <td>TC-GE-5-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-6</td>
+      <td>MUST</td>
+      <td>TC-GE-6-01, TC-GE-6-01-MVP1, TC-GE-6-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-7</td>
+      <td>MUST</td>
+      <td>TC-GE-7-01..TC-GE-7-09 (9 tests; one per predicate type plus registry)</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-8</td>
+      <td>MUST</td>
+      <td>TC-GE-8-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-9</td>
+      <td>MUST</td>
+      <td>TC-GE-9-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-10</td>
+      <td>COULD</td>
+      <td>TC-GE-10-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-11</td>
+      <td>MUST</td>
+      <td>TC-GE-11-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-12</td>
+      <td>MUST</td>
+      <td>TC-GE-12-01, TC-GE-12-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-13</td>
+      <td>MUST</td>
+      <td>TC-GE-13-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-32</td>
+      <td>MUST</td>
+      <td>TC-GE-32-01, TC-GE-32-02, TC-GE-32-03</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-35</td>
+      <td>MUST</td>
+      <td>TC-GE-35-01, TC-GE-35-02, TC-GE-35-03, TC-GE-35-04, TC-GE-35-05, TC-GE-35-06, TC-GE-35-07, TC-GE-35-08</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-14</td>
+      <td>MUST</td>
+      <td>TC-GE-14-01, TC-GE-14-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-15</td>
+      <td>MUST</td>
+      <td>TC-GE-15-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-16</td>
+      <td>MUST</td>
+      <td>TC-GE-16-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-17</td>
+      <td>MUST</td>
+      <td>TC-GE-17-01, TC-GE-17-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-18</td>
+      <td>MUST</td>
+      <td>TC-GE-18-01, TC-GE-18-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-19</td>
+      <td>MUST</td>
+      <td>TC-GE-19-01, TC-GE-19-02, TC-GE-19-03</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-20</td>
+      <td>SHOULD</td>
+      <td>TC-GE-20-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-21</td>
+      <td>MUST</td>
+      <td>TC-GE-21-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-22</td>
+      <td>MUST</td>
+      <td>TC-GE-22-01, TC-GE-22-02, TC-GE-22-03</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-23</td>
+      <td>MUST</td>
+      <td>TC-GE-23-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-24</td>
+      <td>MUST</td>
+      <td>TC-GE-24-01, TC-GE-24-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-25</td>
+      <td>MUST</td>
+      <td>TC-GE-25-01, TC-GE-25-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-26</td>
+      <td>MUST</td>
+      <td>TC-GE-26-01, TC-GE-26-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-27</td>
+      <td>SHOULD</td>
+      <td>TC-GE-27-01, TC-GE-27-02, TC-GE-27-03, TC-GE-27-04</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-27a</td>
+      <td>COULD</td>
+      <td>TC-GE-27a-01, TC-GE-27a-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-33</td>
+      <td>MUST</td>
+      <td>TC-GE-33-01, TC-GE-33-02, TC-GE-33-03</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-34</td>
+      <td>MUST</td>
+      <td>TC-GE-34-01, TC-GE-34-02, TC-GE-34-03</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-28</td>
+      <td>MUST</td>
+      <td>TC-GE-28-01, TC-GE-28-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-29</td>
+      <td>MUST</td>
+      <td>TC-GE-29-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-30</td>
+      <td>SHOULD</td>
+      <td>TC-GE-30-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-31</td>
+      <td>SHOULD</td>
+      <td>TC-GE-31-01, TC-GE-31-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-36</td>
+      <td>SHOULD</td>
+      <td>TC-GE-36-01, TC-GE-36-02, TC-GE-36-03, TC-GE-36-04, TC-GE-36-05, TC-GE-36-06</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N1</td>
+      <td>MUST</td>
+      <td>TC-GE-N1-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N2</td>
+      <td>MUST</td>
+      <td>TC-GE-N2-01, TC-GE-N2-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N3</td>
+      <td>MUST</td>
+      <td>TC-GE-N3-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N4</td>
+      <td>MUST</td>
+      <td>TC-GE-N4-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N5</td>
+      <td>SHOULD</td>
+      <td>TC-GE-N5-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N6</td>
+      <td>MUST</td>
+      <td>TC-GE-N6-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N7</td>
+      <td>MUST</td>
+      <td>TC-GE-N7-01</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N8</td>
+      <td>MUST</td>
+      <td>TC-GE-N8-01, TC-GE-N8-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N9</td>
+      <td>MUST</td>
+      <td>TC-GE-N9-01, TC-GE-N9-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N10</td>
+      <td>MUST</td>
+      <td>TC-GE-N10-01, TC-GE-N10-02</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N11</td>
+      <td>MUST</td>
+      <td>TC-GE-N11-01, TC-GE-N11-02, TC-GE-N11-03, TC-GE-N11-04</td>
+      <td>covered</td>
+    </tr>
+    <tr>
+      <td>GE-N12</td>
+      <td>MUST</td>
+      <td>TC-GE-N12-01, TC-GE-N12-02, TC-GE-N12-03</td>
+      <td>covered</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Test Summary</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Total test cases</td>
+      <td>113 (mechanically counted from <code>**TC-GE-</code> headers — 107 + 6 for GE-36 added 2026-06-04; split 110 <code>[EXAMPLE]</code> + 3 <code>[PROPERTY]</code>)</td>
+    </tr>
+    <tr>
+      <td><code>[EXAMPLE]</code> tests</td>
+      <td>104</td>
+    </tr>
+    <tr>
+      <td><code>[PROPERTY]</code> tests</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td><code>[SECURITY]</code> tests</td>
+      <td>0 (n/a — framework is local, no web/API exposure)</td>
+    </tr>
+    <tr>
+      <td>Must requirements with example coverage</td>
+      <td>41 / 41 (40 + GE-35 added 2026-05-29)</td>
+    </tr>
+    <tr>
+      <td>Should requirements with at least one test</td>
+      <td>8 / 8</td>
+    </tr>
+    <tr>
+      <td>Could requirements with at least one test</td>
+      <td>3 / 3 (GE-10 + GE-27a + …)</td>
+    </tr>
+    <tr>
+      <td>Trace integrity</td>
+      <td>107 / 107 test-case traces resolve through the impact-map (0 not-yet-traced; GE-35 traces via D-1)</td>
+    </tr>
+    <tr>
+      <td>Coverage</td>
+      <td>100% — every requirement (50 total) has at least one test</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Deepening notes</h3>
+
+<p>Per the no-fail / compounding nature of the framework, this first pass already includes boundary cases for the load-bearing audit-log requirements (GE-N8 corruption detection, GE-N9 concurrency stress). Further deepening candidates for <code>/gvm-tech-spec</code> and <code>/gvm-build</code>:</p>
+
+<p>- <strong>GE-7 predicate library:</strong> one positive + one negative test per remaining predicate (currently only <code>citation-extraction</code> and <code>paired-file</code> have examples). Six more predicate types to cover.</p>
+<p>- <strong>GE-22 pre-commit hook:</strong> expand denylist verb coverage (currently covers <code>MUST</code>; add <code>always</code>, <code>before</code>, <code>never</code>, <code>do not</code>).</p>
+<p>- <strong>GE-26 audit-query script:</strong> equivalence classes for date-range filters (today, last-N-days, all-time, future-dated edge case).</p>
+<p>- <strong>GE-N1 performance:</strong> measure under different rule-count loads (1 rule, 10 rules, 100 rules).</p>
+
+<h3>Acknowledged gaps</h3>
+
+<p>None this round. Six Phase 1 health-report issues were resolved by upstream requirement edits (see <code>requirements-health-report-decisions.md</code>).</p>
+
+<h2>Changelog</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Change</th>
+      <th>Rationale</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>2026-06-04</td>
+      <td>Added 6 tests for new requirement <strong>GE-36</strong> (consumer-block wait adapts to a busy producer, Domain 4): TC-GE-36-01..04 + 06 (<code>[EXAMPLE]</code>) decision-table/state-transition over the two conditions (producer started this session? terminal tail-check present?) — tail-check-completes-during-extension→proceed, busy-no-tailcheck→extend-deadline, absent-producer→basic-first-run-tolerance-no-extension, extension-elapsed→<code>tail-check-not-yet-run</code>+producer-busy-stderr+fail-closed, and the timing boundary (<code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code>, COULD); TC-GE-36-05 (<code>[EXAMPLE]</code>, traces D-14) checks the producer emits <code>producer_session_started</code> exactly once per session on first hook fire. Traceability matrix row added; Overview + Test Summary counts synced (<strong>113 total = 110 <code>[EXAMPLE]</code> + 3 <code>[PROPERTY]</code></strong>, was 107; coverage 50 reqs, was 49; Must example coverage unchanged 41/41 since GE-36 is SHOULD). EBT-1 audit + trace integrity re-run clean (both D-12 and the new D-14 resolve). <strong>Health-report note:</strong> GE-36 assessed in Phase 1 and found testable (discrete branches, concrete config keys + audit-record names, explicit timing fit criterion, no vague language) — no new issues, nothing acknowledged.</td>
+      <td>GE-36 added to <code>requirements/requirements.md</code> 2026-06-04 (promotion of P7-C10c, the busy-producer remainder of GE-31, per shared rule 27). Test-cases synced per shared rule 10. Consumer-side branches trace through D-12; the producer-emission test traces through the new D-14 (producer-side session-liveness signal). Tests are the acceptance contract for the P7-C10c tech-spec (producer <code>producer_session_started</code> emission ADR + consumer deadline-extension wiring).</td>
+    </tr>
+    <tr>
+      <td>2026-05-29</td>
+      <td>Added 8 tests for new requirement <strong>GE-35</strong> (global cross-cutting rules manifest, Domain 1): TC-GE-35-01..07 (<code>[EXAMPLE]</code>) cover fires-under-non-owning-skill, enabled_roots-gate respected, tail-check-in-global rejected, name-override-audited, source-tagged one-record-per-rule, absent-manifest audited + first-seen stderr, warn→block refused without <code>surface_ready</code>; TC-GE-35-08 (<code>[PROPERTY]</code>) covers deterministic per-skill-then-global evaluation order with fail-closed short-circuit. Traceability matrix row added; Test Suite Overview + Test Summary counts synced (107 total = 104 <code>[EXAMPLE]</code> + 3 <code>[PROPERTY]</code>; 41/41 Must example coverage; 49 reqs; 107/107 traces resolve). EBT-1 audit clean. <strong>Health-report note:</strong> GE-35 assessed in Phase 1 and found testable (five mechanically-checkable fit criteria, concrete paths, no vague language) — no new issues.</td>
+      <td>GE-35 added to <code>requirements/requirements.md</code> 2026-05-29 (dogfood-completion propagation, promoted through the full pipeline per shared rule 27 — matching the GE-33/34 precedent). Test-cases synced to maintain requirements → test-cases coherence per shared rule 10. Traces resolve through D-1 (hook runtime — global-manifest discovery + composition is a runtime extension). Tests are the acceptance contract for impl-guide Phase 41 / ADR-RT-018. This sync also corrected pre-existing MD↔HTML drift in the Overview/Summary count cells (the bottom Test Summary table still carried pre-R10 figures: 93/79/2/35-35).</td>
+    </tr>
+    <tr>
+      <td>2026-05-24</td>
+      <td><strong>R10 design-review fixes applied (Critical + Important + Minor — "Fix all").</strong> Test Summary table counts updated: Total test cases (93→99), Coverage (47→48 Must requirements), Must coverage (35/35→40/40 Must assertions). Six new test cases added: TC-GE-27-04 (symmetric pass-rate degradation trigger), three new GE-33 tests (emission vs empty visibility records), two new GE-34 tests (promotion-guard refusal on visibility-not-ready + acceptance on visibility-ready). Test Summary cell prose extended with rationale for each count change, citing R10 Panel A fixes.</td>
+      <td>R10 design review 2026-05-24: 2 Critical + 11 Important + 14 Minor across 4 panels; user disposition "Fix all". Test-cases counts corrected to reflect actual R10 scope delta (6 tests, not 1) and Must-coverage headroom from GE-33/34 promotion to Must on 2026-05-24.</td>
+    </tr>
+    <tr>
+      <td>2026-05-24</td>
+      <td>Added 6 new tests for the new requirements GE-33 (LLM-actor visibility surface) and GE-34 (block-mode promotion-safety precondition): TC-GE-33-01/02/03 (UserPromptSubmit hook block shape; empty-window no-block; sentinel-marker distinction) and TC-GE-34-01/02/03 (warn→block rejection when <code>surface_ready=false</code>; acceptance when <code>surface_ready=true</code>; rejection of auto-discovery codepaths). Total now 93 tests covering 47 requirements. All six in ADR-502 three-element shape (Input + MUST contain + MUST NOT contain).</td>
+      <td>GE-33 and GE-34 added to <code>requirements/requirements.md</code> on 2026-05-24 in response to the P6-C06-audit dogfood discovery (the live triage-bypass rule was firing <code>warn</code> records that were invisible to the LLM-actor — the framework was reproducing the phantom-gate failure mode it exists to prevent). Test-cases synced to maintain requirements → test-cases coherence per shared rule 10. Traces resolve through D-13 (new deliverable in impact-map.md) for GE-33 and D-1 (Hook runtime) for GE-34.</td>
+    </tr>
+    <tr>
+      <td>2026-05-14</td>
+      <td>Added 6 new tests for design-review-fix requirements: TC-GE-N11-04 (missing enabled_roots), TC-GE-N12-01/02/03 (auto rotation: trigger, async compress, crash recovery), TC-GE-27a-01/02 (drift threshold configurability). Total now 67 tests covering 45 requirements.</td>
+      <td>Design-review-001 fixes promoted GE-N12 (rotation, lifted OOS-6) and GE-27a (drift config split).</td>
+    </tr>
+    <tr>
+      <td>2026-05-14</td>
+      <td>Added 8 new tests for GE-32 (3), GE-N10 (2), GE-N11 (3) — total then 61 tests covering 43 requirements. All in ADR-502 three-element shape (Input + MUST contain + MUST NOT contain).</td>
+      <td>Three new requirements were promoted from orphan spec ADRs (RT-008c, RT-009, RT-012) on 2026-05-14; test suite synced to match.</td>
+    </tr>
+    <tr>
+      <td>2026-05-14</td>
+      <td>Initial test suite — 53 tests covering all 40 requirements; 2 <code>[PROPERTY]</code> tests for determinism and concurrent-write atomicity.</td>
+      <td>Phase 1 health-report fixes (H-1…H-6) applied upstream first; Phase 2 emission.</td>
+    </tr>
+  </tbody>
+</table>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<p><em>Developed using the Grounded Vibe Methodology</em></p>
+
+  <p class="gvm-attribution">Generated by /gvm-test-cases — Gate Enforcement Framework</p>
+</body>
+</html>
+

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>gvm_hooks — Site Survey 001</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+body {
+  font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  color: #111; background: #fffff8; line-height: 1.6;
+  padding: 2rem 1rem 6rem; max-width: 1480px; margin: 0 auto;
+}
+h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; }
+h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem;
+     border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+p, li { font-size: 1rem; line-height: 1.7; margin-bottom: 0.8rem; max-width: 760px; }
+ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+li { margin-bottom: 0.4rem; }
+.subtitle { font-size: 1.1rem; font-style: italic; color: #555; margin-bottom: 2rem; max-width: 760px; }
+.date { font-size: 0.9rem; color: #888; margin-bottom: 0.2rem; }
+nav.toc { position: fixed; top: 2rem; left: 1rem; width: 210px; font-size: 0.82rem; line-height: 1.5; }
+nav.toc .toc-title { font-style: italic; color: #888; margin-bottom: 0.5rem; }
+nav.toc a { display: block; color: #555; text-decoration: none; margin-bottom: 0.25rem; }
+nav.toc a:hover { color: #111; }
+main { margin-left: 240px; }
+@media (max-width: 1200px) { nav.toc { position: static; width: 100%; margin-bottom: 2rem; } main { margin-left: 0; } }
+table { border-collapse: collapse; margin: 1.2rem 0; width: auto; min-width: 480px; font-size: 0.92rem; }
+thead th { text-align: left; border-bottom: 2px solid #333; padding: 0.4rem 0.8rem; font-weight: 600; }
+tbody td { padding: 0.35rem 0.8rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+tbody tr:last-child td { border-bottom: 2px solid #333; }
+tbody tr:nth-child(even) { background: #f9f9f4; }
+code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.85em; background: #f0f0e8; padding: 0.1em 0.3em; border-radius: 2px; }
+blockquote { border-left: 3px solid #bbb; padding-left: 1rem; margin: 1rem 0; color: #555; font-style: italic; max-width: 720px; }
+.badge { display: inline-block; padding: 0.2em 0.7em; border-radius: 3px; font-size: 0.85rem; font-style: normal;
+         font-weight: 600; letter-spacing: 0.03em; background: #1a7a3a; color: #fff; }
+.score-5, .score-4 { background: #e3f3e8; }
+.score-3 { background: #fdf6e3; }
+.score-2, .score-1 { background: #fbe9e9; }
+.score-na { background: #f0f0e8; color: #888; }
+.num { text-align: center; font-weight: 600; }
+.prio-critical { color: #fff; background: #a11; padding: 0.1em 0.5em; border-radius: 3px; font-size: 0.8rem; font-weight: 600; }
+.prio-important { color: #fff; background: #c87; padding: 0.1em 0.5em; border-radius: 3px; font-size: 0.8rem; font-weight: 600; }
+.prio-minor { color: #555; background: #e8e8e0; padding: 0.1em 0.5em; border-radius: 3px; font-size: 0.8rem; font-weight: 600; }
+.footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid #ccc; font-size: 0.8rem; color: #999; font-style: italic; max-width: 760px; }
+</style>
+</head>
+<body>
+<nav class="toc">
+  <div class="toc-title">Contents</div>
+  <a href="#s1">1 · Executive Summary</a>
+  <a href="#s2">2 · Codebase Profile</a>
+  <a href="#s3">3 · Architectural Map</a>
+  <a href="#s4">4 · Health Scorecard</a>
+  <a href="#s5">5 · Diagnosis</a>
+  <a href="#s6">6 · Risk Areas</a>
+  <a href="#s7">7 · Diagnostic Experts Used</a>
+  <a href="#s8">8 · Expert Coverage</a>
+  <a href="#s9">9 · Recommended Experts</a>
+  <a href="#s10">10 · Route Recommendation</a>
+  <a href="#s11">11 · Open Questions</a>
+</nav>
+<main>
+<p class="date">June 2026 — Independent (blind) site survey</p>
+<h1>Site Survey 001 — <code>gvm_hooks</code></h1>
+<p class="subtitle">Architectural assessment of the gate-enforcement framework: a Claude Code hook dispatcher that mechanically enforces declarative rules and writes a durable, fail-closed audit log. Whole <code>src/gvm_hooks/</code> package + test suite.</p>
+
+<h2 id="s1">1 · Executive Summary</h2>
+<p><code>gvm_hooks</code> is a <strong>Claude Code PreToolUse/PostToolUse/Stop hook dispatcher</strong> that mechanically enforces declarative "rules" (TOML manifests) against tool invocations, writes an append-only JSONL audit log of every decision, and fails closed on its own internal errors. The name "gate-enforcement" is accurate: its whole job is to turn LLM-judgement gates into mechanical, externally-enforced ones. The code is <strong>Coherent</strong> — a single-mind design (Brooks conceptual integrity) executed consistently across 60 source files / ~18.4k LOC, backed by a 37.3k-LOC / 124-file test suite (≈2:1 test-to-source). Architecture is a clean <strong>8-stage pipeline</strong> over a <strong>parse-don't-validate type boundary</strong>, a <strong>declarative predicate-schema engine</strong>, and a <strong>flock-protected, fsync-durable storage layer</strong>. The dominant risk is not defect density but the scale of accreted in-line review commentary and a few deliberately-deferred wiring gaps the code itself flags.</p>
+<p><span class="badge">SCENARIO: COHERENT</span> &nbsp; Six scored dimensions average <strong>4.83/5</strong>. No fracture, no migration debris of consequence, no era-bound staleness. <strong>Recommended entry point: <code>/gvm-tech-spec</code></strong> (existing specs + requirements as seed); <code>/gvm-build</code> for isolated fixes.</p>
+
+<h2 id="s2">2 · Codebase Profile</h2>
+<table>
+<thead><tr><th>Attribute</th><th>Finding</th></tr></thead>
+<tbody>
+<tr><td>Language / runtime</td><td>Python ≥3.11, stdlib-only (<code>dependencies = []</code>, <code>pyproject.toml:9</code>)</td></tr>
+<tr><td>Build / layout</td><td>setuptools ≥68, src-layout</td></tr>
+<tr><td>Dev deps</td><td>pytest, pytest-timeout, hypothesis (property/stress)</td></tr>
+<tr><td>Source size</td><td>60 files, ~18,397 LOC</td></tr>
+<tr><td>Test size</td><td>124 files, ~37,334 LOC (76 unit + 44 integration + 2 stress)</td></tr>
+<tr><td>Largest modules</td><td><code>runtime.py</code> 1259, <code>predicates/_shared.py</code> 1029, <code>predicates/lint.py</code> 881, <code>observability/cli.py</code> 833, <code>manifest.py</code> 704</td></tr>
+<tr><td>Activity</td><td>916 commits, single contributor, ~2.5 months (2026-03-24 → today)</td></tr>
+<tr><td>Hotspots</td><td><code>__main__.py</code> (20), <code>runtime.py</code> (18), <code>manifest.py</code> (14), <code>_shared.py</code> (10)</td></tr>
+<tr><td>Type discipline</td><td>53/60 files use <code>from __future__ import annotations</code>; mypy + ruff + semgrep in use</td></tr>
+<tr><td>Tech debt</td><td>7 real TODO/FIXME (mostly forward-dependency notes); 2 documented swallow sites</td></tr>
+</tbody>
+</table>
+
+<h2 id="s3">3 · Architectural Map</h2>
+<p><strong>Pattern: layered pipeline + plugin registry + parse-at-boundary.</strong> The spine is <code>runtime.dispatch(payload_bytes) -&gt; int</code> (<code>runtime.py:306</code>), an explicit 8-stage state machine: load_config (0) → parse_invocation (1) → enabled-roots (1.5) → resolve_skill (2) → registry/auto-register (3) → load_manifest (4) → select+evaluate (5) → write_audit+emit_decision (6), plus a Stop-only tail-check stage (7) (<code>runtime.py:321–875</code>).</p>
+<p><strong>Type boundary (Parse, Don't Validate — King; LangSec — Bratus et al.).</strong> <code>_types.py</code> defines the value vocabulary as <code>frozen, slots=True</code> dataclasses with load-bearing <code>__post_init__</code> invariants: <code>PredicateResult</code> rejects a pass without <code>pass_kind</code> (<code>_types.py:59–73</code>); <code>RuleEvaluation</code> enforces exactly-one-of <code>{result,error}</code> (<code>:165–171</code>); <code>DispatchPlan</code> rejects null event/config even on direct construction (<code>:188–197</code>). The host adapter deep-freezes payloads recursively (<code>claude_code.py:128–155</code>) so no predicate can mutate input another later reads.</p>
+<blockquote>Bratus et al. (LangSec): the recognizer is the spec. <code>host_adapter.parse</code> is a complete recognizer — it refuses non-conforming input rather than partially processing it (<code>claude_code.py:206–245</code>).</blockquote>
+<p><strong>Plugin registry.</strong> <code>predicates/__init__.py:30–41</code> maps <code>predicate.type</code> strings to modules; each is duck-typed against the <code>Predicate</code> Protocol (<code>_protocol.py:36–42</code>) and may be a module or class instance. Alphabetical insertion between sentinel markers gives conflict-free parallel merges.</p>
+<p><strong>Declarative schema engine (DRY — Hunt &amp; Thomas; refactor-away-the-check — Fowler).</strong> Instead of each predicate re-validating config in both <code>validate_config</code> and <code>evaluate</code>, <code>predicates/_shared.py</code> encodes the contract once as <code>PredicateSchema</code> axis tuples; predicates export a <code>SCHEMA</code> constant and delegate (<code>artefact_existence.py:60–81,161</code>). The docstring records that author discipline alone failed a prior review and the engine replaces it by construction (<code>_shared.py:1–35</code>).</p>
+<p><strong>Data/storage layer (Kleppmann DDIA Ch.7).</strong> Three persisted artefacts version <em>independently</em> (<code>manifest.py:62–64</code>, <code>registry.py:49–54</code>, <code>config.py:37–40</code>). The audit writer follows a precise recipe: <code>O_RDWR|O_APPEND</code> → exclusive flock with 5× retry → bounded TOCTOU re-stat (cap 3) → <code>verify_tail</code> → write → <code>fsync</code> → release (<code>writer.py:68–137</code>). <code>verify_tail</code> is window-size-independent — a backwards-from-EOF scan handling records larger than any fixed buffer (<code>writer.py:165–268</code>). Atomic config/registry writes include parent-dir fsync (<code>_atomic.py:22–86</code>). Locking is platform-conditional, dispatched once at import (<code>_platform.py:85–233</code>).</p>
+<blockquote>Kleppmann (DDIA Ch.7): a rename is not durable until the directory entry is flushed. <code>_atomic.py:68–85</code> performs the parent-dir fsync and best-effort-swallows only the post-commit failure — the one place where re-raising would wrongly invite a retry.</blockquote>
+<p><strong>Boundaries (Newman / Brooks).</strong> The host adapter is the only module that knows Claude-Code wire field names; predicates never import the runtime; the type module is dependency-free. Coupling that exists is justified single-sourcing (paths, outcome enum, lock-range derived from rotation threshold). Conventions are uniform: typed <code>GvmError</code> hierarchy, <code>path:field:expected:got</code> messages, frozenset enums, <code>noqa: BLE001</code> only at the two genuine fail-closed/fail-open catch-alls (<code>runtime.py:881–883, 1207–1210</code>).</p>
+
+<h2 id="s4">4 · Health Scorecard</h2>
+<table>
+<thead><tr><th>Dimension</th><th class="num">Score</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr class="score-5"><td>Coherence</td><td class="num">5</td><td>Single 8-stage spine, one type vocabulary, uniform conventions; one-mind design.</td></tr>
+<tr class="score-5"><td>Currency</td><td class="num">5</td><td>Python 3.11 stdlib-only, <code>tomllib</code>, <code>slots</code>, <code>is_relative_to</code>, PEP 475-aware locking; no dead deps.</td></tr>
+<tr class="score-5"><td>Testability</td><td class="num">5</td><td>~2:1 test-to-source; 76 unit + 44 integration + 2 stress; hypothesis property tests; platform code mock-testable from POSIX.</td></tr>
+<tr class="score-4"><td>Modularity</td><td class="num">4</td><td>Clean boundaries + plugin registry, but <code>runtime.py</code> (1259) and <code>_shared.py</code> (1029) are large with heavy inline review history.</td></tr>
+<tr class="score-5"><td>Documentation</td><td class="num">5</td><td>10 specs, 40-req requirements doc, test-cases, ADR anchors threaded into every module.</td></tr>
+<tr class="score-5"><td>Dependency Health</td><td class="num">5</td><td>Zero runtime dependencies; stdlib-only by design. No supply-chain surface.</td></tr>
+<tr class="score-na"><td>Usability</td><td class="num">N/A</td><td>CLI/library — no UI. Stated explicitly per methodology.</td></tr>
+</tbody>
+</table>
+<p><strong>Average (six scored): 4.83.</strong></p>
+
+<h2 id="s5">5 · Diagnosis</h2>
+<p><strong>Classification: COHERENT.</strong> The score pattern (five 5s, one 4, none below 4) is the signature of a consistent, well-executed design, not drift or migration. Supporting evidence:</p>
+<ol>
+<li><strong>One conceptual model, enforced structurally.</strong> The parse-at-boundary type layer + declarative schema engine carry invariants in types and shared code, not author vigilance (<code>_types.py</code>, <code>_shared.py:1–35</code>).</li>
+<li><strong>Wholesale-replacement discipline, not accretion.</strong> Spikes were <em>replaced</em> via Fowler's Replace Algorithm with old behaviour documented in the new docstring (<code>manifest.py:1–3</code>, <code>claude_code.py:9–14</code>, <code>writer.py:6–9</code>) — the opposite of fracture.</li>
+<li><strong>Self-enforcement closure.</strong> The framework dogfoods itself — recent commits add "pytest-after-source-edit" rules enforcing its own TDD on itself.</li>
+</ol>
+<p>The one sub-5 (Modularity) reflects size, not disorder: <code>runtime.py</code> and <code>_shared.py</code> have grown large under many review rounds (R8–R30 scars visible inline), and <code>dispatch</code> is a long function — a maintainability watch-item. Several capabilities are <strong>deferred-by-design</strong> with gaps flagged in code: custom-predicate loading (<code>manifest.py:14–17</code>), <code>inspect.signature</code> conformance (<code>_protocol.py:13–15</code>), and the sessions registry (<code>claude_code.py:36–39,161–172</code>). Coherent omissions, not debris — but a consumer must know they are not yet load-bearing.</p>
+
+<h2 id="s6">6 · Risk Areas</h2>
+<table>
+<thead><tr><th>Priority</th><th>Area</th><th>Risk &amp; Evidence</th></tr></thead>
+<tbody>
+<tr><td><span class="prio-important">Important</span></td><td><code>runtime.py</code> size + dispatch length</td><td>1259 LOC, one very long <code>dispatch</code> with deeply nested global-tier composition; highest churn (18). Edits risk regressing fail-closed exit-code aggregation. <code>runtime.py:306–883</code></td></tr>
+<tr><td><span class="prio-important">Important</span></td><td>Deferred capabilities advertised but unwired</td><td><code>custom:</code> predicates, signature conformance, sessions registry (falls back to <code>iso_now()</code>), Stage-0 contract registry returns <code>None</code>. A consumer trusting the full surface may assume unenforced guarantees. <code>manifest.py:14–17</code>; <code>_protocol.py:13–15</code>; <code>claude_code.py:161–172</code></td></tr>
+<tr><td><span class="prio-important">Important</span></td><td><code>registry.py</code> schema_version guard gap</td><td>Lacks the bool/int guard <code>config.py</code>/<code>manifest.py</code> have; <code>"schema_version": true</code> loads as v1. Known + deferred in project memory.</td></tr>
+<tr><td><span class="prio-minor">Minor</span></td><td>Review-scar comment density</td><td>Heavy inline <code>Rxx</code>/<code>BC-1</code>/<code>I-n</code> provenance inflates <code>_shared.py</code> and <code>runtime.py</code>; a maintainability tax, not a defect.</td></tr>
+<tr><td><span class="prio-minor">Minor</span></td><td>Windows lock asymmetry</td><td>Readers serialise against each other on Windows (no stdlib shared-lock); documented divergence for any Windows port. <code>_platform.py:152–162</code></td></tr>
+<tr><td><span class="prio-minor">Minor</span></td><td>Spec-internal contradiction absorbed in code</td><td><code>O_WRONLY</code> vs <code>verify_tail</code> reading the fd resolved to <code>O_RDWR</code> with a "spec-clarification candidate" note. <code>writer.py:30–35</code></td></tr>
+</tbody>
+</table>
+<p>No <strong>Critical</strong> risks: the safety-critical paths (audit durability, fail-closed exit codes, lock concurrency) are the most carefully engineered and most heavily tested parts of the system.</p>
+
+<h2 id="s7">7 · Diagnostic Experts Used</h2>
+<table>
+<thead><tr><th>Expert</th><th>Work</th><th>Role</th><th>Cited</th></tr></thead>
+<tbody>
+<tr><td>Frederick Brooks</td><td>Mythical Man-Month / Design of Design</td><td>Conceptual-integrity lens for the Coherent classification</td><td>Yes</td></tr>
+<tr><td>King / Bratus et al.</td><td>Parse, Don't Validate / LangSec</td><td>Parse-at-boundary + complete recognizer</td><td>Yes</td></tr>
+<tr><td>Martin Kleppmann</td><td>DDIA</td><td>Audit/atomic-write durability + concurrency</td><td>Yes</td></tr>
+<tr><td>Martin Fowler</td><td>Refactoring / PoEAA</td><td>Plugin registry, Replace Algorithm, refactor-away-the-check</td><td>Yes</td></tr>
+<tr><td>Sam Newman</td><td>Building Microservices</td><td>Module-boundary / coupling assessment</td><td>Yes</td></tr>
+<tr><td>Michael Feathers</td><td>WELC</td><td>Seam/testability — found strong seams, not legacy</td><td>Yes</td></tr>
+<tr><td>Steve McConnell</td><td>Code Complete</td><td>Defensive-programming / barricade evaluation</td><td>Yes</td></tr>
+<tr><td>Hunt &amp; Thomas</td><td>Pragmatic Programmer</td><td>DRY single-sourcing assessment</td><td>Yes</td></tr>
+</tbody>
+</table>
+
+<h2 id="s8">8 · Expert Coverage Assessment</h2>
+<p>The existing Tier-1 GVM roster covers this codebase well — unsurprising, since it was built with GVM and its design vocabulary maps directly onto these experts. Well covered: conceptual integrity, parse-at-boundary, plugin patterns, defensive construction, TDD, durability/concurrency, boundary isolation.</p>
+<p><strong>Gaps / would-add:</strong></p>
+<ol>
+<li><strong>Concurrency hazard taxonomy at the lock/TOCTOU layer.</strong> Goetz and Lamport exist in the roster but are signal-activated, not always-on. Given flock + TOCTOU re-stat + cross-process audit serialisation, both should be explicitly activated for any future work on <code>audit/</code> or <code>_platform.py</code>.</li>
+<li><strong>No dedicated CLI-UX expert is needed</strong> — the CLI is a thin manual subcommand dispatcher by deliberate design; a CLI-framework expert would push against the stdlib-only, small-binary stance.</li>
+</ol>
+
+<h2 id="s9">9 · Recommended Project Experts</h2>
+<table>
+<thead><tr><th>Tier</th><th>Expert</th><th>Work</th><th>Why activated</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>1 · Architecture</td><td>Frederick Brooks</td><td>The Design of Design</td><td>Conceptual integrity is the defining property; changes must preserve one-mind coherence</td><td>Existing</td></tr>
+<tr><td>1 · Architecture</td><td>King + Bratus et al.</td><td>Parse Don't Validate / LangSec</td><td>Type boundary + recognizer are the structural core; keep illegal states unrepresentable</td><td>Existing</td></tr>
+<tr><td>1 · Construction</td><td>Steve McConnell</td><td>Code Complete</td><td>Barricade discipline pervades the fail-closed paths</td><td>Existing</td></tr>
+<tr><td>1 · Concurrency</td><td>Brian Goetz</td><td>Java Concurrency in Practice</td><td>flock + TOCTOU + cross-process audit serialisation</td><td>Promote to active</td></tr>
+<tr><td>1 · Concurrency</td><td>Leslie Lamport</td><td>Time, Clocks &amp; Ordering of Events</td><td>Audit-log ordering / happens-before across concurrent dispatch</td><td>Promote to active</td></tr>
+<tr><td>2 · Data</td><td>Martin Kleppmann</td><td>DDIA</td><td>Append-only log durability, atomic writes, schema evolution across 3 artefacts</td><td>Existing</td></tr>
+<tr><td>2 · Boundaries</td><td>Sam Newman</td><td>Building Microservices</td><td>Host-adapter / predicate / runtime boundary contracts</td><td>Existing</td></tr>
+<tr><td>2 · Refactoring</td><td>Martin Fowler</td><td>Refactoring</td><td><code>runtime.py</code>/<code>_shared.py</code> are extract-method candidates</td><td>Existing</td></tr>
+<tr><td>3 · Python</td><td>Luciano Ramalho</td><td>Fluent Python</td><td>dataclasses/slots, Protocols, <code>MappingProxyType</code>, <code>tomllib</code> idiom review</td><td>Existing (stack/python)</td></tr>
+<tr><td>3 · Python testing</td><td>Percival &amp; Gregory</td><td>Architecture Patterns with Python</td><td>Ports/adapters + heavy pytest/hypothesis harness</td><td>Existing (stack/python)</td></tr>
+</tbody>
+</table>
+<p>No newly-invented experts required. The only adjustment is <strong>promoting Goetz + Lamport from signal-activated to actively-on</strong> for the concurrency-heavy storage subsystem.</p>
+
+<h2 id="s10">10 · Route Recommendation</h2>
+<p><strong>Work type:</strong> the codebase is healthy; the pending work (per the project's own forward-notes and memory) is continued technical decomposition — multi-system platform decomposition, retiring deferred capabilities, and the registry schema_version guard.</p>
+<p><strong>Recommended entry point: <code>/gvm-tech-spec</code>.</strong> This is technical extension of a healthy system, not a new user-facing feature. The 10 existing specs and the 40-req requirements doc serve directly as seed input; <code>specs/forward-notes.md</code> already enumerates the deferred decisions a new spec increment must resolve.</p>
+<p><strong>Secondary:</strong> <code>/gvm-build</code> for the single well-understood latent fix (registry schema_version guard — one parallel-site propagation of an existing guard); <code>/gvm-doc-review</code> over <code>forward-notes.md</code> + <code>coverage-audit.md</code> if the deferred backlog's scope/severity is unclear. Do <strong>not</strong> route to <code>/gvm-requirements</code> — no new user-facing capability is being gathered.</p>
+
+<h2 id="s11">11 · Open Questions</h2>
+<ol>
+<li><strong>Is the deferred backlog still intended?</strong> Custom predicates, signature conformance, sessions registry are flagged as forward dependencies — still roadmap, or shipped-by-exclusion?</li>
+<li><strong>What is the production deployment model?</strong> The CLI wires into <code>~/.claude/settings.json</code> hooks, but global-vs-per-project install is a packaging decision not visible in source.</li>
+<li><strong>Is the registry schema_version bool gap knowingly permanent</strong> or a fix-next item? Memory says deferred; code does not say permanent.</li>
+<li><strong>Solo by design?</strong> 916 commits / single contributor with dense dual-review scar provenance suggests AI-assisted review rather than a human team — relevant to whether scar comments should be pruned or preserved.</li>
+<li><strong>Real concurrency profile?</strong> Hooks fire sequentially per session (justifying the no-in-process-lock baseline), yet the cross-process flock machinery implies multi-process contention is expected. The actual envelope determines whether the Windows reader-serialisation degradation matters.</li>
+</ol>
+
+<div class="footer">Independent blind site survey, 2026-06-04. Every architectural claim cites a file and line read during the survey. Non-destructive: no files modified, app not run, test suite not executed.</div>
+</main>
+</body>
+</html>

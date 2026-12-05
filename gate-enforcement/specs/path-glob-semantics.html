@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Path-Matching Semantics — Refinement Spec</title>
+  <style>
+/* ── Reset & Base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+body {
+  font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  color: #111;
+  background: #fffff8;
+  line-height: 1.6;
+  padding: 2rem 1rem 6rem;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+
+/* ── Typography ── */
+h1 {
+  font-size: 2.4rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.4rem;
+  color: #111;
+}
+
+h2 {
+  font-size: 1.5rem;
+  font-weight: 400;
+  font-style: italic;
+  margin-top: 3rem;
+  margin-bottom: 1rem;
+  color: #111;
+  border-bottom: 1px solid #ccc;
+  padding-bottom: 0.3rem;
+}
+
+h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-top: 2rem;
+  margin-bottom: 0.6rem;
+  color: #333;
+}
+
+p, li {
+  font-size: 1rem;
+  line-height: 1.7;
+  margin-bottom: 0.8rem;
+  max-width: 780px;
+}
+
+ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+li { margin-bottom: 0.4rem; }
+
+.subtitle {
+  font-size: 1.1rem;
+  font-style: italic;
+  color: #555;
+  margin-bottom: 2.5rem;
+  max-width: 780px;
+}
+
+.date {
+  font-size: 0.9rem;
+  color: #888;
+  margin-bottom: 0.2rem;
+}
+
+/* ── Floating TOC (Left Side) ── */
+nav.toc {
+  position: fixed;
+  top: 2rem;
+  left: 2rem;
+  width: 220px;
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
+  background: #fffff8;
+  border-right: 2px solid #ddd;
+  padding: 1rem 1rem 1rem 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  z-index: 100;
+}
+
+nav.toc .toc-title {
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #999;
+  margin-bottom: 0.6rem;
+}
+
+nav.toc a {
+  color: #555;
+  text-decoration: none;
+  display: block;
+  padding: 0.15rem 0;
+  transition: color 0.15s;
+}
+
+nav.toc a:hover { color: #111; }
+nav.toc a.active { color: #111; font-weight: 600; }
+nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+nav.toc .toc-h3:hover { color: #555; }
+
+/* Offset main content for left TOC */
+main {
+  margin-left: 260px;
+  max-width: 1000px;
+}
+
+/* ── Sidenotes (Right Margin) ── */
+.sidenote {
+  float: right;
+  clear: right;
+  width: 220px;
+  margin-right: -260px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #666;
+  padding-left: 1rem;
+  border-left: 2px solid #e0e0e0;
+}
+
+/* ── Tables (Few's principles) ── */
+table {
+  border-collapse: collapse;
+  margin: 1.5rem 0 2rem;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  width: auto;
+  min-width: 480px;
+}
+
+thead th {
+  text-align: left;
+  font-weight: 600;
+  padding: 0.5rem 1rem 0.5rem 0;
+  border-bottom: 2px solid #333;
+  color: #111;
+}
+
+tbody td {
+  padding: 0.45rem 1rem 0.45rem 0;
+  border-bottom: 1px solid #e8e8e8;
+  vertical-align: top;
+}
+
+tbody tr:last-child td { border-bottom: 2px solid #333; }
+tbody tr:nth-child(even) { background: #f9f9f4; }
+
+caption {
+  font-style: italic;
+  font-size: 0.88rem;
+  color: #666;
+  text-align: left;
+  margin-bottom: 0.4rem;
+}
+
+/* ── Inline Code ── */
+code {
+  font-family: "Menlo", "Consolas", "Monaco", monospace;
+  font-size: 0.88rem;
+  background: #f0f0e8;
+  padding: 0.1rem 0.35rem;
+  border-radius: 2px;
+}
+
+/* ── ADR (Architecture Decision Record) ── */
+details.adr {
+  background: #f7f7f0;
+  border-left: 3px solid #669;
+  padding: 0;
+  margin: 1rem 0 1.2rem;
+  max-width: 860px;
+}
+
+details.adr summary {
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.adr summary::-webkit-details-marker { display: none; }
+
+details.adr summary::before {
+  content: '\25B8 ';
+  font-size: 0.85rem;
+  color: #999;
+}
+
+details.adr[open] summary::before {
+  content: '\25BE ';
+}
+
+.adr-id {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-right: 0.5rem;
+}
+
+.adr-title {
+  font-weight: 600;
+  color: #333;
+}
+
+.adr-status {
+  font-size: 0.75rem;
+  color: #999;
+  font-style: italic;
+  margin-left: 0.5rem;
+}
+
+.adr-body {
+  padding: 0 1rem 0.8rem;
+  border-top: 1px solid #e0e0e0;
+}
+
+.adr-body h4 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #666;
+  margin: 0.6rem 0 0.3rem;
+}
+
+.adr-body p {
+  font-size: 0.95rem;
+  margin-bottom: 0.5rem;
+}
+
+/* ── GVM Attribution ── */
+.gvm-attribution {
+  font-size: 0.75rem;
+  color: #999;
+  font-style: italic;
+  text-align: center;
+  margin-top: 3rem;
+  margin-bottom: 0;
+  max-width: none;
+}
+
+/* ── Responsive ── */
+@media (max-width: 1200px) {
+  nav.toc {
+    position: static;
+    width: 100%;
+    max-height: none;
+    border-right: none;
+    border-bottom: 1px solid #ddd;
+    padding: 1rem 0;
+    margin-bottom: 2rem;
+  }
+  main { margin-left: 0; }
+  .sidenote {
+    float: none;
+    width: 100%;
+    margin: 0.8rem 0;
+    padding: 0.6rem 0 0.6rem 1rem;
+  }
+}
+
+/* ── Blockquote / Callout ── */
+blockquote {
+  background: #f7f7f0;
+  border-left: 3px solid #999;
+  padding: 0.8rem 1rem;
+  margin: 1rem 0 1.2rem;
+  max-width: 780px;
+  font-style: italic;
+  color: #555;
+}
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">June 2026 — Living Document</p>
+    <h1>Path-Matching Semantics</h1>
+    <p class="subtitle">Refinement Spec — Unifying the path-matching contract across all path-bearing predicates.</p>
+
+    <p>This is a <strong>refinement spec</strong>: it does not introduce a new product capability. It corrects a conceptual-integrity defect in an existing contract — the <code>path_glob</code> / <code>primary_path_glob</code> / <code>path_denylist</code> config keys mean two genuinely different things across the predicate family, and the difference was invisible at the config surface. That invisibility produced the P4-C06b phantom gate: a globally-shipped <code>paired-file</code> rule whose relative glob (<code>specs/*.md</code>) could never match the absolute path it was tested against, so it was silently dead.</p>
+
+    <p><strong>Requirement provenance (not a new requirement).</strong> The behaviour change in ADR-PG-003 (a relative arg-match pattern that previously matched nothing now fires) is <strong>correction-to-spec against GE-3 and GE-7</strong>, not a new capability. GE-7 requires a working <code>paired-file</code> predicate; GE-3 requires enforcement to execute when a predicate evaluates to a violation. A <code>paired-file</code> rule structurally incapable of ever matching its target was <em>failing</em> GE-3/GE-7 as-implemented. This spec restores conformance; it adds no stakeholder-facing requirement.</p>
+
+    <h2 id="expert-panel">Expert Panel</h2>
+    <table>
+      <thead>
+        <tr><th>Expert</th><th>Work</th><th>Role in This Document</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Frederick Brooks</td><td><em>The Mythical Man-Month</em></td><td>Conceptual integrity — one name must mean one concept; the two match modes must be named and distinct</td></tr>
+        <tr><td>Andrew Hunt &amp; David Thomas</td><td><em>The Pragmatic Programmer</em></td><td>DRY — one authoritative implementation per match mode; today the arg-match logic lives in two diverged copies</td></tr>
+        <tr><td>Steve McConnell</td><td><em>Code Complete</em></td><td>Intention-revealing names; defensive programming — fail loud, never silently no-op</td></tr>
+        <tr><td>Robert C. Martin</td><td><em>Clean Code</em></td><td>No swallowed conditions — a rule that matches nothing must not be indistinguishable from a rule that passed</td></tr>
+        <tr><td>Bratus, Patterson &amp; Sassaman</td><td><em>Security Applications of Formal Language Theory</em> (LangSec)</td><td>A recognizer that accepts input but never matches it is a recognition defect; the recognizer is the spec</td></tr>
+        <tr><td>Alexis King</td><td><em>Parse, don't validate</em></td><td>Parse path config into a typed match descriptor at the boundary, so evaluate() cannot confuse the two modes</td></tr>
+        <tr><td>Michael Keeling</td><td><em>Design It!</em></td><td>ADR-style decision capture and supersession</td></tr>
+        <tr><td>George Fairbanks</td><td><em>Just Enough Software Architecture</em></td><td>Risk-proportional depth — thorough on the failure mode that shipped, light elsewhere</td></tr>
+        <tr><td>Ross Anderson</td><td><em>Security Engineering</em></td><td>The <code>triage-bypass</code> denylist is a security control; semantic changes must fail closed and be proven equivalent before the legacy path is removed</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="purpose">1. Purpose</h2>
+    <p>Several predicates accept a path-matching config key. Two distinct operations hide behind near-identical key names:</p>
+    <ul>
+      <li><strong>Filesystem-enumeration glob</strong> — resolve a glob against the filesystem and return the set of existing files. Reads/inspects files that are on disk <em>now</em>.</li>
+      <li><strong>Payload-argument path match</strong> — test a single path <em>string</em> taken from the tool-call payload against a pattern, returning a boolean. The path is the path a tool is <em>about to</em> act on; it need not exist on disk.</li>
+    </ul>
+    <p>These are not variants of one operation — one enumerates the filesystem, the other matches a string. But they were given the same-looking config key (<code>path_glob</code> / <code>primary_path_glob</code>) and never formally distinguished. This spec names the two modes, gives each a single authoritative implementation, makes the mode discoverable at the config surface, and eliminates the silent-failure mode that the collision produced.</p>
+    <p>This spec is the single source of truth for the path-matching contract (per shared rule 29). <code>rule-authoring.md</code> and <code>runtime-substrate.md</code> reference it by ID; they do not restate it.</p>
+
+    <blockquote>
+      <p><strong>Reading note — current vs target state.</strong> §5 (config-surface table) and §6 (integration points) describe the <strong>target</strong> state <em>after</em> Phase 42 builds. Rows and sentences that describe the renamed keys (<code>primary_arg_glob</code>, <code>arg_path_denylist</code>) are explicitly tagged <strong>[after P42-C02]</strong>. The <strong>current</strong> code still uses the old keys (<code>primary_path_glob</code>, <code>path_denylist</code>); rows describing the as-built state are tagged <strong>[current]</strong>. Do not read an <code>[after P42-C02]</code> row as already implemented.</p>
+    </blockquote>
+
+    <h2 id="defect">2. The Defect (evidence)</h2>
+
+    <p>Observed across the predicate family at spec-authoring time (key names shown are the <strong>current</strong> as-built keys):</p>
+    <table>
+      <caption>Table 2-1 — Defect table</caption>
+      <thead>
+        <tr><th>Predicate</th><th>Config key (current)</th><th>Resolution mechanism</th><th>Mode</th><th>Relative pattern against an absolute path</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>content-shape</code></td><td><code>path_glob</code></td><td><code>Path.cwd().glob()</code> (<code>_shared.compile_match</code>)</td><td>filesystem-enumeration (cwd-relative)</td><td><strong>correct</strong> — relative is the intended form</td></tr>
+        <tr><td><code>citation-extraction</code></td><td><code>path_glob</code></td><td><code>Path.cwd().glob()</code></td><td>filesystem-enumeration (cwd-relative)</td><td><strong>correct</strong></td></tr>
+        <tr><td><code>artefact-existence</code></td><td><code>path_glob</code></td><td><code>anchor.glob()</code>, anchor <code>expanduser()</code>-resolved</td><td>filesystem-enumeration (anchor-relative)</td><td><strong>correct</strong></td></tr>
+        <tr><td><code>paired-file</code></td><td><code>primary_path_glob</code></td><td><code>fnmatch</code> against the <strong>raw absolute</strong> <code>file_path</code> arg</td><td>payload-arg match</td><td><strong>silently dead</strong> — never matches</td></tr>
+        <tr><td><code>triage-bypass</code></td><td><code>path_denylist</code></td><td><code>fnmatch</code> against the path arg, <strong>and</strong> a segment-anchored <code>**/</code>-prefixed retry</td><td>payload-arg match</td><td><strong>works</strong> — relative-tolerant</td></tr>
+      </tbody>
+    </table>
+    <p>Three distinct inconsistencies (all three are resolved by this spec — see §4):</p>
+
+    <ol>
+      <li><strong>One name, two operations.</strong> <code>path_glob</code> means "enumerate the filesystem relative to cwd" in three predicates and "fnmatch a payload string (absolute)" in <code>paired-file</code> (<code>primary_path_glob</code>). Brooks: a name that means two things is a conceptual-integrity defect. <em>Resolved by ADR-PG-001 + ADR-PG-004 (rename to <code>primary_arg_glob</code>).</em></li>
+      <li><strong>Name divergence inside the arg-match family.</strong> The same operation is called <code>primary_path_glob</code> (<code>paired-file</code>) and <code>path_denylist</code> (<code>triage-bypass</code>). <em>Resolved by ADR-PG-004 (both renamed to mode-marked <code>…_arg_…</code> keys).</em></li>
+      <li><strong>Behaviour divergence inside the arg-match family — the actual trap.</strong> <code>triage-bypass</code> defensively retries each pattern segment-anchored (so a relative pattern still matches the tail of an absolute path); <code>paired-file</code> does not. A relative pattern on <code>paired-file</code> therefore matches nothing, forever, and is indistinguishable from "no anchors this session." McConnell/Martin: this is a swallowed condition wearing the costume of a pass. <em>Resolved by ADR-PG-003 (one relative-tolerant shared matcher).</em></li>
+    </ol>
+
+    <p>The P4-C06b fix (<code>specs/*.md</code> → <code>*/specs/*.md</code>) corrected one instance by hand. It did not remove the trap: the next author writing a relative pattern on an arg-match predicate falls into the same hole.</p>
+
+    <h2 id="asrs">3. Architecturally Significant Requirements</h2>
+
+    <table>
+      <caption>Table 3-1 — ASRs</caption>
+      <thead>
+        <tr><th>Requirement</th><th>Specification</th><th>Drives</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>ASR-1 (fail-loud / just-work)</strong></td><td>A relative pattern on any path-bearing predicate MUST NOT silently produce zero matches. Either it works (arg-match becomes relative-tolerant) or it is rejected at validation with a clear message. The "silently dead rule" outcome is forbidden. Restores GE-3/GE-7 conformance (§1).</td><td>ADR-PG-003</td></tr>
+        <tr><td><strong>ASR-2 (mode discoverability)</strong></td><td>A practitioner reading a manifest MUST be able to tell which match mode a key uses without reading predicate source — for <strong>every</strong> path-bearing key, with no exceptions.</td><td>ADR-PG-001, ADR-PG-004</td></tr>
+        <tr><td><strong>ASR-3 (single implementation per mode)</strong></td><td>Each match mode MUST have exactly one authoritative implementation in <code>_shared</code>; no predicate re-implements matching inline.</td><td>ADR-PG-002</td></tr>
+        <tr><td><strong>ASR-4 (no silent break on migration)</strong></td><td>Renaming a config key MUST NOT silently break existing manifests — the global template, project <code>SKILL.rules.toml</code>, and already-installed <code>~/.claude/gvm/global.rules.toml</code>. A legacy key is honoured <strong>and</strong> announced (no silent allow, no loud break).</td><td>ADR-PG-004, ADR-PG-005</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="design-decisions">4. Design Decisions</h2>
+    <ul>
+      <li><strong>ASR-1 (fail-loud / just-work).</strong> A relative pattern on any path-bearing predicate MUST NOT silently produce zero matches. Either it works (arg-match becomes relative-tolerant) or it is rejected at validation with a clear message. The "silently dead rule" outcome is forbidden. <em>Drives ADR-PG-003.</em></li>
+      <li><strong>ASR-2 (mode discoverability).</strong> A practitioner reading a manifest MUST be able to tell which match mode a key uses without reading predicate source. <em>Drives ADR-PG-001, ADR-PG-004.</em></li>
+      <li><strong>ASR-3 (single implementation per mode).</strong> Each match mode MUST have exactly one authoritative implementation in <code>_shared</code>; no predicate re-implements matching inline. <em>Drives ADR-PG-002.</em></li>
+      <li><strong>ASR-4 (no silent break on migration).</strong> Renaming a config key MUST NOT silently break existing manifests — the global template, project <code>SKILL.rules.toml</code>, and already-installed <code>~/.claude/gvm/global.rules.toml</code>. <em>Drives ADR-PG-004, ADR-PG-005.</em></li>
+    </ul>
+
+    <h2 id="design-decisions">Design Decisions</h2>
+
+    <details class="adr" id="adr-pg-001" open>
+      <summary>
+        <span class="adr-id">ADR-PG-001</span>
+        <span class="adr-title">Two named match modes</span>
+        <span class="adr-status">Accepted</span>
+      </summary>
+      <div class="adr-body">
+        <h4>Context</h4>
+        <p>The path-matching keys conflate filesystem enumeration with payload-string matching (§2). The two operations differ in what they read (disk vs a payload string), when the target exists (now vs about-to-be-written), and what they return (a set of paths vs a boolean).</p>
+
+        <h4>Options</h4>
+        <ol>
+          <li>Leave them conflated, document the difference in prose (status quo + P4-C06b caveat). Rejected — the caveat did not stop the defect; it relies on every author reading it.</li>
+          <li>Collapse both into one operation. Rejected — they are genuinely different operations; forcing one mechanism would either touch the filesystem when it must not (arg-match runs at PreToolUse for a file not yet written) or fail to enumerate when it must.</li>
+          <li><strong>Formally recognise two named modes.</strong> Chosen.</li>
+        </ol>
+
+        <h4>Decision</h4>
+        <p>Define two modes as first-class concepts:</p>
+        <ul>
+          <li><strong><code>fs-glob</code> (filesystem-enumeration).</strong> Resolves a glob against the filesystem and returns the sorted set of existing paths. Anchor is either the current working directory (<code>content-shape</code>, <code>citation-extraction</code>) or an <code>expanduser()</code>-resolved anchor (<code>artefact-existence</code>). A relative pattern is the intended, correct form.</li>
+          <li><strong><code>arg-match</code> (payload-argument match).</strong> Tests a path string drawn from the tool-call payload against one or more patterns and returns a boolean. The path is typically absolute; the file may not exist on disk yet (<code>paired-file</code>, <code>triage-bypass</code>).</li>
+        </ul>
+
+        <h4>Consequences</h4>
+        <p>Every path-bearing predicate declares which mode it is in. The mode is part of the contract, not an implementation accident. Documentation, config-key naming (ADR-PG-004), and the shared implementation (ADR-PG-002) all organise around this distinction.</p>
+      </div>
+    </details>
+
+    <details class="adr" id="adr-pg-002">
+      <summary>
+        <span class="adr-id">ADR-PG-002</span>
+        <span class="adr-title">One authoritative implementation per mode</span>
+        <span class="adr-status">Accepted</span>
+      </summary>
+      <div class="adr-body">
+        <h4>Context</h4>
+        <p><code>fs-glob</code> is already centralised for two of three predicates in <code>_shared.compile_match</code>, but <code>artefact-existence</code> resolves its own <code>anchor.glob()</code>. <code>arg-match</code> exists in two diverged copies: inline in <code>paired-file</code> and as <code>_path_matches_denylist</code> in <code>triage-bypass</code>. The divergence is exactly what allowed behaviour to drift (ADR-PG-003).</p>
+
+        <h4>Decision</h4>
+        <p><code>_shared</code> exposes exactly one entry point per mode, and every predicate routes through it:</p>
+        <ul>
+          <li><strong><code>fs-glob</code></strong> — a single resolver that takes the <strong>full glob string</strong> and returns the sorted matched paths. Anchor splitting (the longest metacharacter-free prefix becomes the anchor, the remainder becomes the relative pattern) is <strong>internal to the resolver</strong>, not the caller's responsibility; <code>artefact-existence</code> passes its whole <code>path_glob</code> value and the resolver applies <code>expanduser()</code> to the split anchor before calling <code>.glob()</code>. The cwd-anchored callers pass their glob unchanged.</li>
+          <li><strong><code>arg-match</code></strong> — a single matcher that takes a candidate path string and one-or-more patterns and returns a boolean. <code>paired-file</code> and <code>triage-bypass</code> both call it. No predicate calls <code>fnmatch</code> directly.</li>
+        </ul>
+
+        <p>Per Hunt &amp; Thomas, the match operation is <em>knowledge</em> with one authoritative representation. Per Alexis King, predicate config is parsed once at validation time into a <strong>typed match descriptor</strong> (see §5), so <code>evaluate()</code> works only with the typed descriptor and cannot re-inspect raw keys or pick the wrong mode. This continues the project's full-machine-readability / parse-don't-validate pattern.</p>
+
+        <p><strong>Chunk ownership (resolves the build-sequencing question).</strong> <strong>P42-C01 introduces the typed match descriptor for the <code>arg-match</code> mode</strong> and migrates <code>paired-file</code> and <code>triage-bypass</code> <code>evaluate()</code> onto it. <strong>P42-C03 extends the descriptor with the <code>fs-glob</code> variant</strong> and migrates the three fs-glob predicates. This keeps P42-C02 (paired-file schema + rename + global template) and P42-C03 (<code>_shared</code> fs-glob + fs-glob predicates) on disjoint source files, preserving the share-nothing parallelism claim.</p>
+
+        <h4>Consequences</h4>
+        <p>Behaviour is defined once; a change to match semantics (e.g. ADR-PG-003) lands in one place and reaches every consumer. The <code>arg-match</code> divergence that caused the defect becomes structurally impossible.</p>
+      </div>
+    </details>
+
+    <details class="adr" id="adr-pg-003">
+      <summary>
+        <span class="adr-id">ADR-PG-003</span>
+        <span class="adr-title">Arg-match is relative-tolerant and segment-anchored</span>
+        <span class="adr-status">Accepted</span>
+      </summary>
+      <div class="adr-body">
+        <h4>Context</h4>
+        <p>ASR-1. <code>paired-file</code>'s arg-match has no relative-tolerance; <code>triage-bypass</code>'s does. The tolerant behaviour is the correct one and already proven in production.</p>
+
+        <h4>Decision</h4>
+        <p>The shared <code>arg-match</code> matcher treats a candidate path as matched by a pattern when <strong>either</strong>:</p>
+        <ul>
+          <li>the pattern matches the candidate directly, <strong>or</strong></li>
+          <li>the pattern matches the candidate <em>segment-anchored at a path boundary</em> — implemented by retrying the pattern with a leading <code>**/</code> prefix (the exact form used by the proven <code>triage-bypass</code> implementation being lifted).</li>
+        </ul>
+
+        <p>So <code>specs/*.md</code> matches <code>/a/b/specs/x.md</code>, and does <strong>not</strong> match <code>/a/my-specs/x.md</code> — the anchoring is provided by the literal separator in the <code>**/</code>-prefixed retry (the path must contain <code>/specs/</code> as a true boundary substring; <code>/a/my-specs/x.md</code> does not). This has been verified empirically against the stdlib.</p>
+
+        <p><em>Contract note on the prefix form (not implementation):</em> under stdlib <code>fnmatch</code>, <code>*/</code> and <code>**/</code> are <strong>behaviourally identical</strong> as prefixes, because <code>fnmatch</code>'s <code>*</code> is <strong>not</strong> path-separator-aware (<code>*</code> spans <code>/</code>). The retry therefore uses <code>**/</code> to match the existing production code in <code>_path_matches_denylist</code> exactly; <code>*/</code> would behave the same but would gratuitously diverge in notation from the code being lifted. The implementation lives in <code>_shared</code>; this clause specifies only the observable contract.</p>
+
+        <h4>Consequences</h4>
+        <p>A relative pattern on an arg-match predicate can no longer be silently dead — ASR-1 is satisfied by the just-work branch rather than the reject branch. The P4-C06b failure mode is structurally eliminated, not merely patched. Per LangSec, the recognizer no longer accepts a pattern it can never act on.</p>
+
+        <p><strong>Over-match caution.</strong> The genuine over-match risk is a pattern with <strong>no path-separator context</strong> — e.g. a bare <code>*.md</code> matches any <code>.md</code> file at any depth, because <code>fnmatch</code>'s <code>*</code> spans <code>/</code> (both in the direct match and after the <code>**/</code> prefix). The segment-anchored retry does <strong>not</strong> introduce over-match; it <em>restricts</em> matching to paths that contain the named directory component as a true boundary. Authors who want a tightly-scoped pattern should include the parent directory (<code>book/chapters/*.md</code>, not <code>*.md</code>). This is a documentation obligation on <code>rule-authoring.md</code> (discharged by P42-C04) plus an optional defence-in-depth validation warning (see §7), not a behaviour change — the relative-tolerant default is strictly safer than the silent-death default it replaces.</p>
+      </div>
+    </details>
+
+    <details class="adr" id="adr-pg-004">
+      <summary>
+        <span class="adr-id">ADR-PG-004</span>
+        <span class="adr-title">Intention-revealing key names + back-compatible aliases (symmetric across the arg-match family)</span>
+        <span class="adr-status">Accepted</span>
+      </summary>
+      <div class="adr-body">
+        <h4>Context</h4>
+        <p>ASR-2, ASR-4. Both arg-match keys are misleading or mode-silent: <code>paired-file.primary_path_glob</code> is spelled like the <code>fs-glob</code> family's <code>path_glob</code> but is an <code>arg-match</code> key; <code>triage-bypass.path_denylist</code> carries no mode marker at all. Leaving either un-renamed would only half-resolve inconsistency #2 (§2) — the very defect class this spec exists to eliminate.</p>
+
+        <h4>Decision</h4>
+        <ul>
+          <li><code>fs-glob</code> family keeps <code>path_glob</code> — the name is accurate; it <em>is</em> a filesystem glob.</li>
+          <li><code>paired-file.primary_path_glob</code> → <strong><code>primary_arg_glob</code></strong> — the <code>arg</code> segment names the mode; <code>primary</code> keeps its existing role meaning (the anchor file).</li>
+          <li><code>triage-bypass.path_denylist</code> → <strong><code>arg_path_denylist</code></strong> — the <code>arg</code> segment names the mode; <code>denylist</code> keeps its role meaning (a list of deny patterns). Renaming this key (rather than keeping it for anti-bloat) is the decision that makes inconsistency #2 <em>fully</em> resolved and the "corrects the defect" claim in §1/§2 literally true. <em>(Trade-off accepted by the practitioner on 2026-06-01: a second breaking rename + migration in exchange for complete conceptual integrity.)</em></li>
+        </ul>
+
+        <p><strong>Both renames use the identical migration mechanism (ASR-4):</strong></p>
+
+        <ol>
+          <li><strong>Surviving the schema gate.</strong> <code>_shared.validate_config</code> rejects unknown keys (computed from the schema's accepted-key set) <em>before</em> any predicate-level logic runs; <code>reguard</code> does the same at evaluate-time. So the deprecated key MUST remain in the predicate schema's accepted <strong>optional</strong> keys for the deprecation window. The predicate then, <em>after</em> schema validation, normalises the deprecated key to the canonical key and emits the deprecation warning. (This is the mechanism; without it, P42-C02 would raise <code>ConfigError: unknown config key(s)</code> on every legacy manifest — a loud break violating ASR-4.)</li>
+          <li><strong>Deprecation warning.</strong> When the deprecated key is used, the predicate emits a <strong>stderr deprecation warning</strong> naming the rule and the canonical key. A legacy key is honoured <em>and</em> announced — no silent allow.</li>
+          <li><strong>Both keys present → error, enforced structurally.</strong> Supplying both the canonical and the deprecated key is an ambiguous-intent error. It MUST be encoded as a <strong><code>xor-one-of</code> cross-axis constraint</strong> (the project's existing <code>CrossAxis</code> mechanism, ADR-CC-006) on the <code>(canonical, deprecated)</code> pair — <strong>not</strong> as an imperative check — so that the evaluate-time <code>reguard</code> backstop mirrors it by construction. An imperative-only check would be absent from <code>reguard</code>, leaving an evaluate-time fail-open for a security-relevant key (see Panel E, design-review-012).</li>
+          <li><strong>Deprecation window.</strong> The window and removal release are governed by a release-gated constant named <code>_DEPRECATED_PATH_KEY_REMOVAL</code> (an ISO-date string, consistent with the existing self-versioning release-date constants), recorded in <code>runtime-substrate.md</code> and set at release-cut. Until that release, the deprecated keys are honoured-with-warning; at/after it, they are rejected.</li>
+        </ol>
+
+        <h4>Consequences</h4>
+        <p>Existing manifests keep working and tell their operator to migrate; new manifests use the mode-revealing names. No flag-day break. Both arg-match keys now carry the <code>arg</code> mode marker, fully satisfying ASR-2.</p>
+      </div>
+    </details>
+
+    <details class="adr" id="adr-pg-005">
+      <summary>
+        <span class="adr-id">ADR-PG-005</span>
+        <span class="adr-title">Retire the stale-glob correctness detector; repurpose as a deprecated-key detector</span>
+        <span class="adr-status">Accepted</span>
+      </summary>
+      <div class="adr-body">
+        <h4>Context</h4>
+        <p><code>detect_stale_paired_globs</code> (P4-C06b) exists because a relative <code>arg-match</code> glob was <em>dead</em>. ADR-PG-003 makes a relative arg-match glob <em>work</em>. The detector's correctness premise therefore dissolves — the dogfood symptom-patch is rendered unnecessary by the root-cause fix.</p>
+
+        <h4>Decision</h4>
+        <p>Replace the stale-glob <em>correctness</em> detector with a <strong>deprecated-key detector</strong>: at <code>init-global</code> time, scan an existing manifest for the deprecated keys (<code>primary_path_glob</code>, <code>path_denylist</code>) and emit a non-destructive stderr warning suggesting the canonical replacement (<code>primary_arg_glob</code>, <code>arg_path_denylist</code>). The init-global no-clobber warning <em>surface</em> (the mechanism and call site) is retained; only its <em>reason for firing</em> changes from "this glob is dead" to "this key name is deprecated." The detector's input/output contract (raw TOML text in → list of findings out) is preserved; only the predicate-key lookup changes from "relative glob on a <code>paired-file</code> rule" to "any deprecated key in the deprecated-key map." The map is a module-level constant so future deprecations extend it without a caller-signature change.</p>
+
+        <h4>Consequences</h4>
+        <p>The init-global upgrade path keeps earning its keep, now aligned with the rename rather than with a failure mode that no longer exists. This is the satisfying closure of the dogfood loop: fixing the root cause obsoletes the patch the dogfood forced.</p>
+      </div>
+    </details>
+
+    <h2 id="component-design">5. Component Design (contract level)</h2>
+
+    <p>The contract, expressed without implementation (per Hard Gate 7 — <code>_shared</code> owns the code):</p>
+
+    <p><strong><code>fs-glob</code> resolver.</strong> Inputs: the full glob pattern (string) and an optional anchor override (defaults to cwd; <code>artefact-existence</code> relies on the resolver's internal anchor-split + <code>expanduser()</code>). Output: a sorted sequence of existing matched paths. Anchor splitting is internal (ADR-PG-002). Used by <code>content-shape</code>, <code>citation-extraction</code>, <code>artefact-existence</code>.</p>
+
+    <p><strong><code>arg-match</code> matcher.</strong> Inputs: a candidate path string and one-or-more patterns. Output: boolean — true if any pattern matches per ADR-PG-003 (direct or <code>**/</code>-segment-anchored). Used by <code>paired-file</code> (single pattern, <code>primary_arg_glob</code>) and <code>triage-bypass</code> (pattern list, <code>arg_path_denylist</code>). The single-pattern caller wraps its scalar as a one-element sequence before calling; the matcher's "one-or-more patterns" input is its internal abstraction. Empty candidate path → false; empty pattern set → false (see §7).</p>
+
+    <p><strong>Typed match descriptor (parse-don't-validate).</strong> Predicate config validation parses the path-config into a descriptor consumed by <code>evaluate()</code> instead of raw config keys. Contract (type lives in <code>_shared</code>; no executable definition here):</p>
+
+    <table>
+      <caption>Table 5-1 — Typed match descriptor field definitions</caption>
+      <thead>
+        <tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>mode</code></td><td>one of <code>"fs-glob"</code> / <code>"arg-match"</code> (a <code>Literal</code>)</td><td>which matching operation applies</td></tr>
+        <tr><td><code>patterns</code></td><td>tuple of strings</td><td>the one-or-more patterns (a scalar key is wrapped as a one-tuple)</td></tr>
+        <tr><td><code>anchor</code></td><td>path or <code>None</code></td><td>fs-glob only; <code>None</code> means cwd resolved at match time; arg-match leaves this <code>None</code></td></tr>
+      </tbody>
+    </table>
+
+    <p>The descriptor is a frozen record (the project's <code>NamedTuple</code>/frozen-dataclass convention for declarative schema types, as used for <code>Axis</code>/<code>PredicateSchema</code>). <strong>P42-C01 defines it for <code>arg-match</code>; P42-C03 extends it for <code>fs-glob</code></strong> (ADR-PG-002).</p>
+
+    <!-- Figure 1: Flowchart -->
+    <p><strong>Figure 1 — Config key → match-mode dispatch</strong></p>
+    <svg width="700" height="300" viewBox="0 0 700 300" xmlns="http://www.w3.org/2000/svg" style="border: 1px solid #e0e0e0; margin: 1rem 0;">
+      <defs>
+        <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+          <polygon points="0 0, 10 3, 0 6" fill="#666"/>
+        </marker>
+      </defs>
+      <!-- Start box -->
+      <rect x="250" y="20" width="200" height="50" rx="4" fill="#f7f7f0" stroke="#111" stroke-width="2"/>
+      <text x="350" y="52" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#111" font-weight="600">predicate config key</text>
+
+      <!-- Arrow down -->
+      <line x1="350" y1="70" x2="350" y2="110" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
+
+      <!-- Decision diamond -->
+      <polygon points="350,110 420,160 350,210 280,160" fill="#fff" stroke="#111" stroke-width="2"/>
+      <text x="350" y="160" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#111" font-weight="600">fs-glob or</text>
+      <text x="350" y="175" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#111" font-weight="600">arg-match?</text>
+
+      <!-- Left arrow to fs-glob box -->
+      <line x1="280" y1="160" x2="120" y2="160" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
+      <text x="200" y="150" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#666">fs-glob</text>
+
+      <!-- Right arrow to arg-match box -->
+      <line x1="420" y1="160" x2="580" y2="160" stroke="#666" stroke-width="2" marker-end="url(#arrowhead)"/>
+      <text x="500" y="150" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#666">arg-match</text>
+
+      <!-- Left box: fs-glob -->
+      <rect x="20" y="120" width="200" height="80" rx="4" fill="#f7f7f0" stroke="#111" stroke-width="2"/>
+      <text x="120" y="142" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#111" font-weight="600">fs-glob</text>
+      <text x="120" y="158" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">_shared filesystem</text>
+      <text x="120" y="172" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">resolver (full glob,</text>
+      <text x="120" y="186" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">internal anchor split)</text>
+
+      <!-- Right box: arg-match -->
+      <rect x="480" y="120" width="200" height="80" rx="4" fill="#f7f7f0" stroke="#111" stroke-width="2"/>
+      <text x="580" y="142" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#111" font-weight="600">arg-match</text>
+      <text x="580" y="158" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">_shared matcher</text>
+      <text x="580" y="172" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">(relative-tolerant,</text>
+      <text x="580" y="186" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">**/ segment-anchored)</text>
+    </svg>
+
+    <p><strong>Config-surface summary</strong> <em>(path-matching keys only — each predicate has additional non-path config keys; the full key set per predicate is documented in <code>rule-authoring.md</code>)</em>:</p>
+
+    <table>
+      <caption>Table 5-2 — Config surface [current] and [after P42-C02]</caption>
+      <thead>
+        <tr><th>Predicate</th><th>Path key — [current]</th><th>Path key — [after P42-C02]</th><th>Mode</th><th>Cardinality</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>content-shape</code></td><td><code>path_glob</code></td><td><code>path_glob</code> (unchanged)</td><td><code>fs-glob</code> (cwd)</td><td>one</td></tr>
+        <tr><td><code>citation-extraction</code></td><td><code>path_glob</code></td><td><code>path_glob</code> (unchanged)</td><td><code>fs-glob</code> (cwd)</td><td>one</td></tr>
+        <tr><td><code>artefact-existence</code></td><td><code>path_glob</code></td><td><code>path_glob</code> (unchanged)</td><td><code>fs-glob</code> (anchor)</td><td>one</td></tr>
+        <tr><td><code>paired-file</code></td><td><code>primary_path_glob</code></td><td><code>primary_arg_glob</code> (old name = deprecated alias)</td><td><code>arg-match</code></td><td>one</td></tr>
+        <tr><td><code>triage-bypass</code></td><td><code>path_denylist</code></td><td><code>arg_path_denylist</code> (old name = deprecated alias)</td><td><code>arg-match</code></td><td>list</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="integration-points">6. Integration Points</h2>
+
+    <p>States both <strong>[current]</strong> sites that must be migrated and the migration owner. The two renames (<code>primary_path_glob</code>→<code>primary_arg_glob</code>, <code>path_denylist</code>→<code>arg_path_denylist</code>) MUST each be propagated to <strong>every</strong> call site below in the same chunk (BC-1 fix-propagation discipline — a rename that updates the schema declaration but misses an <code>evaluate()</code> read leaves the warning firing while the filter silently no-ops):</p>
+
+    <ul>
+      <li><strong><code>_shared</code></strong> — owns both resolvers, the matcher, the descriptor type, and the descriptor parser. Single point of change for match semantics.</li>
+      <li><strong><code>paired-file</code> (<code>predicates/paired_file.py</code>)</strong> — migration sites for the <code>primary_path_glob</code>→<code>primary_arg_glob</code> rename: the schema <code>optional_keys</code> entry and the corresponding <code>Axis</code> (current <code>:71</code>, <code>:122</code>); the <code>evaluate()</code> read <code>config.get("primary_path_glob")</code> (current <code>:154</code>) and the <code>fnmatch</code> read (current <code>:196</code>–<code>197</code>, replaced by the shared matcher in P42-C01). <strong>Owner: P42-C01 routes through the shared matcher; P42-C02 performs the rename + alias.</strong></li>
+      <li><strong><code>triage-bypass</code> (<code>predicates/triage_bypass.py</code>)</strong> — migration sites for the <code>path_denylist</code>→<code>arg_path_denylist</code> rename: the schema key + <code>Axis</code>, and the read in <code>evaluate()</code> (the value currently passed to <code>_path_matches_denylist</code>, which P42-C01 replaces with the shared matcher). <strong>Owner: P42-C01 routes through the shared matcher; P42-C02 performs the rename + alias.</strong></li>
+      <li><strong><code>_global_rules</code> template</strong> — the default <code>specs-md-must-have-html-companion</code> rule key (current <code>_global_rules.py:282</code>, <code>primary_path_glob = "*/specs/*.md"</code>) → <code>primary_arg_glob</code> <strong>[after P42-C02]</strong>; and the now-stale rationale comment block (current <code>_global_rules.py:272</code>–<code>282</code>, which explains why a leading <code>*/</code> is needed) must be updated/removed — ADR-PG-003 makes that rationale obsolete. <strong>Owner: P42-C02.</strong></li>
+      <li><strong>Live <code>~/.claude/gvm/global.rules.toml</code></strong> — already corrected to <code>*/specs/*.md</code> (P4-C06b). It continues to function via the deprecated alias (runtime no-break); the alias <strong>does not rewrite the file</strong>. The operator migrates the key to <code>primary_arg_glob</code> by re-running <code>gvm-hooks init-global</code> (whose P42-C04 deprecated-key detector prompts for it) or by hand-editing.</li>
+      <li><strong><code>init-global</code></strong> — deprecated-key detector (ADR-PG-005) replaces the stale-glob detector. <strong>Owner: P42-C04.</strong></li>
+      <li><strong><code>rule-authoring.md</code> §4.6</strong> — restated as a reference to this spec; the absolute-path caveat is superseded by the relative-tolerant contract, and the over-match caution (ADR-PG-003) is added. <strong>Owner: P42-C04 doc-supersession.</strong></li>
+      <li><strong><code>runtime-substrate.md</code></strong> — references this spec for match semantics; holds the <code>_DEPRECATED_PATH_KEY_REMOVAL</code> release constant. <strong>Owner: P42-C04.</strong></li>
+    </ul>
+
+    <h2 id="error-handling">7. Error Handling &amp; Edge Cases</h2>
+
+    <ul>
+      <li><strong>Empty candidate path</strong> → <code>arg-match</code> returns false (no path, no match). For <code>triage-bypass</code> this is the <strong>fail-closed</strong> behaviour: a write event with no <code>file_path</code> is treated as <em>not</em> denylist-excluded, so the finding scan still runs. This MUST be a named security invariant test (§8), not an incidental property — a future refactor that turned empty-path into an error or a true would silently open the control.</li>
+      <li><strong>Empty pattern list</strong> (<code>triage-bypass</code>) → false (zero-cost no-op), unchanged.</li>
+      <li><strong>Over-broad relative pattern</strong> (bare separator-less pattern such as <code>*.md</code>) → matches at any depth because <code>*</code> spans <code>/</code>. Documented obligation in <code>rule-authoring.md</code> (ADR-PG-003 caution) plus an <strong>optional defence-in-depth validation warning</strong>: at <code>validate_config</code> time, an arg-match pattern containing no path separator MAY emit a non-fatal "pattern matches at any depth; anchor it to a parent directory if scope matters" warning. This preserves the over-match signal that the retired stale-glob detector no longer provides.</li>
+      <li><strong>Deprecated key present</strong> → honoured + stderr deprecation warning (ADR-PG-004); never silently accepted, never silently rejected.</li>
+      <li><strong>Both canonical and deprecated key present</strong> → <code>ConfigError</code> (ambiguous intent), enforced via a <code>xor-one-of</code> <code>CrossAxis</code> so the evaluate-time <code>reguard</code> mirrors it (ADR-PG-004 §3). The manifest must use one.</li>
+    </ul>
+
+    <h2 id="testing">8. Testing Strategy</h2>
+
+    <p>The acceptance-level intents below drive the build chunks (formal TC-IDs assigned when <code>/gvm-test-cases</code> next runs for this round):</p>
+
+    <ul>
+      <li><strong>Relative-tolerance acceptance (P42-C01).</strong> A <code>paired-file</code> rule with a bare relative pattern fires against an absolute <code>file_path</code> — the case that was silently dead must now match (<code>specs/*.md</code> vs <code>/a/b/specs/x.md</code>). Segment-anchoring negative: <code>/a/my-specs/x.md</code> does <strong>not</strong> match. The C01 acceptance test asserts on the predicate's <code>PredicateResult</code> against a real <code>CanonicalEvent</code> fixture (the dispatch runtime records the audit outcome — the test verifies the predicate layer, not the full stack).</li>
+      <li><strong>Shared-matcher parity (P42-C01).</strong> <code>paired-file</code> and <code>triage-bypass</code> produce identical match decisions for the same (path, pattern) pair — proves the single implementation (ADR-PG-002).</li>
+      <li><strong>Legacy-equivalence security regression (P42-C01 — gates deletion).</strong> The shared <code>arg-match</code> matcher produces <strong>byte-for-byte identical</strong> boolean results to the current <code>_path_matches_denylist</code> across adversarial vectors: empty path; path with <code>..</code> traversal components; path with no separator; path matching only via the literal form; path matching only via the <code>**/</code> retry; cross-pattern (matches pattern A literally, pattern B only via retry). Deletion of <code>_path_matches_denylist</code> is <strong>gated</strong> on this test passing — <code>triage-bypass</code> is a security control, so a behaviour change is a potential denylist bypass (Anderson).</li>
+      <li><strong>Empty-path fail-closed (P42-C01 — named security invariant).</strong> Empty candidate path against a non-empty denylist returns false (denylist does not exclude the scan). Marked as a security invariant in the test docstring so it survives future refactors.</li>
+      <li><strong>Deprecation aliases — three single scenarios per renamed key (P42-C02).</strong> For each of <code>primary_arg_glob</code>/<code>primary_path_glob</code> and <code>arg_path_denylist</code>/<code>path_denylist</code>: (1) the deprecated alias loads + warns (stderr) + fires; (2) the canonical key fires silent; (3) both keys present → <code>ConfigError</code> (via the <code>xor-one-of</code> CrossAxis, asserted to fire in both <code>validate_config</code> and <code>reguard</code>).</li>
+      <li><strong>Migration regression (P42-C02).</strong> A <code>paired-file</code> rule with a pre-C01 relative pattern that matched nothing now fires — documented as the expected behaviour change (GE-3/GE-7 conformance restoration), not a defect.</li>
+      <li><strong>fs-glob regression (P42-C03).</strong> <code>content-shape</code> / <code>citation-extraction</code> / <code>artefact-existence</code> behaviour is unchanged by the refactor (regression guard — these were always correct).</li>
+      <li><strong>init-global deprecated-key detector (P42-C04).</strong> An existing manifest with <code>primary_path_glob</code> <em>or</em> <code>path_denylist</code> triggers the non-destructive warning naming the canonical replacement; one with <code>primary_arg_glob</code> / <code>arg_path_denylist</code> does not.</li>
+    </ul>
+
+    <p>Existing tests to migrate/retire: <code>test_stale_glob_detector.py</code> (correctness premise retired per ADR-PG-005 → rewritten as deprecated-key-detector tests covering both keys); <code>paired_file</code> and <code>triage_bypass</code> matcher tests re-pointed at the shared matcher.</p>
+
+    <h2 id="changelog">Changelog</h2>
+
+    <table>
+      <caption>Table 8-1 — Changelog</caption>
+      <thead>
+        <tr><th>Date</th><th>Change</th><th>Rationale</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>2026-06-01</td><td><strong>Design-review-012 (R29) fixes applied + scope expansion.</strong> ADR-PG-004 made <strong>symmetric</strong>: now renames both <code>primary_path_glob</code>→<code>primary_arg_glob</code> AND <code>path_denylist</code>→<code>arg_path_denylist</code> (resolves the I1 residual conceptual-integrity finding fully — practitioner chose full resolution over softening the claim). Added: §1 GE-3/GE-7 backlink (I5); §1 current-vs-target reading note + §5/§6 <code>[current]</code>/<code>[after P42-C02]</code> tags (C1); ADR-PG-004 alias-survives-<code>validate_config</code> mechanism (C2) + <code>xor-one-of</code> CrossAxis for both-keys + <code>_DEPRECATED_PATH_KEY_REMOVAL</code> constant (C3a, I4); §8 legacy-equivalence security-regression deletion gate + empty-path fail-closed invariant (C3b, S3); §5 typed-match-descriptor field table + chunk ownership (I2); §6 BC-1 call-site enumeration for both renames (I3); ADR-PG-003 retry stated as <code>**/</code> + <code>*/≡**/</code> note + rewritten over-match caution (I6); §5 fs-glob resolver takes full glob / internal split (M6) + scope note (M1); §6 accurate "alias warns, does not rewrite" (M2); §7 bare-pattern validation warning (S4); §8 split alias intents (S1).</td><td>R29 dual design review (5 calibrated + 5 blind). One Critical refuted (a blind panel's fnmatch trace was wrong; segment-anchoring verified correct empirically).</td></tr>
+        <tr><td>2026-06-01</td><td>Initial creation. ADR-PG-001..005. Supersedes the P4-C06b naming caveat (<code>rule-authoring.md</code> §4.6) and the <code>detect_stale_paired_globs</code> correctness rationale.</td><td>Root-cause fix for the cross-predicate <code>path_glob</code> semantic-collision phantom gate.</td></tr>
+      </tbody>
+    </table>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+
+</main>
+
+  <script>
+(function () {
+  const toc = document.getElementById('toc');
+  const headings = document.querySelectorAll('h2[id], h3[id]');
+  const links = [];
+
+  headings.forEach(function (h) {
+    const a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.textContent = h.textContent;
+    if (h.tagName === 'H3') a.classList.add('toc-h3');
+    toc.appendChild(a);
+    links.push({ el: a, target: h });
+  });
+
+  function onScroll() {
+    let current = links[0];
+    for (let i = 0; i < links.length; i++) {
+      if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+    }
+    links.forEach(function (l) { l.el.classList.remove('active'); });
+    if (current) {
+      current.el.classList.add('active');
+      const tocEl = document.getElementById('toc');
+      const elTop = current.el.offsetTop - tocEl.offsetTop;
+      const elBot = elTop + current.el.offsetHeight;
+      if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
+        tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
+      }
+    }
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
+  </script>
+</body>
+</html>

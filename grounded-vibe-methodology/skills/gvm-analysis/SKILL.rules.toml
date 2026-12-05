@@ -1,0 +1,27 @@
+schema_version = 1
+description = """Attestation rules for /gvm-analysis (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge analysis quality, mode selection, domain-match correctness, or comprehension-question phrasing (that stays with the LLM). source_section maps the rule back to the SKILL.md step it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface.
+
+Scope note: most of this skill's mandated steps are NOT expressible as mechanical rules. The engine's --output-dir is user/Claude-resolved per invocation with no fixed convention, so findings.json, the rendered hub, and the comprehension-question sidecar have no static path or glob a Stop-time rule could check without risking a phantom pass/fail. The privacy boundary (Hard Gate 1), the dispatch-python-not-inline rule (Hard Gate 2), and the AskUserQuestion-only decision rule (Hard Gate 4) are negative/behavioural constraints with no artefact trace. Only the preferences file below has a fixed, skill-mandated path — every other flagged section stays judgement-only, marked accordingly in SKILL.md."""
+
+# Step 6 (Preferences load / customise) — the CLI ALWAYS writes
+# $PREFS_PATH before the step completes, on every branch (A/customise,
+# A/shipped-defaults, B/edit, B/as-is): "On `Use shipped defaults`, still
+# `save` so the next run announces a file and the file is hand-editable
+# (AN-34)." Attests the canonical preferences file exists; does not judge
+# which keys were customised or whether the values chosen are sensible.
+[[rules]]
+name = "analysis-preferences-file-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "~/.claude/gvm/analysis/preferences.yaml (artefact exists)"
+source_section = "6. Preferences load / customise"
+description = "Step 6 attestation: at Stop, ~/.claude/gvm/analysis/preferences.yaml must exist. Every branch of the preferences state machine (ADR-104) ends in a prefs_cli.py save — shipped defaults are persisted too (AN-34). Verifies the mandated save happened at least once; does not judge which keys were customised or the chosen values."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "~/.claude/gvm/analysis/preferences.yaml"
+must_exist = true

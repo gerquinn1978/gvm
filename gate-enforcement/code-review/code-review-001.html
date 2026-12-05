@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review R8 (P1+P2)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  h3 { font-weight: 400; color: #444; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #2c5e2c; background: #f0f7f0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-box.caveat { border-color: #b07c00; background: #fff8e7; }
+  .verdict-box.refuse { border-color: #a02020; background: #fdf0f0; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #2c5e2c; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  td.severity-min { color: #555; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  pre { background: #f5f5f5; padding: 1em; overflow-x: auto; border-left: 3px solid #888; }
+  .panel-title { background: #eee; padding: 0.4em 0.7em; font-weight: 500; }
+  ul li { margin-bottom: 0.3em; }
+  .src-tag { display: inline-block; padding: 0.05em 0.4em; border-radius: 2px; font-size: 0.78em; margin-left: 0.4em; }
+  .src-cal { background: #e0e8f0; color: #234; }
+  .src-blind { background: #f0e0e8; color: #432; }
+  .src-conf { background: #e8f0e0; color: #243; font-weight: 600; }
+  .resolved { color: #2c5e2c; font-weight: 500; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #001 (R8)</h1>
+<p class="subtitle">First CODE review on the gate-enforcement framework (P1 + P2). Strict criterion. Dual review.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-15 &nbsp; | &nbsp; <strong>Type:</strong> code &nbsp; | &nbsp; <strong>Round:</strong> 8 (1st code; prior 7 design) &nbsp; | &nbsp; <strong>Scope:</strong> commits <code>f066c15..8ad200a</code> (Phase 1 + Phase 2)</p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span> &nbsp; <strong>Merge</strong></p>
+  <p>All 12 Critical, 15 Important, and 6 Minor findings emitted by the 8-panel dual review have been addressed in-session per the user's triage decision (fix-all-findings). The framework now passes 320/320 tests with full ADR-RT-005 enforcement-matrix coverage (was 3 of 12 cells; now 12 of 12), the BC-5 single-source-contract drift class structurally prevented (KNOWN_OUTCOMES + AUDIT_RECORD_FIELDS + path resolvers all single-sourced), and the previously-vapourware <code>enable</code> subcommand actually shipped. Phase 2 batch-commit handover stale markers updated to the real SHA <code>4b5867e</code>.</p>
+</div>
+
+<h2>1. Summary table</h2>
+
+<table>
+<tr><th>Severity</th><th>Emitted</th><th>Resolved in-session</th><th>Deferred</th><th>Cross-cutting theme</th></tr>
+<tr><td class="severity-crit">Critical</td><td>12</td><td class="resolved">12</td><td>0</td><td>Single-source drift, vapourware, ADR-RT-005 matrix gaps, ADR-RT-011 invariant</td></tr>
+<tr><td class="severity-imp">Important</td><td>15</td><td class="resolved">15</td><td>0</td><td>Marker discipline, path duplication, TDD-3 fixtures</td></tr>
+<tr><td class="severity-min">Minor</td><td>6</td><td class="resolved">6</td><td>0</td><td>TOCTOU edges, doc precision</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>33</strong></td><td class="resolved"><strong>33</strong></td><td><strong>0</strong></td><td>—</td></tr>
+</table>
+
+<h2>2. Methodology</h2>
+<ul>
+<li><strong>Panels:</strong> 4 (A References / B Contracts / C Logic / D Naming) × 2 (calibrated + blind) = 8 parallel subagents per HG1.</li>
+<li><strong>Calibration:</strong> migrated from legacy schema to <code>schema_version: 0</code>. Prior 7 design rounds inform context; this is round 8.</li>
+<li><strong>Dual review:</strong> applied per shared rule 16 (3+ completed rounds). Calibrated track read calibration anchors; blind track read fresh.</li>
+<li><strong>Capture-recapture estimate:</strong> high overlap on KNOWN_OUTCOMES drift (3-panel confirmed), ADR-RT-005 matrix coverage (Panel C cal + blind), handover markers (Panel D cal + blind). Coverage estimate ~90%.</li>
+<li><strong>Honesty-triad (Panel E):</strong> not active for this project (no <code>STUBS.md</code>). Panel E omitted.</li>
+</ul>
+
+<h2>3. Critical findings (12) — all resolved</h2>
+
+<table>
+<tr><th>ID</th><th>Source</th><th>File</th><th>Issue</th><th>Resolution</th></tr>
+<tr><td>C-1</td><td><span class="src-tag src-blind">blind A</span></td><td><code>outside_roots.py:59</code> + <code>__main__.py</code></td><td>Stderr referenced <code>python -m gvm_hooks enable</code> but subcommand didn't exist — production users hit "unknown subcommand"</td><td class="resolved">Added <code>_cmd_enable</code> + <code>_HANDLERS</code> entry + <code>_USAGE</code> line. Idempotent append to <code>config.toml</code> via atomic-write</td></tr>
+<tr><td>C-2</td><td><span class="src-tag src-conf">cal+blind</span></td><td><code>predicates/_protocol.py</code> + <code>artefact_existence.py</code></td><td>Protocol docstring said <code>validate_config</code> raises <code>ConfigError</code>; impl raised <code>ValueError</code>; <code>evaluate</code> raised raw <code>KeyError</code></td><td class="resolved">All raises now <code>ConfigError</code>. <code>evaluate</code> guards on missing keys. Tests updated.</td></tr>
+<tr><td>C-3</td><td><span class="src-tag src-blind">blind B</span></td><td><code>errors.py:35</code></td><td><code>ConfigError</code> missing ADR-CC-006 attributes (<code>rule_name, predicate_type, field_name, reason</code>)</td><td class="resolved">Added <code>__init__</code> with all 4 attributes; positional <code>message</code> kwarg backwards-compat for existing callers</td></tr>
+<tr><td>C-4</td><td><span class="src-tag src-blind">blind B</span></td><td><code>errors.py:44</code></td><td><code>EnforcementError</code> missing ADR-CC-006 attributes (<code>rule_name, event, context_snapshot</code>)</td><td class="resolved">Added <code>__init__</code> with the 3 attributes</td></tr>
+<tr><td>C-5</td><td><span class="src-tag src-conf">cal+blind</span></td><td><code>runtime.py:288-306</code></td><td>ADR-RT-005 <code>* + continue + raise</code> exited 0 with NO advisory stderr — silent allow</td><td class="resolved"><code>_format_warn_advisory</code> helper + advisory now emitted on both <code>error+continue</code> and <code>warn</code> outcomes</td></tr>
+<tr><td>C-6</td><td><span class="src-tag src-blind">blind C</span></td><td><code>runtime.py:282-290</code></td><td>Stage-6 caught only <code>AuditCorruptError|AuditLockError</code>; raw <code>OSError</code> escaped to catch-all → SECOND audit record (ADR-RT-011 violated)</td><td class="resolved">Widened except tuple to include <code>OSError</code>; one record per fire preserved</td></tr>
+<tr><td>C-7</td><td><span class="src-tag src-conf">cal+blind</span></td><td><code>test_dispatch_e2e.py</code></td><td>ADR-RT-005 matrix has 12 cells; only 3 e2e-tested. No <code>warn</code> coverage at all.</td><td class="resolved">Added 5 new e2e tests covering all <code>warn</code> rows + the missing <code>block+fail-closed+raise</code> cell. Now 12/12 cells exercised.</td></tr>
+<tr><td>C-8</td><td><span class="src-tag src-blind">blind C</span></td><td><code>registry.py:225-232</code></td><td>DR3-C16 TOCTOU re-stat did ONE re-open; rotation in close→open window landed on another archive</td><td class="resolved">Bounded retry loop (<code>_TOCTOU_RETRY_BUDGET=3</code>) with re-stat after each open</td></tr>
+<tr><td>C-9</td><td><span class="src-tag src-cal">calibrated D</span></td><td><code>specs/cross-cutting.md:208</code></td><td>ADR-CC-006 prose said <code>PredicateResult</code> has "3 fields"; actual is 4 (<code>pass_kind</code> added)</td><td class="resolved">Updated to "4 fields" with all 4 named</td></tr>
+<tr><td>C-10</td><td><span class="src-tag src-blind">blind D</span></td><td><code>specs/observability.md:288</code></td><td>§5.1 said event = <code>&lt;runtime&gt;</code>; code uses <code>&lt;runtime-pre-stage-1&gt;</code> — consumers would filter wrong sentinel</td><td class="resolved">Updated §5.1 row to match the canonical placeholder string used by the runtime</td></tr>
+<tr><td>C-11</td><td><span class="src-tag src-blind">blind D</span></td><td><code>build/handovers/P2-C0X.md</code></td><td>Phase 2 IS now committed at <code>4b5867e</code> but handovers say "NOT YET COMMITTED — Phase 2 batch-commit model"</td><td class="resolved">Updated <code>## Commit:</code> + Red/Green commit lines across all 8 P2 handovers</td></tr>
+<tr><td>C-12</td><td><span class="src-tag src-blind">blind D</span></td><td><code>build/handovers/P1-C01..C07.md</code></td><td>Multiple handovers cite <code>ADR-MH-04</code>; spec doesn't define it (it's a methodology ADR in <code>gvm-build/SKILL.md</code>)</td><td class="resolved">Added ADR-CC-009 to project specs naming the methodology-ADR namespace and providing the lookup table for ADR-MH-02/03/04</td></tr>
+</table>
+
+<h2>4. Important findings (15) — all resolved</h2>
+
+<table>
+<tr><th>ID</th><th>Source</th><th>File</th><th>Issue</th><th>Resolution</th></tr>
+<tr><td>I-1</td><td><span class="src-tag src-conf">3-panel</span></td><td><code>runtime.py:97</code></td><td><code>_EXIT_0_OUTCOMES</code> redeclared instead of derived from <code>KNOWN_OUTCOMES</code> (BC-5)</td><td class="resolved">Now imports KNOWN_OUTCOMES, asserts subset at module load, includes the 3 unclassified tail-check outcomes</td></tr>
+<tr><td>I-2</td><td><span class="src-tag src-cal">calibrated A</span></td><td><code>__main__.py</code> + <code>runtime.py</code></td><td><code>_default_*_path</code> helpers duplicated in two modules</td><td class="resolved">Extracted to new <code>_paths.py</code>; both call sites alias the canonical helpers</td></tr>
+<tr><td>I-3</td><td><span class="src-tag src-cal">calibrated B</span></td><td><code>predicates/_protocol.py:27</code></td><td>Protocol uses instance methods (<code>self</code>) but <code>artefact_existence</code> is a module — contract ambiguous</td><td class="resolved">Updated docstring to clarify modules OR class instances both satisfy the structural Protocol</td></tr>
+<tr><td>I-4</td><td><span class="src-tag src-cal">calibrated C</span></td><td><code>runtime.py</code></td><td><code>warn</code> outcome had zero stderr emission and zero test</td><td class="resolved">Advisory line now emitted; <code>test_matrix_warn_failclosed_fail</code> covers it</td></tr>
+<tr><td>I-5</td><td><span class="src-tag src-cal">calibrated C</span></td><td><code>registry.py:228</code></td><td>TOCTOU <code>disk_ino is None</code> branch undocumented</td><td class="resolved">Added explicit comment naming DR6-C14 (deletion = intentional reset); covered by C-8 bounded loop</td></tr>
+<tr><td>I-6</td><td><span class="src-tag src-cal">calibrated C</span></td><td><code>registry.py</code></td><td>Re-open path: if <code>os.open</code> raises, fd holds closed value → double-close in finally</td><td class="resolved">Added <code>fd_open</code> sentinel guarding the finally block</td></tr>
+<tr><td>I-7</td><td><span class="src-tag src-conf">cal+blind</span></td><td><code>test_manifest.py</code> + <code>test_config.py</code></td><td>TDD-3 trailing-whitespace + CRLF fixtures missing for parsing-domain chunks</td><td class="resolved">Added <code>test_load_manifest_handles_trailing_whitespace</code>, <code>test_load_manifest_handles_crlf_line_endings</code>, <code>test_load_config_handles_trailing_whitespace</code></td></tr>
+<tr><td>I-8</td><td><span class="src-tag src-blind">blind C</span></td><td><code>runtime.py:236-248</code></td><td>Stage-3 <code>register_skill</code> not guarded → escapes lose <code>failing_stage=3</code> diagnostic</td><td class="resolved">Wrapped in <code>try/except (RegistryCorruptError, OSError)</code> → routes through <code>_emit_post_stage1_error</code></td></tr>
+<tr><td>I-9</td><td><span class="src-tag src-blind">blind B</span></td><td><code>audit/writer.py:30</code></td><td>Stub didn't check outcome against <code>KNOWN_OUTCOMES</code></td><td class="resolved">Added cheap membership check before serialisation; raises <code>ValueError</code> on novel outcome</td></tr>
+<tr><td>I-10</td><td><span class="src-tag src-blind">blind B</span></td><td><code>test_dispatch.py</code> + <code>test_dispatch_e2e.py</code></td><td><code>_EXPECTED_KEYS</code> duplicated as local literals in both test files</td><td class="resolved">Added <code>AUDIT_RECORD_FIELDS</code> to <code>audit/outcomes.py</code>; both tests import it</td></tr>
+<tr><td>I-11</td><td><span class="src-tag src-cal">calibrated D</span></td><td><code>specs/cross-cutting.md:275</code></td><td>§4.2 listed only 7 of 15 fields — partial restatement of observability §5.1</td><td class="resolved">Replaced with single-source pointer to observability §5.1</td></tr>
+<tr><td>I-12</td><td><span class="src-tag src-conf">cal+blind</span></td><td><code>test_smoke_mvp1.py:70</code></td><td>Docstring named retired <code>GVM_MANIFEST_PATH</code></td><td class="resolved">Reworded</td></tr>
+<tr><td>I-13</td><td><span class="src-tag src-blind">blind D</span></td><td><code>build/handovers/P2-C08.md</code></td><td><code>pass_log:</code> standalone marker missing</td><td class="resolved">Added marker line</td></tr>
+<tr><td>I-14</td><td><span class="src-tag src-blind">blind D</span></td><td>P2-C03/04/06/07 handovers</td><td>Same <code>pass_log:</code> marker missing</td><td class="resolved">Added marker lines</td></tr>
+<tr><td>I-15</td><td><span class="src-tag src-blind">blind D</span></td><td>P2-C05/07 handovers</td><td>TDD-1 batch-commit prose without explicit exemption marker</td><td class="resolved">Updated alongside C-11</td></tr>
+</table>
+
+<h2>5. Minor findings (6) — all resolved</h2>
+
+<ul>
+<li><strong>M-1</strong> <code>__main__.py</code> vs <code>registry.py</code> atomic_write duplication — already forward-noted to dedicated cleanup chunk; no action this round.</li>
+<li><strong>M-2</strong> <code>host_adapter/claude_code.py:74</code> hard-coded audit_path — fixed: now uses <code>default_audit_path()</code>.</li>
+<li><strong>M-3</strong> <code>audit/writer.py</code> OSError typing — folded into C-6 (runtime now catches OSError at the writer-call boundary).</li>
+<li><strong>M-4</strong> <code>__main__.py:302-305</code> repair-config double-eval of <code>_is_path_broken</code> — fixed: <code>kept</code> now derives from <code>broken_set</code>.</li>
+<li><strong>M-5</strong> <code>build/handovers/P1-C03.md:39</code> pass_log (3,4) closure — added explicit "Hard Gate 3 satisfied by user triage" sentence.</li>
+<li><strong>M-6</strong> <code>specs/forward-notes.md:75</code> consumed-by marker — extended to cite "option 1: rejection added in <code>manifest._validate_event</code> per ADR-RA-003".</li>
+</ul>
+
+<h2>6. Cross-cutting themes</h2>
+
+<ul>
+<li><strong>BC-5 single-source-contract drift validated as the dominant defect class.</strong> 3-panel-confirmed on <code>KNOWN_OUTCOMES</code>; also surfaced on path helpers (<code>I-2</code>), <code>AUDIT_RECORD_FIELDS</code> (<code>I-10</code>), AuditRecord field count (<code>D-2</code>), <code>PredicateResult</code> field count (<code>C-9</code>). Structural fix: every recurrence now imports from a canonical declaration. <strong>Promote BC-5 from candidate to active</strong> per calibration's R7 entry.</li>
+<li><strong>ADR-RT-005 matrix radically undertested.</strong> 9 of 12 cells had no e2e coverage. Now 12/12 covered; future regressions caught immediately.</li>
+<li><strong>Handover marker discipline drifted from P2-C03 onwards.</strong> The standalone <code>pass_log:</code> marker (present in P2-C01/C02) was dropped from C03+. Stale "NOT YET COMMITTED" prose in P2-C05/07/08 became permanently invalid once the batch commit landed. <strong>Promote BC-6 (handover marker drift detector)</strong> as a candidate — see Build Checks below.</li>
+<li><strong>Spec drift between cross-cutting.md / observability.md / runtime-substrate.md.</strong> Two cells (PredicateResult field count, event sentinel string) showed two-source contradictions. Reduced now via single-source pointers.</li>
+<li><strong>Vapourware in production stderr.</strong> The <code>enable</code> subcommand was named in stderr but did not exist. New defect class: <strong>"action verbs in stderr/exception text without an actuator"</strong>. <strong>Promote BC-7 (vapourware-pointer detector)</strong> as a candidate.</li>
+</ul>
+
+<h2>7. Build-check status</h2>
+
+<ul>
+<li><strong>BC-1 (Fix-propagation):</strong> R8 instances — PredicateResult 3→4 fields (cross-cutting/observability/test sync), event sentinel observability/runtime-substrate sync. <strong>8 consecutive rounds</strong>. Active; mechanical detector justified at any time.</li>
+<li><strong>BC-2 (Test-vs-spec drift):</strong> R8 instances — TC-GE-N10-02 spec said <code>gvm_hooks enable</code> but no actuator. <strong>6 consecutive rounds</strong>. Active.</li>
+<li><strong>BC-3 (Executable-pseudocode sanity):</strong> no R8 hits.</li>
+<li><strong>BC-5 PROMOTE NOW (single-source-contract drift detector):</strong> R7 + R8 evidence overwhelming. Detector: for every named symbol declared in two spec files OR re-declared in source code outside its canonical module, fail-fast.</li>
+<li><strong>BC-6 candidate (handover marker drift detector):</strong> R8 surfaced 4 handovers missing <code>pass_log:</code> marker, 3 with stale TDD-1 commit lines. Mechanical: grep handovers for required marker forms; refuse phase commit if any are missing or stale.</li>
+<li><strong>BC-7 candidate (vapourware-pointer detector):</strong> grep stderr/exception text for <code>python -m &lt;package&gt; &lt;subcommand&gt;</code> patterns; verify each named subcommand exists in <code>_HANDLERS</code> (or equivalent).</li>
+</ul>
+
+<h2>8. Test outcome</h2>
+
+<pre>320 passed in 1.46s
+ruff: All checks passed!</pre>
+
+<p>Coverage by chunk: 312 (pre-R8) + 5 new ADR-RT-005 matrix tests + 3 TDD-3 realistic-fixture tests = 320.</p>
+
+<h2>9. Cited experts</h2>
+
+<table>
+<tr><th>Panel</th><th>Experts (calibrated)</th><th>Experts (blind)</th></tr>
+<tr><td>A — References</td><td>Hunt &amp; Thomas, McConnell, Python stack</td><td>Hunt &amp; Thomas, McConnell</td></tr>
+<tr><td>B — Contracts</td><td>Keeling, Clements, Beck, Metz</td><td>Keeling, Clements, Beck, Metz</td></tr>
+<tr><td>C — Logic</td><td>Fagan, Beck, McConnell, Martin</td><td>Fagan, Beck, McConnell, Martin</td></tr>
+<tr><td>D — Naming</td><td>Brooks, Fowler, project conventions</td><td>Brooks, Fowler</td></tr>
+</table>
+
+<p style="margin-top: 4em; padding-top: 1em; border-top: 1px solid #ccc; color: #666; font-size: 0.85em;">
+Generated by <code>/gvm-code-review</code>. Code-review #001 — first CODE review on gate-enforcement (round 8 overall; rounds 1-7 were design reviews).
+</p>
+
+</body>
+</html>

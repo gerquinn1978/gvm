@@ -1,0 +1,4 @@
+# Stub-detection allowlist — <path>::<symbol> | <kind> | <justification>
+# kind ∈ {enum, constant, fixture}. Loaded by /gvm-code-review Panel F synthesis.
+src/gvm_hooks/_platform.py::lockable_read_flags | constant | Platform-dispatch constant selector (os.open flags for lock-holding read handles); genuine production logic, test-covered by test_windows_portability.py::test_lockable_read_open_modes_by_platform — mechanical heuristic false positive (R34 Panel F)
+src/gvm_hooks/_platform.py::lockable_read_mode | constant | Platform-dispatch constant selector (open() mode-string twin of lockable_read_flags); genuine production logic, test-covered — mechanical heuristic false positive (R34 Panel F)

@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design Review 009 — 2026-05-23 — PredicateSchema spec extension</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; background: #fafaf6; max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.5; }
+  h1, h2, h3, h4 { font-weight: 600; color: #111; }
+  h1 { border-bottom: 2px solid #111; padding-bottom: 0.3rem; }
+  h2 { margin-top: 2.4rem; border-bottom: 1px solid #999; padding-bottom: 0.2rem; }
+  h3 { margin-top: 1.6rem; color: #333; }
+  table { border-collapse: collapse; margin: 1rem 0; font-size: 0.92rem; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 0.45rem 0.7rem; text-align: left; vertical-align: top; }
+  th { background: #eeeae0; font-weight: 600; }
+  td p { margin: 0.25rem 0; }
+  code { background: #efece5; padding: 0.1rem 0.3rem; border-radius: 2px; font-size: 0.88em; }
+  pre { background: #efece5; padding: 0.6rem; overflow-x: auto; font-size: 0.85em; }
+  blockquote { border-left: 3px solid #669; margin: 0.5rem 0; padding: 0.3rem 0.9rem; background: #f3f1e8; font-size: 0.92em; }
+  .verdict { font-size: 1.1rem; font-weight: 600; padding: 0.7rem 1rem; border-radius: 4px; margin: 1rem 0; }
+  .verdict-build-from { background: #d6e8d0; color: #1a4a1a; border-left: 6px solid #2a7a2a; }
+  .verdict-with-caveats { background: #f3ecc5; color: #5a4a1a; border-left: 6px solid #c5a440; }
+  .verdict-do-not-build { background: #f0d0d0; color: #6a1a1a; border-left: 6px solid #b22a2a; }
+  .verdict-text { font-weight: 700; }
+  .sev-crit { background: #f0d0d0; color: #6a1a1a; font-weight: 600; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-imp { background: #f5e0c5; color: #6a3a1a; font-weight: 600; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-min { background: #e8e3d0; color: #4a4a2a; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-sug { background: #d8e0e8; color: #2a3a5a; padding: 0 0.3rem; border-radius: 2px; }
+  .meta { color: #555; font-size: 0.92rem; }
+  .panel-id { color: #669; font-weight: 600; font-size: 0.88rem; }
+  .gvm-attribution { color: #888; font-size: 0.85em; margin-top: 3rem; text-align: right; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>Design Review 009 — gate-enforcement</h1>
+<p class="meta">Round 20 (R2+ strict, dual-track per shared rule 16) — 2026-05-23 — quick scan, deltas-only.<br>
+Scope: 2026-05-23 spec extensions — runtime-substrate ADR-RT-015, rule-authoring ADR-RA-012 + ADR-RA-013, implementation-guide chunks P4-C01d/e/f + wiring matrix row, forward-notes promotions.</p>
+
+<div class="verdict verdict-build-from">
+  <span class="verdict-text">Verdict (post-triage): Build from this</span> — all 14 findings resolved in the same spec round per user triage. Findings status: <strong>TRIAGED + FIXED — 2026-05-23</strong>. The original AS-FOUND findings below are preserved as the audit trail per <code>feedback_review_html_before_fix</code>.
+</div>
+
+<h2>Triage Result (2026-05-23)</h2>
+
+<p>User triaged via <code>AskUserQuestion</code>:</p>
+<ul>
+  <li>Critical + Important findings (7) → <strong>Fix all</strong></li>
+  <li>Minor findings (6) + Suggestion (1) → <strong>Fix all in the spec round before <code>/gvm-build</code></strong></li>
+</ul>
+
+<table>
+  <thead><tr><th>ID</th><th>Severity</th><th>Disposition</th><th>Fix landed in</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#F-1">F-1</a></td><td><span class="sev-crit">Critical</span></td><td>Fixed</td><td>ADR-RT-015 Consequences — 4-field <code>ConfigError</code> shape + caller-injection pattern</td></tr>
+    <tr><td><a href="#F-2">F-2</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RT-015 — new <code>PredicateSchema</code> field table + <code>Axis</code> record + canonical <code>SCHEMA</code> attribute</td></tr>
+    <tr><td><a href="#F-3">F-3</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RA-013 — colon-tolerant annotation grammar + per-predicate D2 skip-when-unannotated</td></tr>
+    <tr><td><a href="#F-4">F-4</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RT-015 Migration shape — proving ground swapped to <code>tool_sequence</code>; impl-guide P4-C01d/P4-C01e rows updated</td></tr>
+    <tr><td><a href="#F-5">F-5</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RA-012 L2 — <code>Axis</code> defined; bijection rule stated</td></tr>
+    <tr><td><a href="#F-6">F-6</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td><code>rule-authoring.md:26</code> Purpose — ADR-RA-012/013 traced to GE-8 + GE-N2 by CI invariant</td></tr>
+    <tr><td><a href="#F-7">F-7</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RA-012 Decision — parse strategy named ("Python AST walk only … <code>ast.parse</code> + walk for <code>Assign</code>/<code>Raise</code> nodes")</td></tr>
+    <tr><td><a href="#F-8">F-8</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>ADR-RT-015 — authoring decision rule for hybrid declarative/imperative boundary</td></tr>
+    <tr><td><a href="#F-9">F-9</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>Wiring matrix row — <code>errors.ConfigError</code> added; consumed-modules list clarified</td></tr>
+    <tr><td><a href="#F-10">F-10</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>ADR-RT-013 <code>__main__.py</code> comment — appended <code>| predicates (lint --drift)</code></td></tr>
+    <tr><td><a href="#F-11">F-11</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>P4-C01e impl-guide row — parenthetical clarifying Done predicates migrate here</td></tr>
+    <tr><td><a href="#F-12">F-12</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td><code>runtime-substrate.md:25</code> Purpose — GE-8 enforcement-by-construction noted</td></tr>
+    <tr><td><a href="#F-13">F-13</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>ADR-RT-015 Consequences — explicit "replace, not decorate" semantics</td></tr>
+    <tr><td><a href="#F-14">F-14</a></td><td><span class="sev-sug">Suggestion</span></td><td>Fixed</td><td>ADR-RA-013 — CI-pin location note added</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Per <code>feedback_expert_fix</code>:</strong> the same expert framework that surfaced each finding was applied to the fix — Wiegers/Cohn (traceability + INVEST), Keeling (contract clarity), Bass/Kazman + Brooks + Fairbanks + Fowler (structure + risk + pattern consistency), McConnell + Hunt-Thomas (implementability).</p>
+
+<p><strong>Parallel-site sweep per <code>feedback_parallel_site_grep_when_fixing</code>:</strong> F-1 <code>ConfigError</code> shape — grep confirmed only the ADR-RT-015 Consequences section carried the 3-field claim; ADR-CC-006 retains the 4-field canonical definition; no other spec text restated the 3-field shape. F-10 <code>__main__.py</code> CLI list — single source in ADR-RT-013; no sibling sites. F-4 proving-ground — three sites updated coherently (ADR-RT-015 Migration shape + impl-guide P4-C01d row + impl-guide P4-C01e row + impl-guide Changelog).</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #999;">
+
+<h2 id="as-found">AS-FOUND Findings (audit trail — preserved per <code>feedback_review_html_before_fix</code>)</h2>
+
+<h2>Executive Summary</h2>
+
+<p>The 2026-05-23 spec extensions — three ADRs and three impl-guide chunks for the declarative <code>PredicateSchema</code> mechanism — are <em>conceptually sound</em>: the design eliminates the ADR-CC-006 contract-symmetry defect class by construction (Fowler) rather than by post-hoc detection. The reviewer panels converged on this judgement: no panel raised a structural objection to the schema-derivation approach itself.</p>
+
+<p>The findings concern <strong>specification under-determinism</strong> and <strong>intra-spec contradiction</strong>:</p>
+
+<ul>
+  <li><strong>One Critical:</strong> ADR-RT-015 declares the schema-raised <code>ConfigError</code> carries three fields; ADR-CC-006 (cross-cutting) declares four. The <code>rule_name</code> field is absent from the ADR-RT-015 guarantee — 2-panel-confirmed contract contradiction. Will produce wire-format inconsistency on first schema-raised error.</li>
+  <li><strong>Six Important:</strong> <code>PredicateSchema</code> dataclass shape under-specified (builder must invent the field set + the attribute name predicates expose); <code>§4</code> fenced blocks lack the <code># required</code> / <code># optional</code> annotations the <code>--drift</code> check assumes (6 of 7 predicates affected); <code>tool_sequence</code> risk-sequencing (known-defective predicate batched into P4-C01e instead of being the P4-C01d proving ground); L2 "axis" equivalence undefined; ADR-RA-012/013 carry no explicit requirement-ID trace; the AST parse target is ambiguously named "TOML/dataclass-like declaration."</li>
+  <li><strong>Six Minor / one Suggestion:</strong> documentation hygiene — module-layout CLI comment unchanged; <code>errors</code> module omitted from <code>_shared</code> wiring row; P4-C01e scope ambiguity over Done predicates; etc.</li>
+</ul>
+
+<h3>Dual-track infrastructure note</h3>
+
+<p>Shared rule 16 (dual-track from round 3+) was attempted: 4 calibrated + 4 blind panels dispatched in parallel. <strong>4 of 5 remaining panels (Panel D calibrated + Panels A/B/C blind) stalled at the writing step</strong> — watchdog timed out at 600s with status "I now have all required data." A Panel D blind retry with a tightened prompt returned successfully. Effective coverage: 3 calibrated + 1 blind panel. <strong>Dual-track is partial</strong>; the partial coverage is recorded against the round but does not satisfy the rule's discipline. The convergence pattern between Panel B (calibrated) and Panel D blind on the <code>PredicateSchema</code> under-specification finding provides the strongest cross-panel signal in the round.</p>
+
+<h2>Panel Coverage</h2>
+
+<table>
+  <thead><tr><th>Panel</th><th>Defect class</th><th>Status</th><th>Findings emitted</th></tr></thead>
+  <tbody>
+    <tr><td>A (calibrated)</td><td>Requirements coverage</td><td>Complete</td><td>0 C / 1 I / 2 M</td></tr>
+    <tr><td>B (calibrated)</td><td>Interface contracts</td><td>Complete</td><td>1 C / 2 I / 3 M</td></tr>
+    <tr><td>C (calibrated)</td><td>Structural soundness + HG7-READ</td><td>Complete</td><td>0 C / 3 I / 1 M</td></tr>
+    <tr><td>D (calibrated)</td><td>Implementability + MVP-1</td><td><strong>Stalled (watchdog)</strong></td><td>n/a</td></tr>
+    <tr><td>A blind</td><td>Requirements coverage</td><td><strong>Stalled (watchdog)</strong></td><td>n/a</td></tr>
+    <tr><td>B blind</td><td>Interface contracts</td><td><strong>Stalled (watchdog)</strong></td><td>n/a</td></tr>
+    <tr><td>C blind</td><td>Structural soundness</td><td><strong>Stalled (watchdog)</strong></td><td>n/a</td></tr>
+    <tr><td>D blind (retry)</td><td>Implementability</td><td>Complete</td><td>0 C / 2 I / 1 M / 1 S</td></tr>
+  </tbody>
+</table>
+
+<h2>Requirements Coverage Matrix (delta scope)</h2>
+
+<p>Only requirements touched by the new ADRs/chunks are surveyed; full coverage is unchanged from R13.</p>
+
+<table>
+  <thead><tr><th>Req ID</th><th>Status</th><th>Design element</th><th>Trace explicitness</th></tr></thead>
+  <tbody>
+    <tr><td>GE-7 (predicate library — 8 built-ins)</td><td>Covered</td><td>ADR-RT-015 schema mechanism; P4-C01d/e migration</td><td>Implicit (no Requirements addressed line)</td></tr>
+    <tr><td>GE-8 (predicate signature purity)</td><td>Covered by construction</td><td>ADR-RT-015 schema derivation; ADR-RA-012 lint backstop</td><td>Implicit (not in <code>rule-authoring.md:26</code> Purpose list)</td></tr>
+    <tr><td>GE-N2 (determinism)</td><td>Covered indirectly</td><td>ADR-RT-015 (silent-degrade → raise) + ADR-RA-012 (CI catch)</td><td>Implicit</td></tr>
+    <tr><td>GE-22 / GE-23 (pre-commit prose guard)</td><td>Unchanged</td><td>ADR-RA-011 retained — new ADRs do not overlap</td><td>Existing trace stands</td></tr>
+    <tr><td>"CI-enforced predicate schema invariant check"</td><td><strong>Orphan</strong></td><td>ADR-RA-012 introduces; no requirement demands</td><td>None — see F-6</td></tr>
+    <tr><td>"Spec/code drift detection on predicate schemas"</td><td><strong>Orphan</strong></td><td>ADR-RA-013 introduces; no requirement demands</td><td>None — see F-6</td></tr>
+  </tbody>
+</table>
+
+<h2>Findings (AS-FOUND — Open)</h2>
+
+<p>Per shared rule 28 (Review Finding Triage Is User-Owned), every finding below is recorded with status <strong>OPEN</strong>. No disposition has been applied. Recommendations are advisory; the user owns the fix/defer/dismiss decision per finding.</p>
+
+<h3>Critical</h3>
+
+<h4 id="F-1"><span class="sev-crit">CRITICAL</span> F-1 — <code>ConfigError</code> wire-format contradiction: <code>rule_name</code> field absent from ADR-RT-015 guarantee</h4>
+
+<p><span class="panel-id">Panel B (calibrated) + Panel C (calibrated) — 2-panel confirmed</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:629</code> vs <code>specs/cross-cutting.md:204</code></p>
+
+<blockquote>"A <code>ConfigError</code> raised by the schema layer carries the same <code>predicate_type</code>, <code>field_name</code>, <code>reason</code> shape as the existing hand-written <code>ConfigError</code> raises — wire-format invariant under the refactor." (runtime-substrate.md:629)</blockquote>
+
+<blockquote>ADR-CC-006 defines <code>ConfigError</code> as carrying: <code>rule_name</code>, <code>predicate_type</code>, <code>field_name</code>, <code>reason</code>. (cross-cutting.md:204)</blockquote>
+
+<p><strong>Defect:</strong> ADR-RT-015 enumerates three fields and claims wire-format invariance; ADR-CC-006 defines four. The <code>rule_name</code> field is absent from the schema-layer guarantee. Stage-4 error surfacing and any downstream consumer that reads <code>ConfigError.rule_name</code> will encounter an underdetermined contract — the schema layer receives the <code>config</code> mapping but not the <code>rule_name</code>; the call site must inject it. The ADR does not state who supplies <code>rule_name</code> or whether it is left absent.</p>
+
+<p><strong>Recommended fix:</strong> Update ADR-RT-015 to list all four fields including <code>rule_name</code>, AND state the caller-injection pattern (the schema layer raises with three fields; the manifest-load wrapper enriches with <code>rule_name</code> before bubbling out). Cross-reference back to ADR-CC-006.</p>
+
+<h3>Important</h3>
+
+<h4 id="F-2"><span class="sev-imp">IMPORTANT</span> F-2 — <code>PredicateSchema</code> dataclass shape under-specified (field set + exposed attribute name)</h4>
+
+<p><span class="panel-id">Panel B (calibrated) F-1 + Panel D-blind F1 — 2-panel confirmed</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:618</code> + <code>specs/rule-authoring.md:451</code></p>
+
+<blockquote>"Each predicate declares a <code>PredicateSchema</code> instance describing its accepted keys, types, and constraints (tool-string, match-block, regex)." (runtime-substrate.md:618)</blockquote>
+
+<blockquote>"Every predicate module exports a <code>PredicateSchema</code> instance under a known attribute name (per ADR-RT-015; <strong>the attribute name lives in the schema dataclass docstring, not restated here</strong>)." (rule-authoring.md:451)</blockquote>
+
+<p><strong>Defect:</strong> ADR-RT-015 names the <em>roles</em> of the schema (accepted keys, type constraints, sub-block constraints) but no field table. ADR-RA-012 then consumes the schema by an attribute name that "lives in the dataclass docstring" — a docstring that does not yet exist. A builder constructing <code>_shared.py</code> must invent the dataclass field set AND the attribute name; a second builder constructing the L1 lint must reverse-engineer the attribute name from the first builder's choice. Two independent implementations will diverge.</p>
+
+<p><strong>Recommended fix:</strong> Add a field table to ADR-RT-015 naming at minimum: (a) the field holding required keys, (b) the field holding optional keys, (c) the field marking axis type (tool / regex / match-block), (d) the canonical attribute name predicates expose (e.g. <code>SCHEMA</code> or <code>_SCHEMA</code>).</p>
+
+<h4 id="F-3"><span class="sev-imp">IMPORTANT</span> F-3 — §4 fenced blocks lack <code>#&nbsp;required</code>/<code>#&nbsp;optional</code> annotations the <code>--drift</code> check depends on</h4>
+
+<p><span class="panel-id">Panel B (calibrated) F-4 + Panel C (calibrated) P2-Q2-01 — 2-panel confirmed</span></p>
+
+<p><strong>Location:</strong> <code>specs/rule-authoring.md:469–476</code> (ADR-RA-013) vs §4.2–§4.7 fenced blocks</p>
+
+<blockquote>"A §4 fenced-block key annotated <code># required</code> MUST map to a schema axis flagged required; <code># optional</code> MUST map to optional." (rule-authoring.md:472)</blockquote>
+
+<p>Panel C survey of §4 fenced blocks:</p>
+
+<table>
+  <thead><tr><th>Predicate</th><th>Annotations present?</th></tr></thead>
+  <tbody>
+    <tr><td><code>tool-sequence</code> (§4.1)</td><td>Yes — uses <code># required:</code> (colon + prose form)</td></tr>
+    <tr><td><code>side-effect</code> (§4.2)</td><td>No</td></tr>
+    <tr><td><code>artefact-existence</code> (§4.3)</td><td>No</td></tr>
+    <tr><td><code>content-shape</code> (§4.4)</td><td>No</td></tr>
+    <tr><td><code>parallel-dispatch</code> (§4.5)</td><td>No</td></tr>
+    <tr><td><code>paired-file</code> (§4.6)</td><td>No</td></tr>
+    <tr><td><code>citation-extraction</code> (§4.7)</td><td>Annotations in prose field table, NOT in TOML fenced block</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Defect:</strong> ADR-RA-013 D2 requires bare <code># required</code> / <code># optional</code> comments inside the TOML fenced blocks. Six of seven §4 schemas carry no such annotations; the seventh uses <code># required: &lt;prose&gt;</code> (colon form). If <code>--drift</code> ships without spec edits or a colon-tolerant parser, D2 has no data to compare for six predicates and parse-style ambiguity for the seventh. The check is structurally inoperative on launch.</p>
+
+<p><strong>Recommended fix:</strong> Two parts. (a) Normalise the §4 fenced blocks to a single annotation form before P4-C01f ships. (b) State the canonical annotation syntax in ADR-RA-013 explicitly (e.g. <code># required[: &lt;prose&gt;]</code> with a colon-tolerant match rule).</p>
+
+<h4 id="F-4"><span class="sev-imp">IMPORTANT</span> F-4 — <code>tool_sequence</code> risk-sequencing: known-defective predicate batched into P4-C01e instead of being the P4-C01d proving ground</h4>
+
+<p><span class="panel-id">Panel C (calibrated) P1-Q3-01 — solo finding, but grounded in named forward-notes evidence</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:634</code> + <code>specs/forward-notes.md:724–759</code> + <code>specs/implementation-guide.md:300–301</code></p>
+
+<blockquote>"The schema dataclass + the first predicate migration (<code>session_presence</code>, as proving ground) land together; the remaining five predicates migrate as one chunk (consuming the same schema)" (runtime-substrate.md:634)</blockquote>
+
+<p><strong>Defect (Fairbanks — risk-driven thoroughness):</strong> <code>session_presence</code> was already 7-axis-fixed in P4-C01c and has no known remaining structural risk. <code>tool_sequence</code> has three named parallel-site defects (implicit <code>pass_kind</code> default, silent-degrade on <code>re.error</code>, missing evaluate re-guards) per forward-note. Using the lower-risk predicate as the proving ground inverts risk distribution — schema edge-cases (if any) surface on the five-predicate batch migration, not on a controlled isolation. The riskiest migration is batched, not isolated.</p>
+
+<p><strong>Recommended fix:</strong> Swap the proving ground — make <code>tool_sequence</code> the P4-C01d migration and migrate the remaining 4 in P4-C01e (with <code>session_presence</code> already done in P4-C01c). Alternatively: keep <code>session_presence</code> but justify the choice in ADR-RT-015 (e.g. "<code>session_presence</code> is the cleanest reference because its 7-axis fix is freshest; <code>tool_sequence</code> migrates with the bulk because its parallel-site fix benefits from the same review pass").</p>
+
+<h4 id="F-5"><span class="sev-imp">IMPORTANT</span> F-5 — L2 symmetry-invariant "axis" equivalence relation undefined</h4>
+
+<p><span class="panel-id">Panel B (calibrated) F-3</span></p>
+
+<p><strong>Location:</strong> <code>specs/rule-authoring.md:452</code></p>
+
+<blockquote>"the set of axes the schema declares (accepted keys, type constraints, sub-block constraints) MUST equal the set of <code>ConfigError</code>-raising axes the <code>evaluate</code> function actually re-guards. Mismatch → fail; the lint reports the asymmetric axis with file:line." (rule-authoring.md:452)</blockquote>
+
+<p><strong>Defect:</strong> "Axis" is not defined. The schema's axes are described in three categories (accepted keys, type constraints, sub-block constraints); the <code>evaluate</code> re-guards are identified by AST walk of <code>ConfigError</code>-raising sites. The mapping from "schema axis" to "ConfigError raise in AST" is unstated. Two independent lint implementations could produce different axis-counting results for the same predicate — producing different failure outcomes.</p>
+
+<p><strong>Recommended fix:</strong> Define "axis" as an enumerated record (e.g. <code>(field_name: str, constraint_kind: Literal["required", "type", "sub-block", "regex"])</code>) and state the bijection rule between schema axes and <code>ConfigError</code> raise sites.</p>
+
+<h4 id="F-6"><span class="sev-imp">IMPORTANT</span> F-6 — ADR-RA-012 / ADR-RA-013 carry no explicit requirement-ID trace</h4>
+
+<p><span class="panel-id">Panel A (calibrated) F-1</span></p>
+
+<p><strong>Location:</strong> <code>specs/rule-authoring.md:26</code> (Purpose block) + ADR-RA-012/013 bodies + <code>specs/implementation-guide.md:302</code> (P4-C01f row)</p>
+
+<p><strong>Defect (Wiegers — traceability):</strong> The <code>rule-authoring.md</code> §1 Purpose block lists requirements addressed by the document (GE-7..GE-23, GE-N6). The two new ADRs (RA-012 lint, RA-013 drift detector) introduce new design elements but the Purpose list was not updated, and no requirement explicitly demands a CI symmetry checker or spec/code drift detector. The closest justifying requirements are GE-8 (predicate signature) and GE-N2 (determinism), but the connection is not stated. The P4-C01f impl-guide row names no requirement ID. Strict Wiegers traceability flags this as an orphan design element.</p>
+
+<p><strong>Recommended fix:</strong> Either update <code>rule-authoring.md:26</code> Purpose block to trace ADR-RA-012/013 to GE-8 + GE-N2 with explicit rationale, or promote a new GE requirement under shared rule 27 (e.g. "GE-N-XX: predicate schema invariants are CI-enforced") and trace the ADRs to it.</p>
+
+<h4 id="F-7"><span class="sev-imp">IMPORTANT</span> F-7 — "TOML/dataclass-like declaration" parse-target ambiguous</h4>
+
+<p><span class="panel-id">Panel D-blind F2</span></p>
+
+<p><strong>Location:</strong> <code>specs/rule-authoring.md:455</code> (ADR-RA-012)</p>
+
+<blockquote>"The lint reads each predicate module by AST walk (no import, no execution); the <code>_shared.py</code> schema dataclass is parsed via its <strong>TOML/dataclass-like declaration</strong>, not by executing the module." (rule-authoring.md:455)</blockquote>
+
+<p><strong>Defect:</strong> "TOML/dataclass-like declaration" conjoins two distinct artefact kinds. The schema is a Python dataclass (per ADR-RT-015 Consequences), not a TOML file. A builder implementing the AST walker for L2 must decide between (a) parsing Python <code>@dataclass</code> field annotations via AST, or (b) parsing some TOML serialisation that does not exist. These are different implementation paths producing potentially different lint behaviour.</p>
+
+<p><strong>Recommended fix:</strong> Replace "TOML/dataclass-like declaration" with the precise parse strategy — "Python dataclass field annotations walked via <code>ast.ClassDef</code>" or equivalent.</p>
+
+<h3>Minor</h3>
+
+<h4 id="F-8"><span class="sev-min">MINOR</span> F-8 — Hybrid declarative/imperative boundary lacks authoring decision rule</h4>
+
+<p><span class="panel-id">Panel C (calibrated) P1-Q4-01</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:628</code></p>
+
+<blockquote>"The schema mechanism is <em>declarative for the symmetry layer, imperative for the predicate logic</em>." (runtime-substrate.md:628)</blockquote>
+
+<p><strong>Defect:</strong> The boundary is named but no decision rule is provided for mixed-case checks (e.g. a predicate that treats a missing optional key as "skip all records" — both config-validation and scan-logic). A one-sentence rule would close this: "if the check gates whether <code>evaluate</code> runs at all vs. changes how it runs, it belongs in the schema."</p>
+
+<h4 id="F-9"><span class="sev-min">MINOR</span> F-9 — <code>_shared</code> wiring matrix row implies <code>ConfigError</code> comes from <code>_types</code></h4>
+
+<p><span class="panel-id">Panel B (calibrated) F-5</span></p>
+
+<p><strong>Location:</strong> <code>specs/implementation-guide.md:415</code></p>
+
+<blockquote>"Consumed modules: <code>_types.PredicateResult</code> (for <code>ConfigError</code> re-raise shape), <code>re</code>, <code>pathlib</code>, stdlib <code>typing</code>" (implementation-guide.md:415)</blockquote>
+
+<p><strong>Defect:</strong> <code>ConfigError</code> is defined in <code>gvm_hooks.errors</code> (cross-cutting.md:204), not in <code>_types</code>. The parenthetical misleads; <code>errors</code> module is absent from the consumed-modules list. A builder wiring <code>_shared.py</code> will import <code>ConfigError</code> from the wrong module.</p>
+
+<p><strong>Recommended fix:</strong> Replace the parenthetical and add <code>errors.ConfigError</code> as a separate consumed-modules entry.</p>
+
+<h4 id="F-10"><span class="sev-min">MINOR</span> F-10 — <code>__main__.py</code> CLI comment in ADR-RT-013 not updated with <code>predicates lint</code></h4>
+
+<p><span class="panel-id">Panel B (calibrated) F-6</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:546</code></p>
+
+<blockquote>"<code>__main__.py # CLI: dispatch | validate | init | opt-out | enable | repair-config | register | unregister | status | migrate | new-rule | precommit | install-precommit</code>" (runtime-substrate.md:546)</blockquote>
+
+<p><strong>Defect:</strong> ADR-RA-012 introduces <code>predicates lint</code> (with optional <code>--drift</code>). ADR-RT-013 was amended to add the <code>_shared.py</code> module row but the <code>__main__.py</code> subcommand comment was not updated. A builder reading the module-layout spec for the CLI surface will not see <code>predicates lint</code> as registered.</p>
+
+<p><strong>Recommended fix:</strong> Append <code>| predicates</code> to the <code>__main__.py</code> comment in ADR-RT-013.</p>
+
+<h4 id="F-11"><span class="sev-min">MINOR</span> F-11 — P4-C01e scope ambiguity over Done predicates</h4>
+
+<p><span class="panel-id">Panel A (calibrated) F-2</span></p>
+
+<p><strong>Location:</strong> <code>specs/implementation-guide.md:301</code></p>
+
+<blockquote>"Migrate the remaining five predicates (<code>tool_sequence</code>, <code>citation_extraction</code>, <code>content_shape</code>, <code>paired_file</code>, <code>roster_validation</code>) onto <code>PredicateSchema</code>." (implementation-guide.md:301)</blockquote>
+
+<p><strong>Defect:</strong> <code>content_shape</code> (P4-C04) and <code>paired_file</code> (P4-C06) are marked Done at lines 305–307. An executor cannot determine whether: (a) the Done status already incorporated <code>_shared.py</code> migration (impossible — P4-C01d has not shipped yet), or (b) P4-C01e re-opens those modules. Estimability risk (Cohn INVEST-E).</p>
+
+<p><strong>Recommended fix:</strong> Parenthetical on P4-C01e row clarifying that the Done modules are migrated in this chunk because <code>_shared.py</code> did not exist when they shipped.</p>
+
+<h4 id="F-12"><span class="sev-min">MINOR</span> F-12 — ADR-RT-015 carries no formal <code>Requirements addressed:</code> line</h4>
+
+<p><span class="panel-id">Panel A (calibrated) F-3</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:25</code> + ADR-RT-015 body</p>
+
+<p><strong>Defect:</strong> The <code>runtime-substrate.md:25</code> coverage list ends at GE-N9 and does not name GE-8 as covered. ADR-RT-015's body implicitly enforces GE-8 (predicate signature contract) by construction, but neither the document Purpose list nor the ADR body cites a requirement ID.</p>
+
+<p><strong>Recommended fix:</strong> Update <code>runtime-substrate.md:25</code> to note GE-8 / GE-N2 are now enforced by construction via ADR-RT-015.</p>
+
+<h4 id="F-13"><span class="sev-min">MINOR</span> F-13 — P4-C01d "migrate <code>session_presence</code>" ambiguous: replace vs decorate</h4>
+
+<p><span class="panel-id">Panel D-blind F3</span></p>
+
+<p><strong>Location:</strong> <code>specs/runtime-substrate.md:634</code></p>
+
+<p><strong>Defect:</strong> ADR-RT-015 says the schema dataclass + <code>session_presence</code> migration "land together" but does not specify whether the migration constitutes (a) rewriting <code>session_presence</code>'s <code>validate_config</code> to call <code>PredicateSchema.validate_config(config, schema)</code> in place of its current hand-written form, or (b) adding a schema declaration alongside the existing imperative code. The two paths produce different LOC and different test strategies.</p>
+
+<p><strong>Recommended fix:</strong> One sentence in ADR-RT-015 stating "replace" (the imperative <code>validate_config</code> body is removed; the schema-derived function is the canonical entry).</p>
+
+<h3>Suggestion</h3>
+
+<h4 id="F-14"><span class="sev-sug">SUGGESTION</span> F-14 — <code>--drift</code> CI-pin convention not located</h4>
+
+<p><span class="panel-id">Panel D-blind F4</span></p>
+
+<p><strong>Location:</strong> <code>specs/rule-authoring.md:476</code></p>
+
+<blockquote>"the <code>--drift</code> flag is omitted in that chunk's CI pin, with a Changelog row recording the deliberate skip." (rule-authoring.md:476)</blockquote>
+
+<p>The mechanism for "omitting the flag in that chunk's CI pin" (Makefile target, CI YAML step) is not referenced. A developer would need to locate the CI config independently. Suggestion: name the file (or note that CI pinning convention will be addressed when the lint ships).</p>
+
+<h2>Cross-Panel Themes</h2>
+
+<ul>
+  <li><strong>Theme T1 — <code>PredicateSchema</code> contract under-specified at the boundary.</strong> F-2 (Important) and F-1 (Critical) and F-5 (Important) and F-7 (Important) all hit different facets of the same root cause: the schema dataclass shape, its exposed attribute name, its raised error shape, and the AST parse strategy are all named at prose level only. <strong>One coordinated edit to ADR-RT-015 (adding a field table) + a one-line cross-reference in ADR-RA-012 closes T1 wholesale.</strong></li>
+  <li><strong>Theme T2 — <code>--drift</code> ships against unprepared §4.</strong> F-3 (Important) is a pre-condition failure: the spec text the drift check parses doesn't carry the annotations the check expects. <strong>Either normalise §4 before P4-C01f or define a colon-tolerant parser.</strong></li>
+  <li><strong>Theme T3 — Traceability gaps.</strong> F-6 (Important) + F-12 (Minor) both surface that the new ADRs lack formal requirement-ID traces. <strong>One coordinated Purpose-list update across <code>runtime-substrate.md:25</code> and <code>rule-authoring.md:26</code> closes T3.</strong></li>
+</ul>
+
+<h2>HG7-READ Over-Specification Scan</h2>
+
+<p>Panel C ran Pass 3. <strong>No HG7 findings promote to Important under R2+ strict rules.</strong> All categories (dataclass bodies / regex literals / function bodies &gt; 5 lines / magic-number constants / function signatures with body / realistic-fixture JSON) were either absent from the three new ADRs or present at the <code>[BORDERLINE]</code> threshold with no observable drift. The three new ADRs respect the <code>HG7-CAT-1..CAT-6</code> boundary.</p>
+
+<h2>Capture-Recapture Estimation</h2>
+
+<p>R1-only metric — not applicable at round 20 (R2+ strict). The dual-track partial coverage prevents a robust overlap estimate; convergence pattern from the one successful blind panel (Panel D-blind on F-2) confirms the primary Important finding but is insufficient for a Lincoln-Petersen estimator.</p>
+
+<h2>Next Steps</h2>
+
+<ul>
+  <li>User triages each Critical / Important finding per shared rule 28 (per-finding fix / defer / dismiss).</li>
+  <li>After triage, fixes land in the spec deltas; this report's findings status updates from OPEN to triaged.</li>
+  <li>Calibration row added to <code>reviews/calibration.md</code> after triage completes (per Hard Gate 4).</li>
+  <li><strong>Build readiness:</strong> resolution of F-1 (Critical), F-2, F-3, F-6, F-7 is the realistic minimum before <code>/gvm-build</code> picks up P4-C01d. F-4 (risk-sequencing) is a judgement call. F-5 is recommended-fix. Minors can ride into the chunks themselves as small spec edits before each chunk lands.</li>
+</ul>
+
+<p class="gvm-attribution">Generated by /gvm-design-review — Gate Enforcement Framework — Round 20 — 2026-05-23</p>
+
+</body>
+</html>

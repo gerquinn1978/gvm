@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 002 — Gate Enforcement Framework</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+h4 { margin-top: 1.2rem; font-size: 0.98rem; font-weight: 600; color: #333; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fff7e6; border-left: 4px solid #c85; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding-header { font-weight: 600; font-size: 0.95rem; }
+.finding-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; color: #666; margin-right: 0.5em; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<h1>Design Review 002 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 2 (calibration from R1). Full review, R2 strict threshold (Finding Quality Gate: consumer FAIL only). Four defect-class panels (A/B/C/D) dispatched in parallel, model: sonnet, two passes each.</p>
+
+<h2>Verdict</h2>
+<div class="verdict">
+<h3>BUILD WITH CAVEATS</h3>
+<p>Verdict downgraded slightly from R1's "build with caveats" — still buildable but the R1 fix round introduced four new Critical defects in the freshly-added Domain 2 ADRs (undefined types, non-enumerated classifier patterns, missing TOML schema fields), and three R1 fixes did not fully propagate (test cases, indexes, OOS-8 still cite pre-fix values). Pre-build patch round needed.</p>
+<p>R1 verification: <strong>26 of 29 fixes verified clean</strong>. 3 fixes are partial (DR-C2 latency relax didn't update the test or the index; DR-C4 GE-2 fix didn't update OOS-8 or the index summary).</p>
+<p>New findings: 4 Critical, 9 Important, 4 Minor. All actionable; none are architecturally fundamental.</p>
+</div>
+
+<h2>Executive Summary</h2>
+<table>
+<thead><tr><th>Panel</th><th>Defect class</th><th>R1 fixes verified</th><th>New findings</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>Requirements Coverage</td><td>17 / 18 sub-items</td><td>5</td><td>1</td><td>3</td><td>1</td></tr>
+<tr><td>B</td><td>Interface Contracts</td><td>9 / 9</td><td>5</td><td>1</td><td>3</td><td>1</td></tr>
+<tr><td>C</td><td>Structural Soundness</td><td>10 / 10</td><td>6</td><td>0</td><td>5</td><td>1</td></tr>
+<tr><td>D</td><td>Implementability</td><td>11 / 11</td><td>6</td><td>3</td><td>2</td><td>1</td></tr>
+<tr><td colspan="2"><strong>Total (raw)</strong></td><td><strong>47 / 48</strong></td><td><strong>22</strong></td><td><strong>5</strong></td><td><strong>13</strong></td><td><strong>4</strong></td></tr>
+<tr><td colspan="2"><strong>Unique after dedup</strong></td><td>—</td><td><strong>~17</strong></td><td><strong>4</strong></td><td><strong>9</strong></td><td><strong>4</strong></td></tr>
+</tbody>
+</table>
+
+<p>Capture-recapture: 6 multi-panel overlaps. Strict-criterion R2 produced 17 unique findings vs R1's 50 unique — signal/noise ratio improved as expected. Lincoln-Petersen estimate suggests recall ≈ 90% at the consumer-FAIL threshold.</p>
+
+<h2>Critical findings</h2>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR2-C1</span> GE-N1 latency: R1 fix incomplete — test and index still assert pre-fix &lt;100ms</div>
+<p>Found by Panels A (PA-01) and C (PC-09).</p>
+<p>R1 fix relaxed GE-N1 to ≤200ms. The fix landed in the requirement body and all four spec ADRs, but did NOT propagate to:</p>
+<ul>
+<li><code>requirements.md</code> line 251 (Requirements Index): <code>GE-N1 | NFR | Hook dispatch overhead &lt; 100 ms p95 | Must</code></li>
+<li><code>test-cases.md</code> TC-GE-N1-01: <code>p95 value strictly below 100 ms</code> — the test would FAIL a correct ≤200ms implementation.</li>
+<li><code>requirements.md</code> body line 147: uses "under 200 ms" (reads as <code>&lt; 200ms</code>) where the changelog says "≤200ms" — wording-level discrepancy, but consumer impact is low (5ms boundary differential).</li>
+</ul>
+<p><strong>Fix:</strong> Update the requirements index row to <code>≤200 ms p95</code>; rewrite TC-GE-N1-01's MUST contain assertion to <code>p95 value at or below 200 ms</code>; tidy the body wording to match.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR2-C2</span> ADR-RA-009 references undefined types <code>MigratedRule</code> and <code>FlaggedSentence</code></div>
+<p>Found by Panels B (PB-15) and D (PD-15-types).</p>
+<p><code>rule-authoring.md</code> ADR-RA-009 defines <code>MigrationReport</code> with fields:</p>
+<pre><code>auto_rules: tuple[MigratedRule, ...]
+judgement_rules: tuple[FlaggedSentence, ...]
+ambiguous_rules: tuple[FlaggedSentence, ...]</code></pre>
+<p>Neither <code>MigratedRule</code> nor <code>FlaggedSentence</code> is defined anywhere in any of the seven spec files. A builder implementing P5-C05 will hit <code>NameError</code> at module import time.</p>
+<p><strong>Fix:</strong> Add concrete dataclass definitions in ADR-RA-009 (or in <code>_types.py</code>). Minimum shapes: <code>MigratedRule(source_file: Path, source_line: int, predicate_type: str, config: dict, confidence: Literal["high","medium","low"])</code>; <code>FlaggedSentence(source_file: Path, source_line: int, text: str, reason: str)</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR2-C3</span> ADR-RA-009 classifier patterns not enumerated — migration tool not actually deterministic</div>
+<p>Found by Panels A (PA-03 indirectly) and D (PD-16).</p>
+<p>ADR-RA-009 step 3 says the classifier uses "a deterministic ruleset (no LLM)" but gives only one illustrative pattern (<code>After reading X, log &lt;expert&gt; via Y</code>). Two independent builders implementing this spec will produce classifiers that categorise the same sentence differently. ADR-RA-009b's "Confidence" column also implies a scoring algorithm that is never specified.</p>
+<p><strong>Fix:</strong> Add an explicit table of patterns to ADR-RA-009: <code>(regex, predicate_type, required_config_fields, confidence_score)</code> tuples. Start with 5-10 high-confidence patterns covering the activation-logging case (citation-extraction), the paired-write case (paired-file), the sequence case (tool-sequence). Mark everything else as <code>ambiguous</code> by default.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR2-C4</span> ADR-RA-011 pre-commit hook uses TOML field <code>source_section</code> that does not exist in the manifest schema</div>
+<p>Found by Panel D (PD-17).</p>
+<p>ADR-RA-011 Check 1 says "Check whether the rule is referenced in the skill's <code>SKILL.rules.toml</code> (by section name or explicit <code>[rules.source_section]</code> field)." ADR-RA-001 (the manifest schema) defines no <code>source_section</code> key per rule. Check 2's example references <code>predicate.config</code> field <code>source_section = "Hard Gate 3"</code> — none of the eight predicate config schemas (§4.1–4.8) define such a key.</p>
+<p>A builder implementing the pre-commit hook has no schema to validate against. The correlation algorithm between TOML kebab-case rule names and Markdown <code>##</code> heading strings is also unspecified.</p>
+<p><strong>Fix:</strong> Two options. (a) Add an optional top-level field <code>source_section: str</code> to the Rule dataclass in ADR-RA-001 + a normalisation rule (lowercase, strip punctuation, hyphenate spaces). (b) Drop the section-name path entirely; correlate by matching the contract-shaped sentence's substring against <code>rule.description</code> field in the manifest. Option (b) is simpler and matches the existing schema.</p>
+</div>
+
+<h2>Important findings</h2>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I1</span> GE-2 "silent no-op" wording survives in requirements index AND OOS-8</div>
+<p>Panels A (PA-02) and C (PC-08).</p>
+<p>R1 fix to GE-2 body did not propagate to:</p>
+<ul>
+<li><code>requirements.md</code> line 219 (index): "Manifest loaded at skill entry; missing manifest = silent no-op"</li>
+<li><code>requirements.md</code> OOS-8: "A skill with no manifest is a silent no-op (per GE-2)"</li>
+</ul>
+<p>A reader consulting either the index or the OOS list gets the opposite answer from the amended GE-2 body.</p>
+<p><strong>Fix:</strong> Update index row to "Manifest loaded; neither SKILL.rules.toml nor SKILL.no-rules marker = BLOCK". Rewrite OOS-8 to: "Pre-framework skills must explicitly opt in (SKILL.rules.toml) or opt out (SKILL.no-rules); neither = BLOCK (per amended GE-2 and ADR-RT-008b)."</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I2</span> Pipeline stage count: "7-stage" appears in two places, ADR defines 8 stages</div>
+<p>Panel C (PC-07).</p>
+<p><code>architecture-overview.md</code> line 128 says "7-stage dispatch pipeline"; <code>implementation-guide.md</code> wiring matrix row 2 says "full 7-stage"; ADR-RT-002 actually defines stages 0, 1, 1.5, 2, 3, 4, 5, 6 = eight named steps. A builder reading the architecture overview will produce a 7-stage dispatch missing <code>check_enabled_roots</code> (stage 1.5) — the exact silent-allow path ADR-RT-011 was designed to close.</p>
+<p><strong>Fix:</strong> Replace all "7-stage" occurrences with "8-stage". Architecture-overview §6 conceptual-integrity paragraph also needs the count corrected.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I3</span> Wiring matrix still names P4-C09 as wiring chunk for two seams; P4-C09 was dropped</div>
+<p>Panels C (PC-10) and D (PD-19).</p>
+<p><code>implementation-guide.md</code> §3 wiring matrix rows 9 and 10 name P4-C09 as the wiring chunk for <code>gvm_hooks.predicates.&lt;each&gt;</code> and <code>gvm_hooks.predicates.__init__</code>. P4-C09 was struck through per DR-I13. The §6 parallelism table also references "P4-C09 (registry closeout)" as the Phase 4 closeout. A build agent reading the wiring matrix sees an orphan chunk reference.</p>
+<p><strong>Fix:</strong> Replace both rows' wiring chunk column with <code>P4-C01..C08 (distributed — each chunk edits its own registry line via sentinel marker)</code>. Update §6 parallelism narrative.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I4</span> <code>predicate_context</code> multi-rule merge strategy unspecified</div>
+<p>Panel D (PD-15-merge).</p>
+<p><code>DispatchPlan</code> carries <code>tuple[RuleEvaluation, ...]</code> — one per matched rule, each with its own <code>PredicateResult.context</code>. <code>AuditRecord.predicate_context</code> is a single field. Per ADR-RT-011, one audit record per fire — so when N rules match, the runtime must collapse N predicate contexts into one field. No spec says how.</p>
+<p><strong>Fix:</strong> Add to ADR-OB-001 latency_ms description or stage 6: <code>predicate_context</code> is a dict keyed by <code>rule_name</code> whose values are each rule's <code>PredicateResult.context</code>. Empty if no rule matched.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I5</span> <code>monotonic_ns_start</code> has no named storage between stage 0 and stage 6</div>
+<p>Panel B (PB-18).</p>
+<p>Stage 0 records the value; stage 6 uses it. <code>DispatchPlan</code> dataclass (runtime-substrate §4.2) does not carry it. Module-level or thread-local storage would contradict the "each stage is a pure function" claim. A builder must invent storage.</p>
+<p><strong>Fix:</strong> Add <code>monotonic_ns_start: int</code> to <code>DispatchPlan</code>. Note in ADR-RT-002 that the value is set by the <code>dispatch()</code> entry point before stage 0.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I6</span> <code>spawn_detached</code> error contract during rotation unspecified — can strand exclusive lock</div>
+<p>Panel B (PB-17).</p>
+<p>ADR-OB-005's async compression step calls <code>_platform.spawn_detached</code> inside the flock window. <code>spawn_detached</code> can raise <code>OSError</code> (resource limits, Python not in PATH, restricted env). If it raises before the lock release, the lock is held until GC of the file descriptor. <code>append</code>'s declared raises (<code>AuditCorruptError</code>, <code>AuditLockError</code>) don't include <code>OSError</code>.</p>
+<p><strong>Fix:</strong> Specify in ADR-OB-005 §(3): <code>spawn_detached</code> failures are caught, logged to stderr as a warning, and do NOT propagate. The rotation is complete (rename + create already done); compression is best-effort and the operator can run <code>audit archives list</code> to find the uncompressed archive.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I7</span> New rule-authoring modules absent from <code>__main__.py</code> CLI list AND module layout</div>
+<p>Panel C (PC-11).</p>
+<p>ADR-RA-009/010/011 introduce: <code>migrate</code>, <code>new-rule</code>, <code>precommit</code>, <code>install-precommit</code> CLI subcommands; <code>migrate.py</code>, <code>new_rule.py</code>, <code>precommit.py</code> modules; a <code>templates/</code> directory. None appear in ADR-RT-013's module layout nor in its <code>__main__.py</code> CLI list. A developer reading the layout cannot locate these files.</p>
+<p><strong>Fix:</strong> Extend ADR-RT-013 module layout with the three new modules + <code>templates/rule-template.md</code> + the four new CLI subcommands.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I8</span> Windows <code>msvcrt.locking</code> 2 GB invariant not asserted</div>
+<p>Panel D (PD-14).</p>
+<p><code>LK_LEN = 0x7FFFFFFF</code> (2 GB - 1) is the lock-range constant. Bytes beyond that offset are NOT in the locked range — the exclusivity guarantee fails silently. With rotation at 100 MB the boundary is unreachable in normal use, but a builder who disables rotation or changes the threshold ships a race condition.</p>
+<p><strong>Fix:</strong> Add a runtime assertion in the Windows lock path: <code>if file_size &gt; LK_LEN - max_record_size: raise AuditLockError("audit file exceeds lockable range")</code>. Document the invariant explicitly in ADR-CC-004.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR2-I9</span> <code>gvm-hooks new-rule</code> editor selection unspecified for Windows</div>
+<p>Panel D (PD-18).</p>
+<p>ADR-RA-010 says <code>new-rule</code> "opens an editor on a copy of the template." On Windows neither <code>$EDITOR</code> nor <code>vi</code> is reliably present. A POSIX-only fallback raises <code>FileNotFoundError</code>; a Windows-naive build silently breaks.</p>
+<p><strong>Fix:</strong> Specify in ADR-RA-010: editor selection is <code>os.environ.get("EDITOR")</code> → platform default (<code>notepad.exe</code> on Windows, <code>vi</code> on POSIX) → final fallback: print the template path to stdout and ask the user to open it manually.</p>
+</div>
+
+<h2>Minor findings</h2>
+
+<div class="finding minor">
+<div class="finding-header"><span class="severity minor">Minor</span><span class="finding-id">DR2-M1</span> <code>latency_ms</code> "absent" vs <code>null</code> ambiguity (PB-16)</div>
+<p>ADR-OB-001 says <code>latency_ms</code> is "absent for <code>outside-enabled-roots</code>" — but <code>dataclasses.asdict</code> serialises <code>None</code> as <code>"latency_ms": null</code> (key present). Raw-JSON consumers checking key presence will misclassify. <strong>Fix:</strong> Replace "absent" with "null". Or omit the key in the writer for <code>outside-enabled-roots</code>.</p>
+</div>
+
+<div class="finding minor">
+<div class="finding-header"><span class="severity minor">Minor</span><span class="finding-id">DR2-M2</span> Author-facing predicate contract understates forbidden-symbol list (PB-19)</div>
+<p>ADR-RT-004 + rule-authoring §5.2 list 5 forbidden imports; ADR-RT-008 lint enforces ~12 plus attribute/call-node checks. Author writes <code>datetime.date.today()</code>, manifest load surprises them. <strong>Fix:</strong> ADR-RT-004 and §5.2 should cite ADR-RT-008 as the authoritative list.</p>
+</div>
+
+<div class="finding minor">
+<div class="finding-header"><span class="severity minor">Minor</span><span class="finding-id">DR2-M3</span> Coverage-audit Domain 1 section count says 13/13, should be 14/14 (PA-04)</div>
+<p>Section heading at <code>coverage-audit.md</code> §1 conclusion says "Coverage: 13/13" but the table has 14 rows (incl. GE-32). Totals table correctly shows 14/14. <strong>Fix:</strong> Update §1 conclusion.</p>
+</div>
+
+<div class="finding minor">
+<div class="finding-header"><span class="severity minor">Minor</span><span class="finding-id">DR2-M4</span> TC-GE-N8-01 contradicts spec (missing log → fresh file, not error)</div>
+<p>Panel A (PA-05). Test asserts user-visible "audit log missing" error; ADR-RT-006 says size 0 → OK, cross-cutting §6 says writer creates the dir on first write. Test will fail a correct first-install. <strong>Fix:</strong> Rewrite TC-GE-N8-01 to test the actual GE-N8 corruption cases (torn last line, wrong shape) instead.</p>
+</div>
+
+<h2>Cross-panel themes</h2>
+<table>
+<thead><tr><th>Theme</th><th>Panels</th><th>Promoted to</th></tr></thead>
+<tbody>
+<tr><td>R1 fix didn't reach test cases / index / OOS list (GE-N1 + GE-2)</td><td>A, C</td><td>DR2-C1, DR2-I1</td></tr>
+<tr><td>New Domain 2 ADRs reference undefined types (MigratedRule, FlaggedSentence)</td><td>B, D</td><td>DR2-C2</td></tr>
+<tr><td>Migration tool's "deterministic" claim not satisfied by its own spec</td><td>A, D</td><td>DR2-C3</td></tr>
+<tr><td>Stage count drift (7-stage vs 8-stage)</td><td>C only (high-confidence)</td><td>DR2-I2</td></tr>
+<tr><td>P4-C09 dropped but wiring matrix still references it</td><td>C, D</td><td>DR2-I3</td></tr>
+<tr><td>predicate_context multi-rule merge unspecified</td><td>D only</td><td>DR2-I4</td></tr>
+</tbody>
+</table>
+
+<h2>What Prevents a Higher Score</h2>
+<ul>
+<li><strong>Coverage 5 → 7:</strong> Update the 3 R1-incomplete-propagation sites (DR2-C1, DR2-I1, DR2-I2). Domain 2 still requires the type definitions and classifier patterns (DR2-C2, DR2-C3, DR2-C4).</li>
+<li><strong>Contracts 6 → 8:</strong> Add <code>MigratedRule</code>/<code>FlaggedSentence</code> types; specify predicate_context merge; document spawn_detached failure semantics; resolve latency_ms null/absent.</li>
+<li><strong>Structure 7 → 9:</strong> Correct stage count everywhere; update module layout with new modules; fix wiring matrix orphan refs.</li>
+<li><strong>Implementability 5 → 8:</strong> Migration tool pattern table; manifest correlation algorithm in ADR-RA-011; Windows new-rule editor selection; LK_LEN invariant.</li>
+</ul>
+
+<h2>Scores (R2)</h2>
+<table>
+<thead><tr><th>Defect class</th><th>R1 score</th><th>R2 score</th><th>Movement</th></tr></thead>
+<tbody>
+<tr><td>Coverage</td><td>5</td><td>5</td><td>flat — R1 fixes added Domain 2 ADRs but failed to update propagating documents (index, OOS, test). The runtime side is solid; the authoring side has known gaps now properly catalogued instead of hidden.</td></tr>
+<tr><td>Contracts</td><td>6</td><td>6</td><td>flat — R1 closed 9/9 contract findings cleanly, but introduced new ones (undefined types in Domain 2 ADRs). Net zero.</td></tr>
+<tr><td>Structure</td><td>7</td><td>7</td><td>flat — pipeline-stage fix didn't propagate; module layout out of sync. Resolvable.</td></tr>
+<tr><td>Implementability</td><td>5</td><td>5</td><td>flat — Windows pseudocode landed cleanly; migration tool spec under-specified; classifier patterns missing.</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>5.75</strong></td><td><strong>5.75</strong></td><td>The framework didn't get worse; the new ADRs surface defects in a category (authoring tooling) that R1 made visible for the first time.</td></tr>
+</tbody>
+</table>
+
+<h2>Capture-Recapture (R2)</h2>
+<p>22 raw findings, 17 unique after dedup, 6 multi-panel overlaps. Lincoln-Petersen pairwise estimate suggests ~19 total defects exist at the consumer-FAIL threshold; recall ≈ 89%. R3 not recommended unless DR2-C2, C3, C4 fixes introduce new issues — those touch new code surface where R2 didn't have prior signal.</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</body>
+</html>

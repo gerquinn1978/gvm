@@ -1,0 +1,107 @@
+schema_version = 1
+description = "Attestation rules for /gvm-test (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge verification quality, per-TC accuracy, or stub classification (that stays with the LLM and with the existing _tc_walk_check.py refusal gate). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 3 — HTML test report written. Attests the report EXISTS at Stop
+# (must_exist = true). Split from the verdict check below because content-shape
+# on a zero-match glob passes vacuously — so existence needs its own
+# artefact-existence rule, or "no report at all" would slip through. Mirrors
+# gvm-code-review's report-written / verdict-present split.
+[[rules]]
+name = "test-report-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test/test-*.html (report exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 3 attestation: at Stop, a test/test-*.html report must exist. Verifies the report was produced; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "test/test-*.html"
+must_exist = true
+
+# Hard Gate 5 — verdict present in the report. content-shape only fires when a
+# report EXISTS but lacks a "Verdict" (existence is the rule above's job).
+# Attests a verdict was recorded; does not judge whether Ship-ready /
+# Demo-ready / Not shippable was the RIGHT call — that judgement stays with
+# gvm_verdict.evaluate and the panels that feed it.
+[[rules]]
+name = "test-verdict-present"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test/test-*.html Verdict"
+source_section = "Hard Gates"
+description = "Hard Gate 5 attestation: a test/test-*.html report must contain a Verdict. Verifies a verdict was recorded; does not judge it."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "test/test-*.html"
+must_contain = "Verdict"
+
+# Prerequisite — the implementation guide must exist before verification
+# proceeds (the skill cannot determine chunk completeness or mode without
+# it). Attests the precondition the Prerequisites section states; does not
+# judge whether the guide's content is accurate or complete.
+[[rules]]
+name = "test-requires-implementation-guide"
+event = "PreToolUse:Bash"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/implementation-guide.md (prerequisite)"
+source_section = "Prerequisites"
+description = "Prerequisites attestation: specs/implementation-guide.md must exist before verification commands run. Verifies the precondition holds; does not judge the guide's content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "specs/implementation-guide.md"
+must_exist = true
+
+# Prerequisite — the acceptance-criteria source must exist before the
+# acceptance test verification step (Process step 4) can walk it, and before
+# Hard Gate 6's per-TC evidence check can run.
+[[rules]]
+name = "test-requires-test-cases"
+event = "PreToolUse:Bash"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test-cases/test-cases.md (prerequisite)"
+source_section = "Prerequisites"
+description = "Prerequisites attestation: test-cases/test-cases.md must exist before verification commands run. Verifies the precondition holds; does not judge test-case coverage or quality."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "test-cases/test-cases.md"
+must_exist = true
+
+# Prerequisite — requirements.md must exist for the Stub vs Implemented
+# Audit (Process step 7) to cross-reference against.
+[[rules]]
+name = "test-requires-requirements"
+event = "PreToolUse:Bash"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "requirements/requirements.md (prerequisite)"
+source_section = "Prerequisites"
+description = "Prerequisites attestation: requirements/requirements.md must exist before verification commands run. Verifies the precondition holds; does not judge requirement content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "requirements/requirements.md"
+must_exist = true

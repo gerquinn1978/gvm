@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Requirements Health Report — Gate Enforcement Framework</title>
+<style>
+body { max-width: 920px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.6rem; font-weight: 400; }
+h2 { margin-top: 2rem; border-bottom: 1px solid #eee; padding-bottom: .2rem; font-size: 1.2rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.5rem; font-size: 1rem; font-weight: 600; }
+p { max-width: 640px; }
+.health-issue { background: #fff8f0; border-left: 3px solid #e8a850; padding: 0.7rem 1rem; margin: 0.8rem 0; max-width: 720px; }
+.h-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.8rem; color: #888; font-weight: 600; }
+.summary { color: #555; font-style: italic; max-width: 720px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<h1>Requirements Health Report — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-13. Source: <code>requirements/requirements.md</code> (38 requirements: 27 Must, 8 Should, 1 Could).</p>
+
+<h2>Summary</h2>
+<p>Most requirements are concretely testable. Six issues surfaced — three weak fit-criteria, two missing-coverage gaps that should become new requirements, one ambiguity in the predicate library scope. No inconsistencies between requirements. No implementation-detail-as-requirement violations beyond intentional ones (GE-7's eight named predicate types is the contract, not an implementation choice).</p>
+
+<h2>Issues</h2>
+
+<h3>Weak fit-criteria</h3>
+
+<div class="health-issue"><span class="h-id">H-1 · GE-17</span><p><strong>"human-readable, hand-editable" lacks fit criterion.</strong> Suggested criteria: (a) parseable with Python stdlib only — no third-party schema parser required; (b) any reviewer can edit a manifest in <code>vim</code> or <code>code</code> without a generator; (c) <code>git diff</code> of a manifest change is human-readable (no binary blobs, no auto-reformatting churn). Without these, "human-readable" is unfalsifiable.</p></div>
+
+<div class="health-issue"><span class="h-id">H-2 · GE-27</span><p><strong>"drift signals" heuristic is undefined.</strong> The requirement says "a rule that fires consistently then stops firing" and "violation rate rises across consecutive runs". Both need numeric thresholds: how many consecutive runs without firing = "stopped"? What rate change = "rises"? Without thresholds the script can't decide.</p></div>
+
+<div class="health-issue"><span class="h-id">H-3 · GE-N5</span><p><strong>"thin host-adapter" is subjective.</strong> Proposed fit criterion: every Claude-Code-specific symbol (hook event payload field names, hook registration syntax) appears in a single module; no other module imports anything Claude-Code-specific. Verifiable by <code>grep</code>.</p></div>
+
+<h3>Missing coverage (should become new requirements)</h3>
+
+<div class="health-issue"><span class="h-id">H-4 · new GE-32?</span><p><strong>Audit log corruption / missing file.</strong> No requirement covers what happens if <code>~/.claude/gvm/hook-audit.jsonl</code> is missing, truncated, or contains malformed JSONL when the runtime tries to append. Given the no-fail / compounding posture, this is load-bearing — the audit log being corrupted means GE-13 (exit assertions querying audit state) silently fails. Suggested new requirement: GE-32 (Must) — runtime detects corrupted audit log on append, refuses to append-blind, surfaces to user.</p></div>
+
+<div class="health-issue"><span class="h-id">H-5 · new GE-33?</span><p><strong>Concurrency.</strong> No requirement covers two skill runs executing simultaneously (two terminals, two Claude Code sessions) writing to the same audit log. Append-only JSONL with line-buffered writes mostly handles this, but "mostly" is not a no-fail guarantee. Suggested new requirement: GE-33 (Must) — audit-log writes are atomic at line granularity; concurrent writes do not interleave within a line.</p></div>
+
+<h3>Predicate library scope ambiguity</h3>
+
+<div class="health-issue"><span class="h-id">H-6 · GE-7</span><p><strong>Enumerates eight predicate types as if exhaustive.</strong> The wording is "shall provide a library of reusable predicate types covering the common rule patterns identified in the impact-map: [eight names]". Reading this strictly, no other predicate types are required. But the rule-bearing-file enumeration in GE-14 is non-exhaustive ("non-exhaustively") — the predicate library probably should be too, with the eight named as the floor. Recommend reword: "...covering at minimum the common rule patterns..." plus an extension path (which GE-10's custom predicates already provides).</p></div>
+
+<h2>Acknowledged from prior runs</h2>
+<p>None — first run.</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</body>
+</html>

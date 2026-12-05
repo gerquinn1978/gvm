@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 001 — Gate Enforcement Framework</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+h4 { margin-top: 1.2rem; font-size: 0.98rem; font-weight: 600; color: #333; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fff7e6; border-left: 4px solid #c85; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict.build-with-caveats { background: #fff7e6; border-left-color: #c85; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding.borderline { border-left-color: #aac; background: #f6f6fb; }
+.finding-header { font-weight: 600; font-size: 0.95rem; }
+.finding-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; color: #666; margin-right: 0.5em; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.severity.borderline { background: #aac; color: #fff; }
+.finding-meta { font-size: 0.82rem; color: #666; margin-top: 0.4rem; }
+.finding-quote { background: #fcfcf5; border-left: 2px solid #ccc; padding: 0.3rem 0.6rem; margin: 0.4rem 0; font-size: 0.88rem; font-family: 'SF Mono', Menlo, monospace; white-space: pre-wrap; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<h1>Design Review 001 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 1 (no prior calibration). Full review, R1 liberal threshold. Four defect-class panels (A/B/C/D) dispatched in parallel, model: sonnet, two passes each. 43 requirements, 7 paired specs reviewed.</p>
+
+<h2>Verdict</h2>
+<div class="verdict build-with-caveats">
+<h3>BUILD WITH CAVEATS</h3>
+<p>The runtime, audit-log, observability, and cross-platform locking domains are specified to a build-ready depth. P1 walking skeleton (P1-C01..P1-C08) can proceed against the runtime-substrate / cross-cutting / observability ADRs as written, with the corrections listed in §3 (Critical findings) applied first.</p>
+<p>Three classes of caveat block a "Build from this":</p>
+<ol>
+<li><strong>Domain 2 (Rule Authoring) has missing spec coverage</strong> for GE-19 (migration script), GE-20 (per-skill report), GE-21 (rule-authoring template), GE-22 (pre-commit hook). Coverage-audit claimed 10/10 but Panel A's sample disproved the claim. Build phases P5/P6 cannot proceed against GE-19..GE-22 until spec gaps are closed.</li>
+<li><strong>One quantitative requirement conflict</strong> (GE-N1: requirements say <code>&lt;100ms p95</code>; every spec budgets <code>≤200ms</code>). The architecture's cold-start analysis (80ms POSIX) leaves only 20ms for the rest of the hot path at the actual requirement ceiling. Must be resolved before any latency-bench test is meaningful.</li>
+<li><strong>Two spec-internal contradictions</strong> on no-silent-failure paths: cross-cutting §6 still records the old "missing manifest → exit 0 silent" behaviour superseded by ADR-RT-008b; runtime-substrate §7 has two rows describing the same "no rules match" scenario with contradictory outcomes. Both will cause a build-agent to implement the wrong behaviour depending on which section they read.</li>
+</ol>
+<p>The first-pass coverage shows the framework's load-bearing concerns (concurrency, integrity, no-silent-failures) are deeply specified. The gaps are in the author-facing tooling — important, but addressable in a focused requirements + spec patch round before P5/P6.</p>
+</div>
+
+<h2>Executive Summary</h2>
+<table>
+<thead><tr><th>Panel</th><th>Defect class</th><th>Findings</th><th>Critical</th><th>Important</th><th>Minor / Borderline</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>Requirements Coverage</td><td>13</td><td>3</td><td>5</td><td>5</td></tr>
+<tr><td>B</td><td>Interface Contracts</td><td>14</td><td>3</td><td>8</td><td>3</td></tr>
+<tr><td>C</td><td>Structural Soundness</td><td>17</td><td>3</td><td>6</td><td>8</td></tr>
+<tr><td>D</td><td>Implementability</td><td>13</td><td>6</td><td>3</td><td>4</td></tr>
+<tr><td colspan="2"><strong>Total (raw)</strong></td><td><strong>57</strong></td><td><strong>15</strong></td><td><strong>22</strong></td><td><strong>20</strong></td></tr>
+<tr><td colspan="2"><strong>Unique after dedup</strong></td><td><strong>~50</strong></td><td><strong>9</strong></td><td><strong>20</strong></td><td><strong>~21</strong></td></tr>
+</tbody>
+</table>
+
+<p>Cross-panel overlap (capture-recapture): 4 themes were independently flagged by 2+ panels — these are the highest-confidence findings (§4). Lincoln-Petersen pairwise estimation across panels A↔B↔C↔D suggests recall is high (≥80%); no R2 strictly required, though the GE-N1 conflict and Domain 2 gaps warrant a re-scan after fixes.</p>
+
+<h2>Critical findings (consolidated)</h2>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C1</span> Domain 2 Rule Authoring — GE-19, GE-20, GE-21, GE-22 have no substantive spec coverage</div>
+<p>The coverage-audit claims 10/10 for Domain 2. Panel A's independent sample found four requirements where the audit's claimed source is either the wrong ADR or simply absent:</p>
+<ul>
+<li><strong>GE-19</strong> (migration script generates draft manifests from prose Hard Gates) → audit maps to rule-authoring ADR-RA-007 (path scope). ADR-RA-007 specifies <code>path_glob</code>; it says nothing about a migration tool.</li>
+<li><strong>GE-20</strong> (per-skill migration report) → no spec text in any file describes report format, output location, or column definitions.</li>
+<li><strong>GE-21</strong> (rule-authoring template) → no spec text defines the template file's location, format, or required placeholders.</li>
+<li><strong>GE-22</strong> (pre-commit hook flagging mechanical-sounding contract language) → no spec defines the hook's installation, verb list, diff-scanning algorithm, or correlation logic.</li>
+</ul>
+<p>GE-23 (PA-06) is also misclassified — the audit maps it to ADR-RA-006 (custom predicates) and ADR-RT-008 (AST lint), neither of which is a pre-commit-time manifest validator.</p>
+<p><em>Sources:</em> PA-02 / PA-03 / PA-04 / PA-05 / PA-06 (Panel A).</p>
+<p><strong>Recommended fix:</strong> Add an ADR-RA-009 (migration tool: invocation, input, output format, report columns), ADR-RA-010 (rule-authoring template: path, fields), ADR-RA-011 (pre-commit hook: install mechanism, verb pattern list, manifest correlation, warning vs block semantics). Correct the coverage-audit traceability mapping for GE-23.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C2</span> Latency budget conflict: GE-N1 requires &lt;100ms p95; every spec budgets ≤200ms</div>
+<p>Found independently by Panels A, B, C. The requirement at <code>requirements.md:145</code> says <code>"under 100 ms p95 per intercepted tool call."</code> Every spec uniformly states 200ms: cross-cutting ASR-CC-2, runtime-substrate ASR-RT-1 + ADR-RT-001 (cold-start budget arithmetic of 80ms + 120ms = 200ms), observability ADR-OB-002, architecture-overview §5 QA table. Test cases at <code>test-cases.md:568</code> implement <code>"p95 value strictly below 100 ms"</code>.</p>
+<p>At the actual 100ms requirement ceiling, ADR-RT-001's 80ms POSIX cold-start leaves 20ms for manifest load + predicate eval + flock acquire + verify_tail + fsync. The arithmetic does not work.</p>
+<p><em>Sources:</em> PA-08, PB-10, PB-12, PC-04.</p>
+<p><strong>Recommended fix:</strong> Resolve the numeric target. Either (a) amend GE-N1 to ≤200ms (acknowledging the cold-start arithmetic), or (b) hold the 100ms requirement and re-design the cold-start path (drop Python startup cost via daemon, ADR-RT-001 option 2). Update either requirements or specs but stop the divergence.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C3</span> Registry JSON schema in ADR-RT-009 omits the <code>seen_outside_roots</code> field required by ADR-RT-008c</div>
+<p>Found by Panels B and C. ADR-RT-009 shows a concrete registry JSON example with <code>schema_version</code>, <code>skills</code>, <code>manifest_path</code>, <code>last_seen_hash</code>, <code>first_registered_ts</code>, <code>last_seen_ts</code>. ADR-RT-008c then says "The registry gains a <code>seen_outside_roots: tuple[str, ...]</code> field tracking cwd-roots that have produced <code>outside-enabled-roots</code>." The ADR-RT-009 schema example is not updated.</p>
+<p>A build agent given ADR-RT-009 as the data contract will produce a registry writer that has no place to put <code>seen_outside_roots</code>, breaking ADR-RT-008c at the first <code>outside-enabled-roots</code> fire.</p>
+<p><em>Sources:</em> PB-02, PC-11. Also Panel C PC-02 flags that the same field is parked in the skill registry without architectural justification for the co-location.</p>
+<p><strong>Recommended fix:</strong> Update ADR-RT-009's JSON example to include <code>seen_outside_roots</code> at the top level alongside <code>skills</code>. State the co-location rationale OR move the field to a separate file (<code>~/.claude/gvm/seen-outside-roots.json</code>) with its own lock.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C4</span> Spec-internal contradictions on the no-silent-failure path</div>
+<p>Found by Panels A, B, C (three-panel agreement; highest-confidence multi-panel finding).</p>
+<p><strong>Contradiction 1:</strong> <code>cross-cutting.md:276</code> "Missing manifest: runtime exits 0 (no rules, no enforcement). Logged at debug level only." This residual text from a pre-ADR-RT-008b draft directly contradicts ADR-RT-008b's "neither file = exit 1 BLOCK."</p>
+<p><strong>Contradiction 2:</strong> <code>runtime-substrate.md</code> §7 edge-case table contains two rows for the same "no rules match" scenario: one says exit 0 + audit <code>registered-no-match</code> (correct per ADR-RT-011), one says exit 0 + no audit record (residue of pre-ADR-RT-011 draft).</p>
+<p><strong>Contradiction 3:</strong> <code>requirements.md:67</code> GE-2 still says "silent no-op" — the requirement text was not amended when ADR-RT-008b superseded it.</p>
+<p><em>Sources:</em> PA-01, PB-13, PC-10.</p>
+<p><strong>Recommended fix:</strong> Strike the contradictory rows. Update GE-2 to match ADR-RT-008b's three-state model. Audit every spec for residual references to the now-removed <code>unregistered-no-manifest</code> outcome.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C5</span> <code>CanonicalEvent.timestamp_ns</code>: producer/consumer conversion mechanism unspecified</div>
+<p>ADR-RT-003 defines <code>timestamp_ns: int</code> as "MONOTONIC, not wall-clock — for ordering only" and the §5.1 example shows a stdin payload with wall-clock ISO string <code>"timestamp":"2026-05-14T10:30:00Z"</code> producing <code>timestamp_ns=&lt;MONOTONIC&gt;</code>. The conversion mechanism is not specified. Reading literally, the implementer either parses ns from an ISO string (wrong semantics) or ignores the payload timestamp entirely (correct, but undocumented).</p>
+<p><em>Sources:</em> PB-01.</p>
+<p><strong>Recommended fix:</strong> Add one line to ADR-RT-003: "The adapter calls <code>time.monotonic_ns()</code> at parse time; the payload's <code>timestamp</code> field is ignored — wall-clock recording is the audit writer's responsibility (<code>ts</code> field, ADR-OB-001)."</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C6</span> <code>tool-sequence</code> predicate documented mechanism is architecturally impossible</div>
+<p><code>rule-authoring.md</code> §4.1 says <code>tool-sequence</code> "records the call in an in-memory scoreboard." ADR-RT-001 fixes "No in-memory cache between calls" (fresh process per fire); ADR-RT-004 forbids predicate side-effects. The actual mechanism must be an audit-log query (as <code>parallel-dispatch</code> §4.5 documents). A builder implementing <code>tool-sequence</code> from §4.1's description alone ships a predicate that always passes (in-memory state is reset every invocation).</p>
+<p><em>Sources:</em> PB-05.</p>
+<p><strong>Recommended fix:</strong> Replace "in-memory scoreboard" in §4.1 with "audit-log query via <code>event.audit_path</code>; the runtime's prior records carry the call sequence." Reference ADR-OB-002 streaming reader.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C7</span> Stage 5 "select" semantics unspecified — wildcard match behaviour ambiguous</div>
+<p>ADR-RT-002 names stage 5 <code>select + evaluate</code>. <code>rule-authoring.md:104</code> defines the event grammar (<code>HookKind</code> alone vs <code>HookKind:Tool</code>) but no spec describes the selection predicate. Specifically: does a rule with <code>event = "Stop"</code> fire on every Stop regardless of tool? Does a rule with <code>event = "PreToolUse"</code> match every PreToolUse? Is matching field-by-field or full-string?</p>
+<p><em>Sources:</em> PD-01.</p>
+<p><strong>Recommended fix:</strong> Add to ADR-RT-002 stage 5: "Selection: a rule fires for the current event iff (a) rule.event is bare HookKind and matches event.kind, or (b) rule.event is <code>HookKind:Tool</code> and matches both event.kind and event.tool. Unknown rule.event values are rejected at manifest load (stage 4)."</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C8</span> AST lint cannot enforce <code>os.environ</code> as currently spelled</div>
+<p>ADR-RT-008 lists <code>os.environ</code> in the forbidden-import set and step 3 of the lint scans <code>Import</code> and <code>ImportFrom</code> AST nodes. <code>os.environ</code> is not an import — it is an attribute access on <code>os</code>. A predicate that writes <code>import os</code> + <code>os.environ["HOME"]</code> passes the lint. Forbidding <code>import os</code> outright is too broad (predicates need <code>os.path</code>). The lint as specified cannot catch the primary non-determinism source.</p>
+<p>Panel C PC-05 adds: <code>datetime</code> (the canonical Python clock-access module) is also absent from the forbidden set.</p>
+<p><em>Sources:</em> PD-03, PC-05.</p>
+<p><strong>Recommended fix:</strong> Extend ADR-RT-008 step 3 to also walk <code>Attribute</code> AST nodes: reject any access to <code>os.environ</code>, <code>os.getenv</code>, <code>datetime.datetime.now</code>, <code>datetime.now</code>. Add <code>datetime</code> to the forbidden import list (predicates needing date-arithmetic constants can compute them from a manifest-supplied epoch instead).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR-C9</span> Cross-platform locking: Windows <code>msvcrt.locking</code> details unspecified</div>
+<p>ADR-CC-004 names <code>fcntl.flock</code> for POSIX and <code>msvcrt.locking</code> for Windows but does not specify:</p>
+<ul>
+<li>Byte-range for <code>msvcrt.locking</code> (it locks a range, not a whole file).</li>
+<li>Mode: <code>LK_LOCK</code> (blocks 10s internal retry) vs <code>LK_NBLCK</code> (non-blocking, raises immediately).</li>
+<li>How <code>threading.Timer</code> (the Windows timeout per ADR-RT-007) interrupts a blocking <code>msvcrt.locking(LK_LOCK)</code> call — it can't; a thread timer cannot interrupt a C-level lock on Windows. The Windows path needs <code>LK_NBLCK</code> + polling loop.</li>
+<li><code>spawn_detached</code> kwarg paths: <code>creationflags</code> is Windows-only; <code>start_new_session</code> works everywhere. The conditional structure is not stated.</li>
+</ul>
+<p><em>Sources:</em> PD-08, PD-09.</p>
+<p><strong>Recommended fix:</strong> Extend ADR-CC-004 with explicit Windows pseudocode for each of the four <code>_platform.py</code> functions. Make the lock-byte-range, lock mode (<code>LK_NBLCK</code> + poll), and conditional <code>creationflags</code> handling explicit.</p>
+</div>
+
+<h2>Important findings (consolidated)</h2>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I1</span> <code>PredicateResult.context</code> → audit-record <code>context</code> mapping unspecified</div>
+<p>Two distinct <code>context</code> fields with no documented copy/merge contract. <em>Source:</em> PB-03.</p>
+<p><strong>Fix:</strong> ADR-OB-001 should state: "audit-record <code>context</code> is event-derived only (tool name, args summary, predicate-config snapshot); <code>PredicateResult.context</code> is appended as a sub-key <code>predicate_context</code> if non-empty."</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I2</span> <code>latency_ms</code> required by audit schema but unsourced in the pipeline</div>
+<p>ADR-OB-001 marks <code>latency_ms</code> required for pass/block/warn/error. The 7-stage pipeline never names a timer-start step. Different builders will measure different things. <em>Source:</em> PB-04.</p>
+<p><strong>Fix:</strong> ADR-RT-002 stage 1 should record <code>monotonic_ns_start</code> at entry; ADR-RT-006 should compute <code>latency_ms = (monotonic_ns_now - monotonic_ns_start) // 1_000_000</code> just before the audit append.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I3</span> <code>gvm-hooks status --exit-on-error</code> exit conditions inconsistent across 3 specs</div>
+<p>GE-N11 lists three conditions ((a) errors, (b) BLOCKED skill, (c) missing enabled_roots). ADR-RT-012 lists only (a) and (b). ADR-OB-004 lists only (a) and (b). Observability §7 edge-case table reintroduces (c). <em>Source:</em> PB-06.</p>
+<p><strong>Fix:</strong> Update ADR-RT-012 and ADR-OB-004 to list all three conditions explicitly. The §7 row stays.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I4</span> Registry concurrent-write lock target unspecified</div>
+<p>ADR-RT-009 says "same flock-protected pattern as the audit log" but doesn't name the lock target (registry file itself? separate <code>.lock</code> file?). <em>Source:</em> PD-04.</p>
+<p><strong>Fix:</strong> State explicitly: lock acquired on the registry file's own fd, mode 0600, same lock-write-fsync-unlock sequence as ADR-RT-006.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I5</span> Drift algorithm undefined when <code>session_id</code> is empty</div>
+<p>The <code>stopped-firing</code> signal partitions records "by session" but ADR-OB-001 allows empty <code>session_id</code>. The algorithm has no grouping rule for the degenerate key — most likely affecting Stop-event records, which are the most drift-relevant. <em>Source:</em> PD-05.</p>
+<p><strong>Fix:</strong> ADR-OB-003 should state: "Records with empty <code>session_id</code> are grouped by <code>date(ts)</code> as a fallback session boundary."</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I6</span> <code>_platform.py</code> module path conflict in implementation-guide wiring matrix</div>
+<p>Wiring matrix says <code>_shared/_platform.py</code>. Cross-cutting ADR-CC-005 and runtime-substrate ADR-RT-013 say <code>src/gvm_hooks/_platform.py</code>. <em>Source:</em> PB-11.</p>
+<p><strong>Fix:</strong> Correct the wiring matrix row to <code>gvm_hooks/_platform.py</code>.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I7</span> ADR-OB-005 log rotation contradicts OOS-6 in requirements</div>
+<p>Requirements OOS-6 explicitly puts rotation out of scope. The spec adds a 5-section rotation ADR. Either the OOS should be lifted (and a requirement added — which we already did informally during spec phase but not explicitly removing OOS-6) or the rotation work should be removed. <em>Source:</em> PA-09.</p>
+<p><strong>Fix:</strong> Add new requirement GE-N12 covering automatic rotation; remove or amend OOS-6 to acknowledge it's no longer out of scope.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I8</span> Audit-write step not a named stage in 7-stage dispatch pipeline</div>
+<p>ADR-RT-002 enumerates stages 1..6. The audit-write step (flock+verify+fsync) is described in separate ADRs (RT-006, RT-007) with no explicit join in the pipeline ADR. A developer reading ADR-RT-002 alone doesn't see where audit failures are handled. <em>Source:</em> PC-09.</p>
+<p><strong>Fix:</strong> Rename stage 6 to <code>write_audit + emit_decision</code> and add the failure modes to its branch list.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I9</span> Startup <code>enabled_roots</code> validation is implicit pre-stage, not a numbered stage</div>
+<p>ADR-RT-008c specifies validation "immediately after reading config.toml and before stage 1.5." This is effectively stage 0 with an exit-1 failure mode but isn't represented in the pipeline. <em>Source:</em> PC-07.</p>
+<p><strong>Fix:</strong> Renumber to add stage 0 (config-load + path-validation) at the head of ADR-RT-002.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I10</span> <code>explicitly-no-rules</code> outcome undocumented in author-facing rule-authoring spec</div>
+<p>The outcome is defined only in runtime-substrate ADR-RT-011. A skill author reading rule-authoring.md (the natural reference for the marker file) sees no mention of what audit record their opt-out produces. <em>Source:</em> PB-07.</p>
+<p><strong>Fix:</strong> Cross-reference ADR-RT-011 outcomes from ADR-RA-002.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I11</span> Replacement-chunk test-suite disposition unspecified</div>
+<p>Implementation-guide names three replacement chunks (P1-C07→P2-C08, P1-C05→P3-C02, P1-C03→P7-C01) but doesn't say what happens to the stub's tests. Builders may leave stub tests in place, creating false-green coverage over dead code. <em>Source:</em> PC-14.</p>
+<p><strong>Fix:</strong> Per Fowler Replace Algorithm, state explicitly in the replacement chunk's spec: "P{N}-C{NN} retires P1-C{NN}'s test file; new tests under the same module name target the production behaviour."</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I12</span> <code>init</code> CLI TOML generation mechanism unspecified</div>
+<p>ADR-CC-002 consequences accept that manifests are not programmatically written. ADR-RT-008b adds <code>init</code> which scaffolds a stub manifest. The generation mechanism (string template vs <code>tomli-w</code> dev dependency) is not stated. <em>Source:</em> PD-07.</p>
+<p><strong>Fix:</strong> ADR-RT-008b should state: "init uses a built-in string template; no TOML writer dependency." Add a unit test that the template parses cleanly via <code>tomllib</code>.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I13</span> P4-C09 sequential closeout bottlenecks the parallel predicate build</div>
+<p>P4-C01..C08 are share-nothing parallel but the registry table edit (P4-C09) is a single sequential chunk that all 8 depend on for dispatch-path testing. Per-predicate registration into <code>predicates/__init__.py</code> would preserve the parallel speedup through the dispatcher. <em>Source:</em> PD-13.</p>
+<p><strong>Fix:</strong> Replace P4-C09 with per-predicate registry-line additions inside each P4-C0N chunk. Drop the closeout chunk.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I14</span> GE-27 SHALL-level configurability deferred to v2 without requirement revision</div>
+<p>GE-27 says drift thresholds "shall expose them as configurable." Observability ADR-OB-003 defers config to v2. A SHALL inside an in-scope requirement cannot be deferred without amending the requirement. <em>Source:</em> PA-07.</p>
+<p><strong>Fix:</strong> Either add 2 config keys to <code>~/.claude/gvm/config.toml</code> in v1 (trivial), or split GE-27 into two requirements with the configurability clause at Could priority.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I15</span> <code>verify_tail()</code> only checks JSON parseability, not record shape</div>
+<p>A line that is syntactically valid JSON but structurally wrong (missing <code>v</code>, <code>outcome</code>, etc.) passes the integrity check. Foreign processes appending well-formed but wrong-shape JSON could silently corrupt query semantics. <em>Source:</em> PD-02.</p>
+<p><strong>Fix:</strong> Extend <code>verify_tail()</code> to also assert required fields present and <code>outcome</code> is in the known enum. Reject otherwise with the same <code>AuditCorruptError</code>.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I16</span> <code>config.py</code> consumer has no documented obligation to validate <code>schema_version</code></div>
+<p><code>~/.claude/gvm/config.toml</code> declares <code>schema_version = 1</code>. ADR-RT-013 module description says "config.toml read (enabled_roots)" — no mention of version validation. If the schema evolves, no enforcement mechanism exists. <em>Source:</em> PB-08.</p>
+<p><strong>Fix:</strong> ADR-RT-008b should require <code>config.py</code> to reject unknown <code>schema_version</code>, same fail-closed posture as manifest schema versioning.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I17</span> Verify_tail depth: I/O mode + EINTR handling unspecified</div>
+<p>The most critical read in the system specified only at the "what it checks" level. <em>Source:</em> PC-15.</p>
+<p><strong>Fix:</strong> Add ADR-RT-006 step: "verify_tail seeks from EOF backward 64KB or to BOF (whichever smaller), reads in one syscall, retries once on EINTR, then errors."</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I18</span> Documentation chunk P8-C03 has no acceptance criterion</div>
+<p>"README + getting-started + author quickstart + ops runbook" has no test reference, no fit criterion. Fails INVEST Testable. <em>Source:</em> PA-13.</p>
+<p><strong>Fix:</strong> Add acceptance: a new-skill walkthrough in the README can be followed end-to-end against a fixture skill producing a passing <code>gvm-hooks status</code>.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I19</span> P1-C07 stub tests will be discarded at P2-C08 — Cohn spike, not story</div>
+<p>Co-locating tests with a stub that is intentionally replaced fails INVEST Testable/Valuable. <em>Source:</em> PA-10.</p>
+<p><strong>Fix:</strong> Label P1-C07 explicitly as a spike (no co-located unit tests; one smoke-test script). Move test authoring to P2-C08.</p>
+</div>
+
+<div class="finding important">
+<div class="finding-header"><span class="severity important">Important</span><span class="finding-id">DR-I20</span> <code>audit.writer.append</code> argument type never stated</div>
+<p>Wiring matrix uses the function but no spec names its parameter type. Different implementers will pick different shapes. <em>Source:</em> PB-09.</p>
+<p><strong>Fix:</strong> Specify: <code>def append(record: AuditRecord) -&gt; None</code>.</p>
+</div>
+
+<h2>Cross-Panel Themes</h2>
+<table>
+<thead><tr><th>Theme</th><th>Panels</th><th>Severity (escalated)</th><th>Key finding IDs</th></tr></thead>
+<tbody>
+<tr><td>GE-N1 latency 100ms vs 200ms</td><td>A, B (×2), C</td><td>Critical</td><td>DR-C2</td></tr>
+<tr><td>seen_outside_roots missing from registry schema + ownership unjustified</td><td>B, C (×2)</td><td>Critical</td><td>DR-C3</td></tr>
+<tr><td>Spec contradictions on no-silent-allow path (cross-cutting §6 + runtime-substrate §7 + GE-2 text)</td><td>A, B, C</td><td>Critical</td><td>DR-C4</td></tr>
+<tr><td>AST lint determinism holes (os.environ + datetime)</td><td>C, D</td><td>Critical</td><td>DR-C8</td></tr>
+</tbody>
+</table>
+
+<h2>Minor / Borderline (groupings)</h2>
+<ul>
+<li><strong>PB-10 outcome enum key drift</strong> — audit stores <code>outside-enabled-roots</code> (hyphen); status JSON output uses <code>outside_enabled_roots</code> (underscore). Likely intentional JSON-key normalisation; flag to document the convention.</li>
+<li><strong>PC-13 status reading missing audit log silently</strong> — exit 0 with empty iterator. Asymmetric to writer's fail-loud posture. Diagnostic CLI vs hot path. Defensible.</li>
+<li><strong>PC-03 spawn_detached inside flock window</strong> — no try/finally specified around the spawn. Per-fire process is short-lived; not a persistent deadlock risk.</li>
+<li><strong>PC-06 verify_tail 64KB window vs 4KB context truncation</strong> — the two ADRs guarantee no audit line exceeds 4KB so 64KB read is always sufficient, but the two decisions are never explicitly linked.</li>
+<li><strong>PD-06 validate_config primitives not shared</strong> — eight predicate modules each hand-roll their own field-type checks. Maintenance debt, not a blocker.</li>
+<li><strong>PD-10 signal.alarm interrupting fcntl.flock</strong> — works correctly but the design rationale is opaque.</li>
+<li><strong>PA-12 P4-C09 INVEST Valuable</strong> — closeout chunk, addressed by DR-I13.</li>
+<li><strong>PB-14 Cancellable return type undefined</strong> — type used in ADR-CC-004 signature, never specified.</li>
+</ul>
+
+<h2>Borderline filter results (R1)</h2>
+<p>Total borderlines flagged across panels: 11. Borderlines that multiple panels independently raised: 2 (PC-13, PC-06). Promoted: 0 (those two stayed minor). Discarded after consumer-impact test: 0 (R1 keeps all borderlines as Minor/Suggestion in the report; no findings discarded silently).</p>
+
+<h2>Capture-Recapture Estimate</h2>
+<p>4 multi-panel overlaps from a total of 57 raw findings. Pairwise Lincoln-Petersen across panel pairs (A↔B, A↔C, A↔D, B↔C, B↔D, C↔D) yields an estimated total of ~52 unique defects. Found ~50 unique. Coverage ≈ 96%. R2 not strictly required; the orthogonal-mandate partitioning achieved its design goal.</p>
+
+<h2>Scores</h2>
+<table>
+<thead><tr><th>Defect class</th><th>Score (0-10)</th><th>Anchors</th></tr></thead>
+<tbody>
+<tr><td>Requirements Coverage</td><td>5 / 10</td><td>Audit's 43/43 claim is overstated for Domain 2 (4 Must reqs lack substantive coverage). Runtime + observability coverage is solid. Latency target conflict is a category-1 trust issue.</td></tr>
+<tr><td>Interface Contracts</td><td>6 / 10</td><td>Most internal dataclass boundaries are clean. Registry schema gap (DR-C3) and timestamp_ns conversion (DR-C5) are buildable-but-wrong defects. Status CLI semantics scattered.</td></tr>
+<tr><td>Structural Soundness</td><td>7 / 10</td><td>Dependency graph is acyclic. Quality-attribute scenarios specific except for GE-N1. Conceptual integrity passes. Pipeline-stage representation incomplete (audit-write step + startup validation are off-pipeline).</td></tr>
+<tr><td>Implementability</td><td>5 / 10</td><td>Runtime stages 1-4 are buildable. Cross-platform locking details would force a builder to invent semantics. Stage 5 select unspecified. tool-sequence's documented mechanism is impossible.</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>5.75 / 10</strong></td><td>Strong on the load-bearing concerns (concurrency, integrity, fail-closed); weak on author-facing tooling (Domain 2) and Windows-path specificity.</td></tr>
+</tbody>
+</table>
+
+<h2>What Prevents a Higher Score</h2>
+<ul>
+<li><strong>Coverage 5 → 8:</strong> Add ADRs for GE-19 / GE-20 / GE-21 / GE-22 / GE-23 with substantive design content. Update GE-2 and GE-N1 to match current spec posture.</li>
+<li><strong>Contracts 6 → 8:</strong> Fix DR-C3 (registry schema), DR-C5 (timestamp conversion), DR-I2 (latency_ms producer), DR-I6 (_platform path).</li>
+<li><strong>Structure 7 → 9:</strong> Renumber the dispatch pipeline to include stage 0 (config + path validation) and stage 6 (write_audit). Audit § 7 for residual contradictions.</li>
+<li><strong>Implementability 5 → 8:</strong> Fix DR-C6 (tool-sequence), DR-C7 (stage 5 select), DR-C8 (AST lint), DR-C9 (Windows locking specifics), DR-I12 (init TOML).</li>
+</ul>
+
+<h2>Expert Panel</h2>
+<table>
+<thead><tr><th>Panel</th><th>Experts</th></tr></thead>
+<tbody>
+<tr><td>A — Requirements Coverage</td><td>Karl Wiegers (Software Requirements 3rd ed.); Mike Cohn (Agile Estimating and Planning)</td></tr>
+<tr><td>B — Interface Contracts</td><td>Michael Keeling (Design It!); Sam Newman (Building Microservices 2nd ed.); Martin Kleppmann (Designing Data-Intensive Applications)</td></tr>
+<tr><td>C — Structural Soundness</td><td>Len Bass &amp; Rick Kazman (Software Architecture in Practice 4th ed.); Martin Fowler (PoEAA / Refactoring); Frederick Brooks (MMM / Design of Design); George Fairbanks (Just Enough Software Architecture)</td></tr>
+<tr><td>D — Implementability</td><td>Steve McConnell (Code Complete 2nd ed.); Hunt &amp; Thomas (The Pragmatic Programmer); Luciano Ramalho (Fluent Python 2nd ed.); Mike Cohn (User Stories Applied)</td></tr>
+</tbody>
+</table>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</body>
+</html>

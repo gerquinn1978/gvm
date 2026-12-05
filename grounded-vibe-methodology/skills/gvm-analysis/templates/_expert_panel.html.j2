@@ -1,0 +1,32 @@
+{#-
+  Expert Panel partial (shared rule 17 — expert attribution in produced docs).
+
+  Named authorities that grounded this analysis, read from the expert-activation
+  log by `load_expert_panel` and passed in as `expert_panel`. Rendered as the
+  final content section (before the gvm-attribution footer), matching the
+  full-table mechanism the pipeline's prose deliverables use.
+
+  Omitted entirely when empty — attribution where a reader acts on it, never an
+  empty ceremonial table (Few / Tufte).
+-#}
+{% if expert_panel %}
+<section id="expert-panel">
+  <h2>Expert Panel</h2>
+  <p>Named authorities that grounded this analysis, from the activation log.</p>
+  <table class="expert-panel-table">
+    <thead>
+      <tr><th>Expert</th><th>Work</th><th>Classification</th><th>Tier</th></tr>
+    </thead>
+    <tbody>
+      {% for e in expert_panel %}
+      <tr>
+        <td>{{ e.expert }}</td>
+        <td>{{ e.work }}</td>
+        <td>{{ e.classification }}</td>
+        <td>{{ e.tier }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}

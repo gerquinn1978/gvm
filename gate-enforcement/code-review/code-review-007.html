@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Enforcement — Code Review 007</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.6;
+      padding: 2rem 1rem 6rem; max-width: 1480px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.7; margin-bottom: 0.8rem; max-width: 640px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    .subtitle { font-size: 1.1rem; font-style: italic; color: #555; margin-bottom: 2.5rem; max-width: 640px; }
+    .date { font-size: 0.9rem; color: #888; margin-bottom: 0.2rem; }
+    code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.88em; background: #f0f0e8; padding: 0.1em 0.3em; border-radius: 2px; }
+    table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; font-size: 0.92rem; }
+    th { background: #111; color: #fffff8; padding: 0.5rem 0.8rem; text-align: left; font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    td { padding: 0.5rem 0.8rem; border-bottom: 1px solid #ddd; }
+    tr:nth-child(even) td { background: #f7f7f0; }
+    .severity-crit { color: #c0392b; font-weight: 700; }
+    .severity-imp  { color: #e67e22; font-weight: 700; }
+    .severity-min  { color: #555; font-weight: 600; }
+    .severity-sug  { color: #888; font-style: italic; }
+    .resolved { color: #27ae60; }
+
+    /* Verdict box */
+    .verdict { border: 2px solid #333; padding: 1.2rem 1.5rem; margin: 2rem 0; max-width: 640px; }
+    .verdict-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #888; margin-bottom: 0.3rem; }
+    .verdict-text { font-size: 1.3rem; font-weight: 400; color: #111; margin-bottom: 0.4rem; }
+    .verdict-basis { font-size: 0.88rem; color: #555; max-width: 640px; }
+    .verdict.ready { border-color: #27ae60; background: #f0faf4; }
+    .verdict.ready .verdict-text { color: #27ae60; }
+    .verdict.caveats { border-color: #e67e22; background: #fef8f0; }
+    .verdict.caveats .verdict-text { color: #e67e22; }
+    .verdict.not-ready { border-color: #c0392b; background: #fdf0ef; }
+    .verdict.not-ready .verdict-text { color: #c0392b; }
+
+    /* Score card */
+    .score-card { background: #f7f7f0; border: 2px solid #333; padding: 1.5rem 2rem; margin: 2rem 0; max-width: 640px; text-align: center; }
+    .overall-score { font-size: 2.4rem; font-weight: 400; color: #111; margin-bottom: 0.8rem; }
+    .score-breakdown { display: flex; justify-content: space-around; flex-wrap: wrap; gap: 0.5rem; }
+    .score-item { font-size: 0.88rem; color: #555; }
+
+    /* Issue blocks */
+    .issue { border-left: 3px solid; padding: 0.8rem 1rem; margin: 0.8rem 0; max-width: 640px; }
+    .issue.critical { border-left-color: #c0392b; background: #fdf0ef; }
+    .issue.important { border-left-color: #e67e22; background: #fef8f0; }
+    .issue.minor { border-left-color: #7f8c8d; background: #f7f7f4; }
+    .issue-title { font-weight: 600; color: #333; margin-bottom: 0.3rem; }
+    .issue-detail { font-size: 0.92rem; color: #555; margin-bottom: 0.3rem; }
+    .issue-location { font-size: 0.78rem; color: #999; font-style: italic; }
+
+    nav.toc {
+      position: fixed; left: 0; top: 0; width: 220px; height: 100vh;
+      overflow-y: auto; background: #f7f7f0; border-right: 1px solid #ddd;
+      padding: 1.5rem 1rem; font-size: 0.82rem; z-index: 100;
+    }
+    .toc-title { font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; color: #888; margin-bottom: 1rem; }
+    nav.toc a { display: block; color: #333; text-decoration: none; padding: 0.2rem 0; line-height: 1.4; }
+    nav.toc a:hover { color: #111; }
+    main { margin-left: 240px; padding: 2rem 2rem 4rem; max-width: 900px; }
+    @media (max-width: 768px) { nav.toc { display: none; } main { margin-left: 0; } }
+  </style>
+</head>
+<body>
+
+<nav class="toc" id="toc">
+  <div class="toc-title">Contents</div>
+</nav>
+
+<main>
+  <p class="date">2026-05-22 — Code Review R15</p>
+  <h1>Gate Enforcement Framework</h1>
+  <p class="subtitle">Code Review 007 — P4-C07b pass-3: manifest stage-4 positional-ConfigError coverage fix</p>
+
+  <h2 id="scope">Scope</h2>
+  <p><strong>Round:</strong> R15 (first review of P4-C07b pass-2 fix). Strict criterion (R2+). Calibration: 14 prior rounds.</p>
+  <p><strong>Diff:</strong> uncommitted changes on <code>gate-enforcement/src/gvm_hooks/manifest.py</code> and <code>gate-enforcement/tests/unit/test_manifest.py</code>.</p>
+  <p><strong>Panels dispatched:</strong> A (References &amp; Dependencies), B (Contracts &amp; Interfaces), C (Logic &amp; Completeness), D (Naming &amp; Spec Compliance), E (Stub Detection).</p>
+  <p><strong>Test state:</strong> 551 passed, 0 failed (unit suite, excluding pre-existing roster-validation collection error).</p>
+
+  <h3>Changes reviewed</h3>
+  <table>
+    <thead><tr><th>File</th><th>Lines changed</th><th>Nature</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/gvm_hooks/manifest.py</code></td><td>+10, −1</td><td>Fallback labels for positional-ConfigError wrap (<code>type_label</code>, <code>field_label</code>, <code>reason_label</code>) + defensive comment citing ADR-CC-006</td></tr>
+      <tr><td><code>tests/unit/test_manifest.py</code></td><td>+39, −4</td><td>New test <code>test_load_manifest_wraps_positional_config_error_with_fallback_labels</code>; tightened assertion in <code>test_load_manifest_surfaces_validate_config_reason_for_invalid_tool_name</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="verdict">Verdict</h2>
+
+  <div class="verdict ready">
+    <div class="verdict-label">Verdict</div>
+    <div class="verdict-text">Merge</div>
+    <div class="verdict-basis">0 Critical · 0 Important · 0 Minor · 0 Suggestions. All five panels clean. The pass-2 fix is correctly implemented, the new test exercises the coverage gap with no false assertions, and the existing assertion tightening closes the OR-disjunction regression risk. No regressions. 551 unit tests passing.</div>
+  </div>
+
+  <div class="score-card">
+    <div class="overall-score">8.5 / 10</div>
+    <div class="score-breakdown">
+      <div class="score-item">Coverage: 9</div>
+      <div class="score-item">Contracts: 9</div>
+      <div class="score-item">Structure: 8</div>
+      <div class="score-item">Implementability: 8</div>
+    </div>
+  </div>
+
+  <h2 id="panel-summary">Panel summary</h2>
+  <table>
+    <thead><tr><th>Panel</th><th>Defect class</th><th>Findings</th></tr></thead>
+    <tbody>
+      <tr><td>A — References &amp; Dependencies</td><td>Every import, attribute access, cross-reference</td><td class="resolved">0</td></tr>
+      <tr><td>B — Contracts &amp; Interfaces</td><td>Producer/consumer alignment; error contract shape; EBT lint</td><td class="resolved">0</td></tr>
+      <tr><td>C — Logic &amp; Completeness</td><td>All execution paths; error handlers; realistic-fixture coverage</td><td class="resolved">0</td></tr>
+      <tr><td>D — Naming &amp; Spec Compliance</td><td>Named concepts; spec reference accuracy; convention consistency</td><td class="resolved">0</td></tr>
+      <tr><td>E — Stub Detection (honesty-triad)</td><td>Unregistered / expired / namespace-violation stubs</td><td class="resolved">0</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="findings">Findings</h2>
+  <p>No findings at R2+ strict criterion. All panel results documented below.</p>
+
+  <h2 id="panel-a">Panel A — References &amp; Dependencies</h2>
+  <p><strong>Expert:</strong> Hunt &amp; Thomas (<em>The Pragmatic Programmer</em>) — DRY, single source of truth for references. McConnell (<em>Code Complete</em>) — defensive programming, fail on missing configuration.</p>
+  <p><strong>Pass 1 — systematic scan:</strong></p>
+  <ul>
+    <li><code>exc.predicate_type</code>, <code>exc.field_name</code>, <code>exc.reason</code> — all three are defined attributes on <code>ConfigError</code> with <code>None</code> defaults (verified against <code>errors.py</code> lines 43–70). Attribute access is safe; <code>None</code> is the intended sentinel value.</li>
+    <li><code>ManifestError</code> f-string uses <code>type_label</code>, <code>field_label</code>, <code>reason_label</code> — all assigned immediately before the raise, no missing name risk.</li>
+    <li>Test imports: <code>import types as _types</code> (stdlib), <code>from gvm_hooks import predicates as _predicates_mod</code> (package exists), <code>from gvm_hooks.errors import ConfigError</code> (class exists). All resolve.</li>
+    <li><code>monkeypatch.setitem(_predicates_mod.REGISTRY, "tool-sequence", fake)</code> — <code>REGISTRY</code> is a <code>dict</code> (confirmed: <code>predicates/__init__.py</code>); <code>setitem</code> is the correct monkeypatch method for dict mutation.</li>
+    <li><code>_write(tmp_path, _HAPPY_TOML)</code> — helper defined at line 40; <code>_HAPPY_TOML</code> defined at line 37. Both in scope.</li>
+  </ul>
+  <p><strong>Pass 2 — cross-reference scan:</strong> The new comment in <code>manifest.py</code> cites <code>ADR-CC-006</code> — confirmed present in <code>specs/cross-cutting.md §4.1</code> as the ConfigError specification ADR. The docstring in the new test cites <code>ADR-CC-006</code> — same ADR, consistent reference. No dangling cross-references.</p>
+  <p><strong>Result:</strong> 0 findings.</p>
+
+  <h2 id="panel-b">Panel B — Contracts &amp; Interfaces</h2>
+  <p><strong>Experts:</strong> Keeling (<em>Design It!</em>) — interface contracts. Beck (<em>TDD: By Example</em>) — mock at boundaries only. Metz (<em>POODR</em>) — internal mocks hide protocol drift.</p>
+
+  <h3>Error contract verification</h3>
+  <p>The producer (<code>_validate_predicate</code>) wraps any <code>ConfigError</code> from <code>predicate.validate_config(frozen)</code> into a <code>ManifestError</code> with three fields extracted from the <code>ConfigError</code> or their fallbacks. Verified end-to-end:</p>
+  <ul>
+    <li>Positional path (<code>ConfigError("free-form message")</code>): <code>predicate_type=None</code>, <code>field_name=None</code>, <code>reason=None</code>. Fallbacks: <code>type_label = ptype</code> ("tool-sequence"), <code>field_label = "?"</code>, <code>reason_label = str(exc)</code> ("free-form positional message"). Resulting message: <code>"...: rule 'log-experts-on-load' predicate config invalid for 'tool-sequence': field '?' — free-form positional message"</code>. No literal "None". Contract satisfied.</li>
+    <li><code>__cause__</code> chain preserved: <code>ManifestError.__cause__</code> is the original <code>ConfigError</code> instance. Callers that introspect can recover the structured fields. Contract honoured.</li>
+    <li>Structured path (<code>ConfigError(predicate_type=..., field_name=..., reason=...)</code>): existing tests cover this path; the fallback logic does not interfere — <code>exc.predicate_type or ptype</code> evaluates to <code>exc.predicate_type</code> when not None.</li>
+  </ul>
+
+  <h3>EBT lint (Panel B consumer mandate)</h3>
+  <p>Changed test files: <code>tests/unit/test_manifest.py</code>. Stack: Python. No <code>.ebt-boundaries</code> file present — stack defaults apply. Scanning new and modified test code:</p>
+  <ul>
+    <li>New test uses <code>monkeypatch.setitem</code> — pytest infrastructure, not a <code>Mock</code>/<code>MagicMock</code> call. No <code>rainsberger</code> violation (no HTTP transport patched). No <code>metz</code> violation (no internal-class mock). No <code>mock-budget</code> violation (no mock objects at all — <code>SimpleNamespace</code> is a real stdlib object, not a mock).</li>
+    <li>The <code>fake</code> SimpleNamespace substitutes the predicate boundary — the exact seam under test. This is legitimate boundary substitution, not internal coupling.</li>
+    <li>Modified assertion in existing test: no mock usage change.</li>
+  </ul>
+  <p><strong>Result:</strong> 0 EBT violations. 0 findings total.</p>
+
+  <h2 id="panel-c">Panel C — Logic &amp; Completeness</h2>
+  <p><strong>Experts:</strong> Fagan — entry/exit criteria, every path defined. Beck (<em>TDD</em>) — every behaviour has a test. McConnell (<em>Code Complete</em>) — defensive programming.</p>
+
+  <h3>Execution path analysis — <code>manifest.py</code> fallback logic</h3>
+  <p>Three fallback expressions, each independently verified:</p>
+  <ol>
+    <li><code>type_label = exc.predicate_type or ptype</code> — when <code>exc.predicate_type</code> is <code>None</code> (falsy), falls back to <code>ptype</code>. Since <code>ptype</code> is validated as a non-empty string at lines 330–335, <code>type_label</code> is always a non-empty string. When <code>exc.predicate_type</code> is a non-None string, it takes precedence. Correct.</li>
+    <li><code>field_label = exc.field_name or "?"</code> — when <code>None</code>, falls back to the literal <code>"?"</code>. Correct.</li>
+    <li><code>reason_label = exc.reason or str(exc)</code> — when <code>None</code>, falls back to <code>str(exc)</code>. The <code>ConfigError.__init__</code> constructs a non-empty string even when all structured fields are <code>None</code> (verified: <code>str(ConfigError())</code> returns <code>'ConfigError'</code>). So <code>reason_label</code> is always a non-empty string. Correct.</li>
+  </ol>
+  <p>Edge case noted: if <code>exc.reason = ""</code> (empty string, falsy), <code>reason_label</code> falls through to <code>str(exc)</code>. <code>str(ConfigError('', reason=''))</code> returns <code>"ConfigError: reason=''"</code> — still actionable, contains no "None". The assert <code>"None" not in msg</code> would pass. This edge is not a defect at R2+ strict.</p>
+
+  <h3>Test correctness — new test</h3>
+  <p>Test executed live (551 passing). The four assertions are all correct and non-vacuous:</p>
+  <ul>
+    <li><code>"tool-sequence" in msg</code> — tests the <code>type_label</code> fallback path. Non-vacuous: without the fix, <code>exc.predicate_type</code> is <code>None</code> and the message would contain <code>"None"</code> not <code>"tool-sequence"</code>.</li>
+    <li><code>"'?'" in msg</code> — tests the <code>field_label</code> fallback. Correct: the message template wraps <code>field_label</code> in <code>!r</code> notation, so <code>"?"</code> renders as <code>'?'</code>.</li>
+    <li><code>"free-form positional message" in msg</code> — tests <code>reason_label = str(exc)</code> fallback. Non-vacuous.</li>
+    <li><code>"None" not in msg</code> — the primary guard against regression. Comprehensive: catches any remaining None-containing fragment.</li>
+  </ul>
+
+  <h3>Assertion tightening in existing test (lines 360–367)</h3>
+  <p>The change from <code>assert "DoesNotExist" in msg or "recognised" in msg.lower()</code> to two separate asserts (<code>AND</code> semantics) is correct. The OR disjunction would pass if only one branch was present, masking a regression where the other dropped. The AND form requires both the offending value and the reason text to propagate, which is the intended behaviour and what the test docstring describes.</p>
+
+  <h3>Realistic-fixture mandate (TDD-3)</h3>
+  <p>The diff touches the parsing domain (manifest validation). The new test itself is a realistic-fixture variant — it uses a live <code>monkeypatch</code>-substituted predicate that genuinely raises a positional <code>ConfigError</code>, exercising the exact failure mode the code must handle. This is not a synthetic happy-path fixture. TDD-3 mandate satisfied.</p>
+
+  <p><strong>Result:</strong> 0 findings.</p>
+
+  <h2 id="panel-d">Panel D — Naming &amp; Spec Compliance</h2>
+  <p><strong>Experts:</strong> Brooks (<em>The Mythical Man-Month</em>) — conceptual integrity, one concept one name. Fowler (<em>Refactoring</em>) — intention-revealing names.</p>
+
+  <h3>Variable naming consistency</h3>
+  <p>The three new variables <code>type_label</code>, <code>field_label</code>, <code>reason_label</code> follow a consistent <code>_label</code> suffix pattern. They are named for their role (fallback-resolved label for display) rather than their source. Consistent with the existing local <code>ptype</code>, <code>rule_label</code>, <code>config</code> naming conventions in the same file. No conceptual integrity issue.</p>
+
+  <h3>Test function name</h3>
+  <p><code>test_load_manifest_wraps_positional_config_error_with_fallback_labels</code> — names the exact behaviour under test. Consistent with the established naming convention in the file (<code>test_load_manifest_&lt;behaviour&gt;</code>). Correct.</p>
+
+  <h3>ADR citations</h3>
+  <p>Both the manifest.py comment and the test docstring cite <code>ADR-CC-006</code>. The ADR is present in <code>specs/cross-cutting.md §4.1</code> and governs the <code>ConfigError</code> class specification. The citation is accurate — the ADR is the normative source for the None-field behaviour described in <code>errors.py</code>'s docstring.</p>
+
+  <h3>Inner import pattern</h3>
+  <p>The new test imports <code>gvm_hooks.predicates</code> and <code>ConfigError</code> inside the function body. This matches the established pattern in the same file at lines 542, 570, and 596–597, where other tests also use inner imports for symbols not needed at module level. Convention is consistent; not a finding.</p>
+
+  <p><strong>Result:</strong> 0 findings.</p>
+
+  <h2 id="panel-e">Panel E — Stub Detection</h2>
+  <p><strong>Honesty-triad active.</strong> Python heuristic applied to all changed function definitions.</p>
+  <p><strong>manifest.py changes:</strong> No new function definitions. All changes are statements inside the existing <code>_validate_predicate()</code> function body. Python stub heuristic operates on function bodies — no new bodies to scan.</p>
+  <p><strong>test_manifest.py changes:</strong> One new function: <code>test_load_manifest_wraps_positional_config_error_with_fallback_labels</code>. Body contains multiple non-literal statements (<code>monkeypatch.setitem</code>, <code>pytest.raises</code>, <code>load_manifest</code>, four assert calls). Does not match stub heuristic (requires: returns literal with no param reference OR body is only <code>pass</code>/<code>return</code>). Not a stub candidate.</p>
+  <p>The <code>evaluate=lambda event, config: None</code> inside the <code>SimpleNamespace</code> is a lambda expression assigned to an attribute, not a module-level or class-level function definition. The Python heuristic applies to function bodies (defined via <code>def</code>). Not scanned.</p>
+  <p><strong>STUBS.md:</strong> empty. <strong>.stub-allowlist:</strong> empty. <strong>Namespace policy (HS-5):</strong> No matches, so namespace violation check does not fire.</p>
+  <p><strong>Result:</strong> 0 findings. No JSON sidecar written (Panel E produced 0 findings; zero-byte sidecar suppressed per skill rules — no Panel E findings means no sidecar needed).</p>
+
+  <h2 id="pass2-verification">Pass-2 fix verification</h2>
+  <p>The pass-2 finding was: coverage gap for the positional-<code>ConfigError</code> fallback path — the three new variables (<code>type_label</code>, <code>field_label</code>, <code>reason_label</code>) had no test exercising the <code>None</code> branch.</p>
+  <p><strong>Fix correctly implemented:</strong></p>
+  <ul>
+    <li>The new test uses <code>monkeypatch.setitem</code> to substitute the "tool-sequence" registry entry with a <code>SimpleNamespace</code> whose <code>validate_config</code> raises <code>ConfigError("free-form positional message")</code> — positional form leaves all structured fields <code>None</code>.</li>
+    <li>The test asserts the correct fallback behaviour: <code>ptype</code> appears as the type label, <code>'?'</code> as the field label, and <code>str(exc)</code> as the reason — and that no literal <code>"None"</code> appears in the message.</li>
+    <li>The test is clean: <code>monkeypatch</code> restores the registry entry automatically; no teardown required; no side-effects.</li>
+    <li>The test is non-vacuous: all four assertions would fail without the three-variable fallback logic.</li>
+  </ul>
+  <p><strong>No regression:</strong> 551 unit tests pass. The existing test <code>test_load_manifest_surfaces_validate_config_reason_for_invalid_tool_name</code> still passes with the tightened AND assertions.</p>
+
+  <h2 id="finding-quality-gate">Finding Quality Gate</h2>
+  <p>R2+ strict criterion. A finding qualifies only when a consumer would <strong>FAIL</strong> or an executor would take <strong>WRONG ACTION</strong>.</p>
+  <table>
+    <thead><tr><th>Panel</th><th>Candidates examined</th><th>Passed gate</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td>6 reference targets (attributes, imports, helper calls)</td><td>0</td></tr>
+      <tr><td>B</td><td>Error contract (3 fallback paths), __cause__ chain, 1 EBT scan</td><td>0</td></tr>
+      <tr><td>C</td><td>3 fallback expression paths, 4 test assertions, realistic-fixture mandate</td><td>0</td></tr>
+      <tr><td>D</td><td>3 variable names, 1 test function name, 2 ADR citations, import convention</td><td>0</td></tr>
+      <tr><td>E</td><td>1 new test function body, 2 lambdas in fixture</td><td>0</td></tr>
+    </tbody>
+  </table>
+  <p><strong>0 Critical · 0 Important · 0 Minor · 0 Suggestions.</strong> The loop terminates here.</p>
+
+</main>
+
+<script>
+  (function() {
+    var toc = document.getElementById('toc');
+    var headings = document.querySelectorAll('main h2, main h3');
+    headings.forEach(function(h) {
+      if (!h.id) { h.id = h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+      var a = document.createElement('a');
+      a.href = '#' + h.id;
+      a.textContent = h.textContent;
+      a.style.paddingLeft = h.tagName === 'H3' ? '1rem' : '0';
+      a.style.fontSize = h.tagName === 'H3' ? '0.76rem' : '0.82rem';
+      toc.appendChild(a);
+    });
+  })();
+</script>
+</body>
+</html>

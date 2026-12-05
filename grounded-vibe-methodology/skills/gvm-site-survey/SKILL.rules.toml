@@ -1,0 +1,78 @@
+schema_version = 1
+description = "Attestation rules for /gvm-site-survey (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge survey quality, diagnosis correctness, or expert-selection fit (that stays with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 3 + Hard Gate 5 — "WRITE PAIRED HTML + MD OUTPUT" / "HTML BEFORE
+# APPROVAL. Write the survey MD file first, then IMMEDIATELY write the HTML
+# file." Attests the pairing actually happened (every site-survey*.md Write
+# followed by the matching .html Write within the window) — not that the HTML
+# is a faithful render of the MD, and not Hard Gates 1/2 (loading expert
+# references, reading actual code), which have no artefact trace and stay
+# judgement-only even though this rule clears the whole "Hard Gates" section
+# per the scanner's section-level matching. Mirrors the proven
+# requirements*.md <-> requirements*.html pairing shape.
+[[rules]]
+name = "site-survey-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "site-survey/site-survey-*.md <-> site-survey/site-survey-*.html"
+source_section = "Hard Gates"
+description = "Hard Gate 3 + Hard Gate 5 attestation: every Write to site-survey/site-survey-*.md must be followed by a Write to the matching site-survey/site-survey-*.html within 20 Writes. Verifies MD-then-HTML pairing happened; does not judge whether the HTML faithfully renders the MD or was written 'IMMEDIATELY' after."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "site-survey/site-survey-*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Hard Gate 4 — "EXPERT ROSTER TABLE IS MANDATORY. The output must include a
+# 'Recommended Project Experts' table in section 9 of the survey report."
+# content-shape only fires when a report EXISTS but lacks the table heading
+# (existence is a separate concern, covered by the Output section's rule
+# below). Attests the table heading was written; does not judge whether the
+# table's rows are accurate or complete.
+[[rules]]
+name = "site-survey-expert-roster-table-present"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "site-survey/site-survey-*.md 'Recommended Project Experts'"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: a site-survey/site-survey-*.md report must contain 'Recommended Project Experts'. Verifies the mandatory expert roster table heading was written; does not judge whether downstream skills can actually assemble their panels from it."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "site-survey/site-survey-*.md"
+must_contain = "Recommended Project Experts"
+
+# Output section — "The survey produces two files ... site-survey/site-survey-
+# {NNN}.md" and "Before writing, scan site-survey/ for existing files and
+# increment the counter." Attests a survey report EXISTS at Stop (split from
+# the pairing rule above because a zero-match glob would otherwise let "no
+# report at all" slip through unnoticed); does not judge whether the counter
+# was incremented correctly or whether prior surveys were preserved.
+[[rules]]
+name = "site-survey-report-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "site-survey/site-survey-*.md (report exists)"
+source_section = "Output"
+description = "Output section attestation: at Stop, a site-survey/site-survey-*.md report must exist. Verifies the survey produced its numbered report file; does not judge numbering correctness or content structure."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "site-survey/site-survey-*.md"
+must_exist = true

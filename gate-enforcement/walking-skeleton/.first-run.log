@@ -1,0 +1,4 @@
+2026-05-15T10:00:00Z PASS .venv/bin/python -m pytest walking-skeleton/test_skeleton.py
+  5 boundaries exercised: claude-code-hook-stdin, audit-jsonl-write, manifest-toml-read, artefact-existence-probe, env-var-config
+  All wired, all real calls, no stubs deferred.
+  Note: gate-enforcement is a pure-local tool — no auth/CORS/rate-limit class of failure surfaced (none expected). The walking skeleton confirms the production code paths import and execute end-to-end against real local I/O.

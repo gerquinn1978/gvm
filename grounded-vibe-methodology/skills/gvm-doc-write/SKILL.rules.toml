@@ -1,0 +1,31 @@
+schema_version = 1
+description = "Attestation rules for /gvm-doc-write (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge prose quality, mode detection, expert selection, or checkpoint content (that stays with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Process — Pipeline Docs Mode, Step 4 — "User guide and API docs follow
+# shared rule 13 (paired HTML + MD in docs/)". Unlike standalone Create Mode
+# (where the MD pair is optional per user answer at step 5 — see the
+# Judgement-only marker on that section), pipeline docs mode's docs/ output
+# is an unconditional pairing contract: user guides and API docs always get
+# both files. README.md and CHANGELOG.md are explicitly MD-only per the same
+# step and are written to the project root, not docs/, so the docs/*.md glob
+# does not touch them. Attests the pairing happened; does not judge whether
+# the guide/API doc content matches implemented behaviour.
+[[rules]]
+name = "docwrite-pipeline-docs-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "docs/*.md <-> docs/*.html"
+source_section = "Process — Pipeline Docs Mode"
+description = "Step 4 attestation: every Write to docs/*.md (user guide / API docs, per shared rule 13) must be followed by a Write to the matching docs/*.html within 20 Writes. Verifies the paired HTML companion was produced; does not judge the document's content or whether it matches implemented behaviour."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "docs/*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20

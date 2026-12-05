@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rule Authoring Specification — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <p style="font-size: 0.9rem; color: #888; margin-bottom: 1rem;"><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14 · <strong>Cross-cutting reference:</strong> <code>specs/cross-cutting.md</code> · <strong>Runtime contract:</strong> <code>specs/runtime-substrate.md</code></p>
+
+  <h1>Rule Authoring Specification — Gate Enforcement Framework</h1>
+
+  <p><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14 · <strong>Cross-cutting reference:</strong> <code>specs/cross-cutting.md</code> · <strong>Runtime contract:</strong> <code>specs/runtime-substrate.md</code></p>
+
+  <p>The author-facing surface of the framework: how a skill author declares what events to gate, which predicates to apply, and how the runtime should react.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="expert-panel">Expert Panel</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Expert</th>
+        <th>Work</th>
+        <th>Role in this document</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Michael Keeling</td>
+        <td><em>Design It!</em> (Pragmatic 2017)</td>
+        <td>ADR format; explicit decision capture</td>
+      </tr>
+      <tr>
+        <td>Steve McConnell</td>
+        <td><em>Code Complete</em> (2nd ed., 2004)</td>
+        <td>Manifest as configuration: fail at load not at use</td>
+      </tr>
+      <tr>
+        <td>Andrew Hunt &amp; David Thomas</td>
+        <td><em>Pragmatic Programmer</em> (Addison-Wesley 2019)</td>
+        <td>DRY across rules; convention over configuration</td>
+      </tr>
+      <tr>
+        <td>Luciano Ramalho</td>
+        <td><em>Fluent Python</em> (2nd ed., 2022)</td>
+        <td>Predicate signature; dataclass config schemas</td>
+      </tr>
+      <tr>
+        <td>Robert C. Martin</td>
+        <td><em>Clean Code</em> (2008)</td>
+        <td>Rule names as intention-revealing; one rule does one thing</td>
+      </tr>
+      <tr>
+        <td>Boris Beizer</td>
+        <td><em>Software Testing Techniques</em> (2nd ed., 1990)</td>
+        <td>Predicate types map to testable patterns</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="1-purpose">1. Purpose</h2>
+
+  <p>Specifies the file-based author surface: the <code>SKILL.rules.toml</code> schema, the <code>SKILL.no-rules</code> marker convention, the eight built-in predicate types (GE-7), and the custom-predicate extension contract (GE-10, GE-23). Manifest discovery, loading, and registry mechanics live in <code>runtime-substrate.md</code>.</p>
+
+  <p><strong>Requirements addressed:</strong> GE-7, GE-8, GE-9, GE-10, GE-14, GE-15, GE-16, GE-17, GE-18, GE-19, GE-20, GE-21, GE-22, GE-23, GE-N6. ADR-RA-012 and ADR-RA-013 act as CI invariant cross-checks on GE-8 (predicate signature) and GE-N2 (determinism) — the schema mechanism enforces both by construction (runtime-substrate ADR-RT-015); the lints catch authors who bypass the schema (<code>project_mechanical_refactor_pattern</code>).</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="2-architecturally-significant-requirements">2. Architecturally Significant Requirements</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ASR</th>
+        <th>Source</th>
+        <th>Architectural impact</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ASR-RA-1 Hand-editability</td>
+        <td>GE-17, GE-N6</td>
+        <td>TOML format; flat per-rule structure; predicate config is one nested table per rule</td>
+      </tr>
+      <tr>
+        <td>ASR-RA-2 Stdlib parsing</td>
+        <td>GE-17, GE-N3</td>
+        <td>Schema validated by hand-rolled validator over <code>tomllib.load</code> output; no Pydantic, no jsonschema</td>
+      </tr>
+      <tr>
+        <td>ASR-RA-3 Predicate extensibility</td>
+        <td>GE-10, GE-23</td>
+        <td><code>custom:&lt;dotted.path&gt;</code> type string; same Predicate signature as built-ins</td>
+      </tr>
+      <tr>
+        <td>ASR-RA-4 Schema evolution</td>
+        <td>GE-15, GE-18</td>
+        <td><code>schema_version</code> integer top-level; rejects unknown versions explicitly (per ADR-RT-010)</td>
+      </tr>
+      <tr>
+        <td>ASR-RA-5 Rule-bearing-file scope</td>
+        <td>GE-14, GE-16, GE-19, GE-22, GE-23</td>
+        <td>Predicates can target any <code>*.md</code> under the skill directory tree (SKILL.md + references/**/*.md), not just shared-rules.md</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="3-design-decisions-adrs">3. Design Decisions (ADRs)</h2>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-001-manifest-top-level-schema">ADR-RA-001 — Manifest top-level schema</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Decision:</strong> A <code>SKILL.rules.toml</code> file at the skill root contains:</p>
+    <pre><code class="language-toml">schema_version = 1
+# Optional metadata for human readers
+description = "Enforces the activation-logging discipline for this skill"
+
+[[rules]]
+name = "log-experts-on-load"
+event = "PreToolUse:Read"
+enforcement = "block"          # "block" | "warn"
+on_error  = "fail-closed"      # "fail-closed" | "continue"
+description = "Reading shared-rules.md must be followed by log-expert.py invocation"
+
+  [rules.predicate]
+  type = "tool-sequence"
+    [rules.predicate.config]
+    after_tool = "Read"
+    after_arg_match = { path_regex = "shared-rules\\.md$" }
+    within_next_n_calls = 5
+    expected_command_match = { command_regex = "log-expert\\.py" }</code></pre>
+    <p>Top-level keys:</p>
+    <ul>
+      <li><code>schema_version</code> — required integer. Currently <code>1</code>. Unknown versions rejected (ADR-RT-010).</li>
+      <li><code>description</code> — optional string. Human reference only; ignored by runtime.</li>
+      <li><code>rules</code> — array of inline tables (<code>[[rules]]</code>). At least one entry, unless the file is empty in which case the parser rejects with "no rules; remove the file or add SKILL.no-rules marker instead".</li>
+      <li><code>[[tail_check]]</code> — optional array of inline tables. Each entry defines a tail-check assertion evaluated at the Stop event. <strong>Schema and semantics are defined canonically in <code>cross-skill-contracts.md</code> ADR-CS-001 + §5.1 <code>TailCheckSpec</code></strong> (shared rule 29 — do not restate fields here). The manifest validator accepts any number of <code>[[tail_check]]</code> blocks, including zero.</li>
+    </ul>
+    <p>Per-rule keys:</p>
+    <ul>
+      <li><code>name</code> — required string, unique within manifest. Used in audit records, error messages, status reports.</li>
+      <li><code>event</code> — required string in <code>&lt;HookKind&gt;:&lt;Tool&gt;</code> or <code>&lt;HookKind&gt;</code> form. Recognised event strings are stage-4 validated; unknown events reject at manifest load (ADR-RT-010).</li>
+      <li><code>predicate</code> — required nested table. Must contain <code>type</code> and <code>config</code>.</li>
+      <li><code>enforcement</code> — required, <code>"block"</code> or <code>"warn"</code>.</li>
+      <li><code>on_error</code> — optional, default <code>"fail-closed"</code>. Either <code>"fail-closed"</code> or <code>"continue"</code>.</li>
+      <li><code>description</code> — optional string. Surfaced in stderr when this rule blocks/warns.</li>
+      <li><code>failure_mode</code> — required string. Classification of the methodology failure this rule guards against. Enumerated values: <code>silent-skip</code>, <code>schema-discipline</code>, <code>triage-bypass</code>, <code>protocol-drift</code>, <code>attribution-loss</code>, <code>contract-drift</code>, <code>coverage-gap</code>, <code>other</code>. Surfaced verbatim in the audit record's top-level <code>failure_mode</code> field (ADR-OB-001) so auditors can group violations by methodology failure mode. Per GE-15.</li>
+      <li><code>gated_artefact_or_tool</code> — required string. Names the artefact or tool that this rule gates (e.g. <code>shared-rules.md</code>, <code>Bash</code>, <code>requirements/requirements.md</code>, <code>*</code>). Surfaced verbatim in the audit record. The string is descriptive — the matching logic is in the predicate's config — but the explicit declaration is what makes the audit trail self-describing per GE-15.</li>
+      <li><code>source_section</code> — optional string. The rule-bearing-file section name (normalised via the algorithm in <code>gvm_hooks._text.normalise_section_name</code> — see canonical definition at end of this ADR) that this rule was migrated from or that documents its rationale. Used by ADR-RA-011's pre-commit hook to correlate manifest rules to Markdown sections. Free-form when authored by hand; populated automatically by the <code>migrate</code> tool. The pre-commit hook normalises BOTH the heading text AND the TOML-side value before comparison, so hand-authored values do not need to be pre-normalised. Example: <code>source_section = "Hard Gate 3"</code> (raw) becomes <code>hard-gate-3</code> after normalisation.</li>
+    </ul>
+    <p><strong>Canonical normalisation function (DR3-I1):</strong> the SINGLE authoritative implementation lives in <code>gvm_hooks/_text.py</code> as <code>normalise_section_name</code>. All sites (migration tool, pre-commit hook, manifest validator) import and call this function — no site re-implements the algorithm.</p>
+    <p>The function takes a raw heading string and returns a slug. The contract, in prose:</p>
+    <ol>
+      <li>Unicode normalisation. Apply NFKD decomposition and drop combining marks, so accented characters collapse to their base form (e.g. <code>é</code> becomes <code>e</code>).</li>
+      <li>Case fold. Lowercase the result.</li>
+      <li>Strip punctuation EXCEPT the ASCII hyphen-minus. The hyphen-minus is the separator produced in step 4 and MUST be preserved both when it appears in the input (e.g. <code>fail-fast logging</code>) and after it is introduced in step 4. Other Unicode dash characters (en-dash U+2013, em-dash U+2014) are stripped: these are prose word-separators, not slug separators. This exception is the DR4-C6 fix — without it, the function strips its own separator and any input hyphen.</li>
+      <li>Collapse whitespace. Replace every run of whitespace (including non-breaking space) with a single hyphen-minus, after trimming leading and trailing whitespace.</li>
+      <li>Collapse hyphen runs. Replace every run of two or more hyphen-minus characters with a single hyphen-minus.</li>
+    </ol>
+    <p><strong>Required test vectors</strong> (asserted in <code>tests/unit/test_text.py</code> per DR4-C6):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Input</th>
+          <th>Output</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>Hard Gate 3</code></td>
+          <td><code>hard-gate-3</code></td>
+          <td>basic case</td>
+        </tr>
+        <tr>
+          <td><code>fail-fast logging</code></td>
+          <td><code>fail-fast-logging</code></td>
+          <td>input hyphen preserved</td>
+        </tr>
+        <tr>
+          <td><code>Audit—Log Integrity</code></td>
+          <td><code>auditlog-integrity</code></td>
+          <td>em-dash stripped</td>
+        </tr>
+        <tr>
+          <td><code>Pre-commit Hook</code></td>
+          <td><code>pre-commit-hook</code></td>
+          <td>input hyphen preserved</td>
+        </tr>
+        <tr>
+          <td><code>foo--bar</code></td>
+          <td><code>foo-bar</code></td>
+          <td>step 5 collapses</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>This resolves the previous Unicode/ASCII ambiguity AND the DR4-C6 self-strip bug.</p>
+    <p><strong>Consequences:</strong> Schema is flat per rule; no nesting beyond <code>[rules.predicate.config]</code>. Skill authors can hand-edit. Adding a new field requires a <code>schema_version</code> bump (ADR-RA-004).</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-002-the-skill-no-rules-marker">ADR-RA-002 — The <code>SKILL.no-rules</code> marker</h3></summary>
+    <p><strong>Status:</strong> Accepted (referenced by runtime ADR-RT-008b)</p>
+    <p><strong>Decision:</strong> A skill that intentionally has no enforcement creates an empty file <code>SKILL.no-rules</code> at its root. The file's contents are unused; only its presence matters.</p>
+    <p>The framework's <code>python -m gvm_hooks opt-out &lt;skill_path&gt;</code> command creates it. The framework's <code>python -m gvm_hooks init &lt;skill_path&gt;</code> instead scaffolds a <code>SKILL.rules.toml</code> with a stub (using a built-in string template; no <code>tomli-w</code> dependency). A skill folder must contain one or the other; runtime BLOCKs if both are missing (ADR-RT-008b).</p>
+    <p>When the marker is present, the runtime emits an <code>outcome=explicitly-no-rules</code> audit record per fire (see runtime-substrate ADR-RT-011 outcome enum). Skill authors querying the audit log for their own diagnostic purposes can filter on this outcome to confirm the opt-out is being honoured.</p>
+    <p><strong>Consequences:</strong> New-skill ceremony is one CLI call. Authors cannot accidentally ship a skill with zero rules in a project where rules are expected. The marker is git-tracked, so opt-out is reviewable.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-003-event-grammar">ADR-RA-003 — Event grammar</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Decision:</strong> Event strings are case-sensitive in two forms:</p>
+    <ul>
+      <li><code>&lt;HookKind&gt;</code> alone — fires for every event of that kind. Used when the rule cares about the kind, not the specific tool. Example: <code>Stop</code> (no tool argument).</li>
+      <li><code>&lt;HookKind&gt;:&lt;Tool&gt;</code> — fires only when both match. Example: <code>PreToolUse:Read</code>, <code>PostToolUse:Write</code>.</li>
+    </ul>
+    <p>Recognised <code>HookKind</code> values for v1: <code>PreToolUse</code>, <code>PostToolUse</code>, <code>Stop</code>. Recognised <code>Tool</code> values are of two classes: (a) the Claude Code <strong>built-in</strong> tool set (<code>Read</code>, <code>Write</code>, <code>Edit</code>, <code>Bash</code>, <code>Glob</code>, <code>Grep</code>, <code>Agent</code>, <code>TaskCreate</code>, etc.) — a closed set the manifest validator mirrors; and (b) <strong>MCP tools</strong>, whose names follow the <code>mcp__&lt;server&gt;__&lt;tool&gt;</code> convention and are dynamic — these cannot be enumerated in a closed allowlist, so any tool component containing <code>__</code> is accepted at manifest load (R14 CR6-4). A built-in <code>Tool</code> value outside the recognised set rejects at load; an <code>mcp__</code>-prefixed name is accepted, matching the host adapter's open-tool-set policy (P7-C01).</p>
+    <p>The built-in recognised set is centralised in <code>gvm_hooks/host_adapter/claude_code.py</code> (the only Claude-Code-aware module per GE-N5); the host adapter itself accepts ANY non-empty tool name (open tool set, P7-C01).</p>
+    <p><strong>Consequences:</strong> Adding new event support means extending the recognised set in the host adapter, not changing manifest syntax.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-004-schema-versioning">ADR-RA-004 — Schema versioning</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Context:</strong> GE-15 requires manifest schema changes to be backward-compatible OR explicitly versioned. GE-18 requires the framework to refuse unknown schemas rather than silently best-effort.</p>
+    <p><strong>Decision:</strong> <code>schema_version</code> is an integer, currently <code>1</code>. The framework ships with explicit support for one or more known versions in a registry table. A manifest with <code>schema_version</code> outside this set is rejected with: <code>gvm-hooks: schema_version &lt;n&gt; not supported by this gvm-hooks build (supports: 1). Upgrade gvm-hooks or downgrade your manifest.</code></p>
+    <p>Forward-compatibility policy:</p>
+    <ul>
+      <li>Adding a NEW optional field to a rule → no version bump.</li>
+      <li>Adding a NEW required field, changing field semantics, removing a field, changing default values → version bump.</li>
+      <li>Adding a new built-in predicate type → no version bump (type strings live in a runtime registry).</li>
+      <li>Changing the meaning of an existing predicate type's config → version bump.</li>
+    </ul>
+    <p><strong>Consequences:</strong> The framework can ship multiple schema versions simultaneously and refuse unknown ones loudly. Migrations are documented per version-bump.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-005-predicate-library-eight-built-in-types">ADR-RA-005 — Predicate library: the eight built-in types</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-7's enumeration)</p>
+    <p><strong>Decision:</strong> The framework ships these eight predicate types. Each is a Python module under <code>gvm_hooks/predicates/</code>. Each module exports two callables — <code>evaluate</code> (the predicate evaluation entry point) and <code>validate_config</code> (the per-rule config schema check). The exact signature contract is given in §5.2 below; the AST-lint constraints on predicate code are owned by <code>runtime-substrate.md</code> ADR-RT-008.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type string</th>
+          <th>Module</th>
+          <th>Purpose</th>
+          <th>Fires on (typical)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>tool-sequence</code></td>
+          <td><code>tool_sequence.py</code></td>
+          <td>Assert tool A's invocation is followed (within N calls) by tool B with a config-matching arg/result</td>
+          <td><code>PreToolUse:*</code>, <code>Stop</code></td>
+        </tr>
+        <tr>
+          <td><code>side-effect</code></td>
+          <td><code>side_effect.py</code></td>
+          <td>Assert a file or directory exists/changes after a particular tool fires</td>
+          <td><code>PostToolUse:*</code></td>
+        </tr>
+        <tr>
+          <td><code>artefact-existence</code></td>
+          <td><code>artefact_existence.py</code></td>
+          <td>Assert a named artefact (file path, glob match) exists at hook fire</td>
+          <td>any event</td>
+        </tr>
+        <tr>
+          <td><code>content-shape</code></td>
+          <td><code>content_shape.py</code></td>
+          <td>Read a file (or audit-log filter) and assert content matches regex / contains substring / has expected JSON shape</td>
+          <td>any event</td>
+        </tr>
+        <tr>
+          <td><code>parallel-dispatch</code></td>
+          <td><code>parallel_dispatch.py</code></td>
+          <td>Assert N concurrent Agent invocations were dispatched within a single Agent batch</td>
+          <td><code>PreToolUse:Agent</code></td>
+        </tr>
+        <tr>
+          <td><code>paired-file</code></td>
+          <td><code>paired_file.py</code></td>
+          <td>Assert a <code>.md</code> write is followed by a corresponding <code>.html</code> write within N calls</td>
+          <td><code>PostToolUse:Write</code></td>
+        </tr>
+        <tr>
+          <td><code>citation-extraction</code></td>
+          <td><code>citation_extraction.py</code></td>
+          <td>Scan a file or response for citation patterns; assert every citation matches the registered expert roster</td>
+          <td><code>PostToolUse:Write</code>, <code>Stop</code></td>
+        </tr>
+        <tr>
+          <td><code>triage-bypass</code></td>
+          <td><code>triage_bypass.py</code></td>
+          <td>Assert review-finding triage went through AskUserQuestion before disposition (shared rule 28)</td>
+          <td><code>Stop</code>, <code>PreToolUse:Edit</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Each type's config schema is documented in its module's docstring AND in §4 below. The registry (<code>gvm_hooks/predicates/__init__.py</code>) is the type-string → module map.</p>
+    <p><strong>Consequences:</strong> GE-7 is satisfied at minimum; new built-in types ship via PR (no schema bump). Custom types (ADR-RA-006) extend without modifying the registry.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-006-custom-predicate-extension">ADR-RA-006 — Custom predicate extension</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-10, GE-23)</p>
+    <p><strong>Decision:</strong> A rule may set <code>predicate.type = "custom:&lt;dotted.path&gt;"</code> where the dotted path resolves to a Python module importable from the skill directory (which is added to <code>sys.path</code> at runtime). The module must export <code>evaluate</code> and <code>validate_config</code> with the same signatures as built-ins.</p>
+    <p>At manifest load (stage 4), the runtime:</p>
+    <ol>
+      <li><code>importlib.util.find_spec(dotted_path)</code> — fails BLOCK if not found.</li>
+      <li><code>importlib.import_module(dotted_path)</code> — fails BLOCK on <code>ImportError</code>.</li>
+      <li>Verify <code>evaluate</code> and <code>validate_config</code> are callable with the documented signatures (introspect with <code>inspect.signature</code>). Mismatched signature fails BLOCK with the offending parameter listed.</li>
+      <li>Run the AST import lint (ADR-RT-008) against the module's source.</li>
+      <li>Call <code>validate_config(config)</code> for every rule using this type. Failure BLOCKs.</li>
+    </ol>
+    <p><strong>Consequences:</strong> Custom predicates live alongside the skill, not in <code>~/.claude/gvm/</code>. They are git-tracked with the skill. The skill's <code>SKILL.rules.toml</code> and its custom predicate modules ship together — review them together.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-007-rule-bearing-file-scope">ADR-RA-007 — Rule-bearing-file scope</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-22, GE-23)</p>
+    <p><strong>Context:</strong> GVM rules live in many files within a skill, not just <code>shared-rules.md</code>. The framework must enable rules to operate on any <code>*.md</code> within the skill directory tree.</p>
+    <p><strong>Decision:</strong> Predicates that target files (<code>content-shape</code>, <code>paired-file</code>, <code>artefact-existence</code>, <code>citation-extraction</code>) accept path config in one of three forms:</p>
+    <ul>
+      <li><code>path = "SKILL.md"</code> — relative to the skill root.</li>
+      <li><code>path_glob = "references/**/*.md"</code> — glob pattern relative to the skill root; predicate fires once per match.</li>
+      <li><code>path_in_payload = "tool_input.file_path"</code> — dotted path into the CanonicalEvent.args; predicate uses the runtime path the tool is reading/writing.</li>
+    </ul>
+    <p>This enables rules like "every references/*.md that cites an expert must trigger log-expert.py within N calls" — the rule writes once, fires across all reference files automatically.</p>
+    <p><strong>Consequences:</strong> Globs are resolved at predicate eval time using <code>pathlib.Path.glob</code>. No <code>**</code> traversal escapes the skill directory (validated at config-load). Glob expansion cost is bounded by the skill's file count; recorded in audit context for benchmarking against GE-N1.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-008-rule-naming-conventions">ADR-RA-008 — Rule naming conventions</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Decision:</strong> Rule <code>name</code> values are kebab-case strings describing the assertion in declarative form. Recommended pattern: <code>&lt;subject&gt;-&lt;verb&gt;-&lt;object&gt;</code>. Examples:</p>
+    <ul>
+      <li><code>experts-logged-after-shared-rules-read</code></li>
+      <li><code>md-html-pair-written-together</code></li>
+      <li><code>agent-batch-runs-in-parallel</code></li>
+    </ul>
+    <p>Avoid: <code>rule1</code>, <code>check</code>, <code>enforce-something</code>, <code>tmp-rule</code>. The name appears in stderr text when the rule blocks; it is the practitioner's first cue about what failed and why.</p>
+    <p><strong>Consequences:</strong> Clean Code Ch. 11 — intention-revealing names. No runtime enforcement of the convention (it would constrain author freedom); the spec records it as authoring guidance.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-009-migration-tool">ADR-RA-009 — Migration tool: scan prose Hard Gates, emit draft manifests</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-19)</p>
+    <p><strong>Context:</strong> Existing GVM skills declare rules in prose (in <code>SKILL.md</code> Hard Gates sections, <code>shared-rules.md</code>, skill-local <code>references/*.md</code>). Migrating all skills by hand is infeasible; the framework needs a tool that produces a starting-point manifest per skill.</p>
+    <p><strong>Decision:</strong> Ship <code>python -m gvm_hooks migrate &lt;skill_path&gt;</code> (alias of the <code>gvm-hooks migrate</code> CLI subcommand). The migration tool:</p>
+    <ol>
+      <li>Walks the skill directory tree collecting every <code>*.md</code> file (SKILL.md + <code>references/**/*.md</code>). The CLI also accepts a <code>--also-scan &lt;path&gt;</code> flag (zero or more) for rule-bearing files outside any skill folder — most commonly <code>shared-rules.md</code> at the GVM top level. The flag is required-when-applicable: if <code>shared-rules.md</code> (or any other top-level rule-bearing file per GE-14) is not under any skill tree, the migration's coverage is incomplete without <code>--also-scan</code>. The user-facing docs name <code>--also-scan ~/.claude/shared-rules.md</code> as the canonical invocation when migrating against a full GVM installation. DR7-PA-BLIND-R7-03.</li>
+      <li>For each file, scans line-by-line for "mechanical-sounding contract" sentences — sentences containing any of the contract verb tokens in §4 of <code>ADR-RA-011</code> (<code>MUST</code>, <code>SHALL</code>, <code>always</code>, <code>never</code>, <code>before</code>, <code>after</code>, <code>do not</code>) AND a target token (<code>tool</code>, <code>read</code>, <code>write</code>, <code>audit</code>, <code>manifest</code>, <code>file</code>, etc.).</li>
+      <li>For each match, classifies the sentence as one of three categories using a deterministic ruleset (no LLM):
+        <ul>
+          <li><strong><code>auto</code></strong> — sentence matches a known pattern (<code>After reading X, log &lt;expert&gt; via Y</code>) the migration tool can map to a built-in predicate type with concrete config.</li>
+          <li><strong><code>judgement</code></strong> — sentence is contract-shaped but requires human judgement (<code>prefer X over Y</code>, <code>consider Z</code>). Output as a manifest comment, not a rule.</li>
+          <li><strong><code>ambiguous</code></strong> — neither auto nor clearly judgement. Output as a <code>TODO</code> placeholder rule with the source line cited.</li>
+        </ul>
+      </li>
+      <li>Writes a draft <code>SKILL.rules.toml</code> to <code>&lt;skill_path&gt;/SKILL.rules.toml.draft</code> (never overwrites an existing manifest). Author reviews + renames to activate.</li>
+      <li>Writes a per-skill report (see ADR-RA-009b).</li>
+    </ol>
+    <p><strong>Tool contract.</strong> The CLI entry point is the <code>migrate</code> callable in <code>gvm_hooks/migrate.py</code>. It takes a skill path plus optional flags for whether to write the draft manifest and where to write the report, and returns a <code>MigrationReport</code> value. The three frozen record types it produces — <code>MigratedRule</code>, <code>FlaggedSentence</code>, and <code>MigrationReport</code> — are defined as immutable dataclasses in <code>gvm_hooks/migrate.py</code>. Their fields are:</p>
+    <p><strong><code>MigratedRule</code></strong> (one per auto-classified sentence):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>source_file</code></td>
+          <td>path relative to skill root</td>
+          <td>file the sentence lives in</td>
+        </tr>
+        <tr>
+          <td><code>source_line</code></td>
+          <td>1-based integer</td>
+          <td>line number in <code>source_file</code></td>
+        </tr>
+        <tr>
+          <td><code>source_section</code></td>
+          <td>normalised slug or <code>None</code></td>
+          <td>nearest preceding <code>##</code>/<code>###</code> heading, normalised via <code>gvm_hooks._text.normalise_section_name</code></td>
+        </tr>
+        <tr>
+          <td><code>sentence</code></td>
+          <td>string</td>
+          <td>verbatim contract-shaped sentence</td>
+        </tr>
+        <tr>
+          <td><code>predicate_type</code></td>
+          <td>string</td>
+          <td>one of the eight built-in types (§4)</td>
+        </tr>
+        <tr>
+          <td><code>predicate_config</code></td>
+          <td>mapping</td>
+          <td>validated against the predicate's <code>validate_config</code></td>
+        </tr>
+        <tr>
+          <td><code>confidence</code></td>
+          <td><code>"high"</code> | <code>"medium"</code> | <code>"low"</code></td>
+          <td>from the §6 pattern table</td>
+        </tr>
+        <tr>
+          <td><code>pattern_id</code></td>
+          <td>string</td>
+          <td>the §6 pattern ID that matched</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong><code>FlaggedSentence</code></strong> (one per judgement-only or ambiguous sentence):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>source_file</code></td>
+          <td>path relative to skill root</td>
+          <td>file the sentence lives in</td>
+        </tr>
+        <tr>
+          <td><code>source_line</code></td>
+          <td>1-based integer</td>
+          <td>line number</td>
+        </tr>
+        <tr>
+          <td><code>source_section</code></td>
+          <td>normalised slug or <code>None</code></td>
+          <td>nearest preceding heading</td>
+        </tr>
+        <tr>
+          <td><code>sentence</code></td>
+          <td>string</td>
+          <td>verbatim contract-shaped sentence</td>
+        </tr>
+        <tr>
+          <td><code>reason</code></td>
+          <td>string</td>
+          <td>human-readable explanation of the classification</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong><code>MigrationReport</code></strong> (the return value):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>skill_id</code></td>
+          <td>string</td>
+          <td>derived from <code>skill_path</code> directory name</td>
+        </tr>
+        <tr>
+          <td><code>files_scanned</code></td>
+          <td>tuple of paths</td>
+          <td>every <code>*.md</code> file walked</td>
+        </tr>
+        <tr>
+          <td><code>auto_rules</code></td>
+          <td>tuple of <code>MigratedRule</code></td>
+          <td>auto-classified</td>
+        </tr>
+        <tr>
+          <td><code>judgement_rules</code></td>
+          <td>tuple of <code>FlaggedSentence</code></td>
+          <td>judgement-only</td>
+        </tr>
+        <tr>
+          <td><code>ambiguous_rules</code></td>
+          <td>tuple of <code>FlaggedSentence</code></td>
+          <td>ambiguous</td>
+        </tr>
+        <tr>
+          <td><code>draft_manifest_path</code></td>
+          <td>path or <code>None</code></td>
+          <td>where the draft was written, if any</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>§6 Classifier pattern table.</strong> The auto-classifier walks every contract-shaped sentence (matched by the verb list in ADR-RA-011 §4) against the patterns below, in order. The FIRST matching pattern determines the predicate type and confidence. The patterns are implemented as a constants table in <code>gvm_hooks/migrate.py</code> and unit-tested in <code>tests/unit/test_migrate.py</code>; the spec describes the matching semantics so the implementation has a contract to satisfy, but the spec does NOT carry verbatim regex literals (every R3/R4/R5 critical defect against the prior draft was a copy-paste regex error). The set is conservative — anything not matching falls to <code>ambiguous</code>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Match semantics (case-insensitive)</th>
+          <th>Predicate type</th>
+          <th>Confidence</th>
+          <th>Captured config keys</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P-CITE</td>
+          <td>Sentence shaped: "after reading/loading <code>&lt;path&gt;.md</code> … log [every cited] expert(s)".</td>
+          <td><code>citation-extraction</code></td>
+          <td>high</td>
+          <td><code>path</code> = captured path (literal filename, not a glob)</td>
+        </tr>
+        <tr>
+          <td>P-PAIR</td>
+          <td>Sentence shaped: "every/each <code>.md</code> write/edit/file must/shall have / be paired with … <code>.html</code>".</td>
+          <td><code>paired-file</code></td>
+          <td>high</td>
+          <td><code>primary_suffix=.md</code>, <code>pair_suffix=.html</code></td>
+        </tr>
+        <tr>
+          <td>P-TOOLSEQ</td>
+          <td>Sentence shaped: "after <code>&lt;Tool&gt;</code> … within <code>&lt;N&gt;</code> calls/tools … <code>&lt;Tool&gt;</code>", where the two <code>&lt;Tool&gt;</code> slots come from the Claude Code tool set (Read, Write, Edit, Bash, Glob, Grep, Agent).</td>
+          <td><code>tool-sequence</code></td>
+          <td>high</td>
+          <td><code>after_tool</code>, <code>expected_tool</code>, <code>within_next_n_calls</code> parsed from the sentence</td>
+        </tr>
+        <tr>
+          <td>P-EXIST</td>
+          <td>Sentence shaped: "produces/generates/creates <code>&lt;path&gt;</code> with extension <code>.md</code>, <code>.json</code>, <code>.toml</code>, <code>.html</code>, or <code>.jsonl</code>".</td>
+          <td><code>artefact-existence</code></td>
+          <td>medium</td>
+          <td><code>path</code> = captured path, <code>must_exist=true</code></td>
+        </tr>
+        <tr>
+          <td>P-PARALLEL</td>
+          <td>Sentence shaped: "dispatch/invoke/run <code>&lt;N&gt;</code> (or multiple/several/all) agents/subagents … in parallel / concurrently / same message".</td>
+          <td><code>parallel-dispatch</code></td>
+          <td>high</td>
+          <td><code>min_concurrent_agents</code> from <code>&lt;N&gt;</code> (default 2)</td>
+        </tr>
+        <tr>
+          <td>P-CONTENT</td>
+          <td><code>&lt;path&gt;.md</code> must/shall contain/include/have <code>&lt;token&gt;</code>", where <code>&lt;token&gt;</code> is quoted or backticked.</td>
+          <td><code>content-shape</code></td>
+          <td>medium</td>
+          <td><code>path</code> = captured path, <code>must_contain</code> = captured token</td>
+        </tr>
+        <tr>
+          <td>P-TRIAGE</td>
+          <td>Sentence shaped: "critical/important finding(s) must/shall be triaged OR require AskUserQuestion". The matching alternation MUST use real regex alternation between <code>critical</code> and <code>important</code>; an earlier draft used a literal-pipe-escape form that matched zero prose and silently disabled this pattern — <code>tests/unit/test_migrate.py</code> carries the regression case.</td>
+          <td><code>triage-bypass</code></td>
+          <td>high</td>
+          <td><code>finding_marker_regex</code> matching <code>[Critical]</code> or <code>[Important]</code> as bracketed markers; <code>require_ask_user_question_between=true</code></td>
+        </tr>
+        <tr>
+          <td>P-JUDGEMENT</td>
+          <td>Sentence contains a hedging cue (prefer / consider / avoid / when possible / generally), regardless of contract verb.</td>
+          <td>(judgement)</td>
+          <td>n/a</td>
+          <td>classified as judgement-only; no rule emitted</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Any contract-shaped sentence that matches NONE of the seven auto patterns AND does not match the judgement pattern is classified <code>ambiguous</code>. The eighth built-in predicate type (<code>side-effect</code>) has no auto pattern in v1 — sentences targeting it fall to <code>ambiguous</code> and the author writes the rule by hand. This is deliberate: <code>side-effect</code> rules need a tool-target-mode triple that prose rarely states verbatim. A future v1.1 adds patterns as observed in real skill content.</p>
+    <p><strong>Pattern testability:</strong> every pattern has at least one example case in <code>tests/unit/test_migrate.py</code> (added in P5-C05), including the P-TRIAGE regression case for the literal-pipe-escape bug. The classifier is deterministic — same input produces same output, no LLM, no environment dependency.</p>
+    <p><strong>Consequences:</strong> Migration is reproducible. The draft is never auto-activated; the author must rename and review. Per-skill effort drops from ~2 hours to ~15 minutes (review + rename + fill TODOs). The pattern table is the framework's contract with its skill-author user — adding a pattern in a future version is non-breaking; changing or removing one is a schema-bump event (ADR-RA-004).</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-009b-per-skill-migration-report">ADR-RA-009b — Per-skill migration report</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-20)</p>
+    <p><strong>Decision:</strong> <code>migrate</code> writes a human-readable report alongside the draft manifest. Default path: <code>&lt;skill_path&gt;/SKILL.rules.migration-report.md</code>. Format:</p>
+    <pre><code class="language-markdown"># Migration Report — &lt;skill_id&gt;
+
+## Summary
+- Files scanned: N
+- Auto-migrated rules: A
+- Judgement-only sentences (flagged as comments): J
+- Ambiguous sentences (TODO placeholders): T
+
+## Auto-migrated rules
+| Source file:line | Sentence | Predicate type | Confidence |
+|---|---|---|---|
+| SKILL.md:42 | "After reading shared-rules.md, log every cited expert" | citation-extraction | high |
+
+## Judgement-only (no rule emitted)
+| Source file:line | Sentence | Reason |
+|---|---|---|
+
+## Ambiguous (TODO placeholders in draft)
+| Source file:line | Sentence | Why ambiguous |
+|---|---|---|</code></pre>
+    <p><strong>Consequences:</strong> Author can review all three classifications in one place. Confidence column documents the heuristic's hit pattern so the author knows what to double-check. Report is git-tracked alongside the draft manifest.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-010-rule-authoring-template">ADR-RA-010 — Rule-authoring template</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-21)</p>
+    <p><strong>Context:</strong> New shared rules and Hard Gates are routinely added to GVM skills. Without a template, authors write rules in prose that the framework cannot enforce mechanically.</p>
+    <p><strong>Decision:</strong> Ship <code>~/.claude/gvm/templates/rule-template.md</code> as part of the framework install. Required structure:</p>
+    <pre><code class="language-markdown">## Rule N — &lt;short imperative title&gt;
+
+**Statement:** &lt;one-sentence imperative, in present tense, using exactly one contract verb from the allowed set: MUST, SHALL&gt;
+
+**When it fires (event):** &lt;`PreToolUse:Read` | `PostToolUse:Write` | `Stop` | ... or judgement-only&gt;
+
+**Predicate type:** &lt;one of the eight built-in types | `custom:&lt;dotted.path&gt;` | judgement-only&gt;
+
+**Enforcement:** &lt;`block` | `warn` | judgement-only&gt;
+
+**Rationale:** &lt;2-3 sentences explaining the failure mode this rule prevents&gt;
+
+**Examples:**
+- ✓ &lt;a passing example&gt;
+- ✗ &lt;a failing example that triggers the rule&gt;
+
+**Judgement-only marker (if applicable):**
+&gt; This rule requires human judgement and is not mechanically enforceable. The migration tool will record it as a comment, not a rule.</code></pre>
+    <p>The <code>judgement-only</code> marker is the explicit opt-out for rules that cannot be mechanically enforced. The pre-commit hook (ADR-RA-011) treats sentences inside a section bearing this marker as legitimately non-mechanical.</p>
+    <p><strong>CLI affordance:</strong> <code>python -m gvm_hooks new-rule &lt;skill_path&gt; [--finish &lt;draft_path&gt;]</code> opens an editor on a copy of the template. The author fills the placeholders and saves; <code>new-rule</code> then appends the result to the appropriate rule-bearing file.</p>
+    <p><strong><code>--finish &lt;draft_path&gt;</code> flag (DR3-I5):</strong> the second-pass entry for the headless / no-editor case. Used after the fallback path (algorithm step 4) when the user manually edited the template file at <code>&lt;draft_path&gt;</code>. The command reads <code>&lt;draft_path&gt;</code>, validates that all required template placeholders have been filled (no remaining <code>&lt;TODO&gt;</code> markers), determines the appropriate rule-bearing file (default: append to <code>SKILL.md</code> under a new <code>## Rule N</code> section; configurable via <code>--target-file</code>), appends the content, and deletes <code>&lt;draft_path&gt;</code>. Exit 0 on success; exit 1 if <code>&lt;draft_path&gt;</code> does not exist or still contains unfilled placeholders.</p>
+    <p><strong>Editor selection algorithm (cross-platform):</strong></p>
+    <ol>
+      <li><code>os.environ.get("GVM_HOOKS_EDITOR")</code> — explicit override (used by tests + CI).</li>
+      <li><code>os.environ.get("EDITOR")</code> — standard Unix convention.</li>
+      <li>Platform default:
+        <ul>
+          <li>POSIX: <code>vi</code> (universally available on macOS / Linux).</li>
+          <li>Windows: <code>notepad.exe</code> (universally available on Windows; respects <code>start /wait</code> semantics).</li>
+        </ul>
+      </li>
+      <li>Final fallback: do NOT raise. Print the template file path to stdout with the message <code>gvm-hooks: no editor available; edit &lt;path&gt; manually and re-run \`python -m gvm_hooks new-rule --finish &lt;path&gt;\` to append.</code> Exit 0. The <code>--finish</code> flag is the explicit second-pass entry point for the no-editor case. The invocation form must be the canonical <code>python -m gvm_hooks new-rule</code> (matching <code>__main__.py:_USAGE</code>) — a bare <code>new-rule</code> is not a registered console script and would fail with <code>command not found</code>.</li>
+    </ol>
+    <p>The fallback path is mandatory: headless CI environments (Docker, GitHub Actions) often lack any TTY editor. <code>new-rule</code> must not raise an unhandled exception there.</p>
+    <p><strong>Consequences:</strong> Every new rule passes through the template (or carries the judgement-only marker). The pre-commit hook (ADR-RA-011) enforces template compliance for diff-added contract-shaped sentences.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-011-pre-commit-hook">ADR-RA-011 — Pre-commit hook for contract-shaped prose</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-22 and GE-23 jointly — both are pre-commit-time checks on rule-bearing files)</p>
+    <p><strong>Context:</strong> Skill authors edit <code>SKILL.md</code> and <code>references/*.md</code> regularly. Without a pre-commit guard, a new mechanical-sounding contract sentence ships with no enforceable manifest entry, and the framework silently lacks coverage.</p>
+    <p><strong>Decision:</strong> A pre-commit hook <code>gvm-hooks-precommit</code> installable via either <code>pre-commit</code> framework (the popular Python pre-commit tool) or as a raw git <code>pre-commit</code> script. Installation:</p>
+    <pre><code class="language-yaml"># .pre-commit-config.yaml
+repos:
+  - repo: local
+    hooks:
+      - id: gvm-hooks-precommit
+        name: GVM rule-bearing file guard
+        entry: python -m gvm_hooks precommit
+        language: system
+        files: '\.md$'</code></pre>
+    <p>OR for raw git hook:</p>
+    <pre><code class="language-bash">$ python -m gvm_hooks install-precommit &lt;repo_root&gt;</code></pre>
+    <p>The hook runs two checks against the staged diff:</p>
+    <p><strong>Check 1 — Contract-shaped sentences without a manifest entry (GE-22).</strong> For every <code>*.md</code> file in the staged diff, scan added/modified lines for any token from the contract verb set. The verb set, owned by <code>gvm_hooks/migrate.py</code> and shared with the migration tool, is: <code>MUST</code>, <code>SHALL</code>, <code>always</code>, <code>never</code>, <code>before</code>, <code>after</code>, <code>do not</code>, <code>shall not</code>, <code>must not</code>. (Authoritative literal lives in code; the spec lists the members for review purposes.) For each match, locate the enclosing section (the nearest preceding <code>##</code> or <code>###</code> heading). Normalise the heading text using the same rule as ADR-RA-001's <code>source_section</code> field: lowercase, strip ASCII punctuation, replace whitespace runs with <code>-</code>. Check whether the same section bears the judgement-only marker (per ADR-RA-010). If not, check whether any rule in the skill's <code>SKILL.rules.toml</code> has <code>source_section</code> equal to the normalised heading (the explicit-correlation path). If still no match, check whether any rule's <code>description</code> field contains the offending sentence as a substring (the fallback-correlation path). If neither: emit a warning naming the file:line and the offending sentence.</p>
+    <p><strong>Check 2 — Manifest entries pointing at non-existent rule-bearing sections (GE-23).</strong> Parse the skill's <code>SKILL.rules.toml</code>. For each rule whose <code>source_section</code> field (top-level optional field per ADR-RA-001) is non-empty, walk the corresponding rule-bearing files (SKILL.md + <code>references/**/*.md</code>) collecting normalised heading text. If the rule's <code>source_section</code> value does not appear in the collected set: emit a warning with the manifest file:line of the dangling reference AND the closest matching heading (if any, by string edit distance) as a "did you mean?" suggestion.</p>
+    <p><strong>Failure-mode policy:</strong> The hook produces <strong>warnings, not blocks</strong>. The author sees the warnings in their commit output but the commit proceeds. The rationale: blocking would force authors to either disable the hook or add <code>judgement-only</code> markers carelessly. Warnings preserve author velocity while making the gap visible. A future strict mode (<code>--block-on-warning</code>) is exposed but defaults off.</p>
+    <p><strong>Output format:</strong></p>
+    <pre><code>gvm-hooks-precommit: 2 warnings
+
+  SKILL.md:42 — "After every Write, the runtime MUST log..." has no matching rule
+                in SKILL.rules.toml. Consider running `gvm_hooks new-rule` or adding
+                the judgement-only marker.
+
+  SKILL.rules.toml:18 — rule "audit-log-shape-check" references source_section
+                       "Hard Gate 7" but SKILL.md has no such section (last edited 2026-05-12).</code></pre>
+    <p><strong>Consequences:</strong> Skill authors get a fast feedback loop on rule/prose drift. The hook is opt-in by install (we ship it; the author runs <code>install-precommit</code> to activate per-repo). Misuse-resistant: warnings, not blocks, prevent the hook from being disabled out of frustration. GE-22 and GE-23 fold into one hook because both are diff-time consistency checks on the same source set.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-012-predicates-lint-schema-invariant">ADR-RA-012 — <code>gvm-hooks predicates lint</code> — schema invariant cross-check</h3></summary>
+    <p><strong>Status:</strong> Accepted (2026-05-23). Composes with runtime-substrate ADR-RT-015 (<code>predicates/_shared.py</code> + <code>PredicateSchema</code>).</p>
+    <p><strong>Context:</strong> ADR-RT-015 enforces the ADR-CC-006 contract-symmetry sub-rule by construction — <code>validate_config</code> and <code>evaluate</code>'s defensive re-guard layer both derive from the same <code>PredicateSchema</code> instance. Construction-time enforcement is the primary mechanism. A CI-time invariant check is still warranted because: (1) a predicate author may bypass the schema (e.g. add an ad-hoc check inside <code>evaluate</code> that has no corresponding axis in the schema), and (2) the lint is the CI surface that catches the bypass mechanically (LLM judges; mechanical code enforces — <code>project_mechanical_refactor_pattern</code>).</p>
+    <p><strong>Decision:</strong> A CLI subcommand <code>gvm-hooks predicates lint</code> runs three checks against every predicate module in <code>src/gvm_hooks/predicates/</code>:</p>
+    <ul>
+      <li><strong>Check L1 — Schema present.</strong> Every predicate module exports a <code>PredicateSchema</code> instance under the canonical attribute name <code>SCHEMA</code> (per runtime-substrate ADR-RT-015 — <code>SCHEMA: PredicateSchema = PredicateSchema(...)</code> at module scope). Modules without a <code>SCHEMA</code> attribute fail L1.</li>
+      <li><strong>Check L2 — Symmetry invariant.</strong> "Axis" is the canonical <code>Axis</code> record defined in runtime-substrate ADR-RT-015: a <code>(field_name, constraint_kind, sub_key, prefix, choices)</code> 5-tuple where <code>constraint_kind ∈ {"required", "tool", "match-block", "regex", "non-empty-string", "int-positive", "prefix", "enum"}</code> (8 values; the last four were added by P4-C01e-prep and P4-C02 respectively — see ADR-RT-015 for the canonical enumeration). L2 asserts a <strong>bijection</strong> between the schema's declared axis set (<code>SCHEMA.axes</code>) and the set of <code>ConfigError</code>-raising sites inside the predicate's <code>evaluate</code> function. The bijection rule: each <code>Axis</code> tuple maps to exactly one <code>ConfigError</code> raise statement whose <code>field_name</code> argument equals the axis <code>field_name</code> (or <code>f"{field_name}.{sub_key}"</code> for nested-key axes). Mismatch (missing site, extra site, or wrong <code>field_name</code>) → fail; the lint reports the asymmetric axis with file:line. The canonical-identifier comparison uses the full 5-tuple — <code>prefix</code> and <code>choices</code> are identity-distinguishing (two axes that differ only in <code>choices</code> are distinct and must each have their own raise site).</li>
+      <li><strong>Check L3 — Registry presence.</strong> Every predicate registered in <code>predicates/__init__.py::REGISTRY</code> MUST have a <code>SCHEMA</code> attribute (composes with L1).</li>
+    </ul>
+    <p>The lint reads each predicate module via Python AST walk only (no import, no execution). Specifically: parse the module with <code>ast.parse(source)</code>; walk for <code>ClassDef</code> of <code>PredicateSchema</code> instances or <code>Assign</code> nodes assigning to <code>SCHEMA</code>; walk for <code>Raise</code> nodes whose value is a <code>ConfigError</code> constructor call. The lint never executes module code. The lint reports failures as <code>predicate-type:axis-name: &lt;reason&gt;</code> with severity Critical (blocks CI).</p>
+    <p><strong>Composition with <code>gvm-hooks predicates lint --drift</code> (ADR-RA-013):</strong> the same CLI subcommand carries an additional flag activating the spec/code drift check. The two checks share the parse pass on <code>validate_config</code> (more precisely: on the <code>PredicateSchema</code> instance derived from it). One CLI invocation runs both checks when <code>--drift</code> is set; the symmetry check (L1–L3) runs unconditionally.</p>
+    <p><strong>Failure-mode policy:</strong> The lint produces <strong>blocks, not warnings</strong> — symmetry-gap shipping silently is exactly the defect class ADR-RT-015 exists to prevent. Block on any L1/L2/L3 failure. Distinguish from ADR-RA-011 (pre-commit warnings, opt-in install) by surface: ADR-RA-011 governs author-side prose; ADR-RA-012 governs framework-side predicate modules and runs in CI.</p>
+    <p><strong>Consequences:</strong> The schema mechanism's by-construction guarantee is backed by a CI invariant check. A future predicate author who hand-codes a re-guard inside <code>evaluate</code> without declaring it in the schema gets a CI fail. The lint is fast (AST walk over 6–8 small modules) and independent of the manifest tooling — it operates on framework source, not on user skills.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-013-spec-code-drift-detector">ADR-RA-013 — Spec/code drift detector for predicate manifests</h3></summary>
+    <p><strong>Status:</strong> Accepted (2026-05-23). Composes with ADR-RA-012 (<code>predicates lint</code> CLI).</p>
+    <p><strong>Context:</strong> P4-C01c pass-1 review found the chunk's prompt declared a 4-key XOR config schema; the implementation shipped a 2-key both-optional schema. Reconciled in pass-1 by amending the prompt. <strong>The gate-enforcement project — built to mechanically prevent spec/code drift — exhibited the exact failure mode it exists to prevent.</strong> The 2026-05-23 expert sweep recorded this as the highest-priority dogfood signal of the session (<code>## Recursive irony</code> forward-note). The framework's premise is that reviewer judgement should be backstopped by mechanical checks; the spec/code drift detector is the backstop for predicate-schema drift between this spec (§4) and the predicate code modules.</p>
+    <p><strong>Decision:</strong> A CI check, surfaced as <code>gvm-hooks predicates lint --drift</code>, that for each predicate module compares the schema declared by the predicate's <code>PredicateSchema</code> instance (per ADR-RT-015) against the schema documented in this spec's §4 subsection for the same predicate type. The check reads §4's TOML config-schema fenced blocks (the canonical authored form, per rule 16 single-source contracts — <code>feedback_single_source_contracts</code>) and asserts:</p>
+    <ul>
+      <li><strong>Check D1 — Accepted keys equal.</strong> The set of TOML keys in §4's fenced block MUST equal the schema's accepted-keys set (<code>SCHEMA.required_keys | SCHEMA.optional_keys</code>). Extra keys on either side → fail; the report names the offending key and the divergent side.</li>
+      <li><strong>Check D2 — Required-vs-optional alignment.</strong> A §4 fenced-block key annotated <code># required</code> (or <code># required: &lt;prose&gt;</code> — colon-tolerant) MUST appear in <code>SCHEMA.required_keys</code>; <code># optional</code> (or <code># optional: &lt;prose&gt;</code>) MUST appear in <code>SCHEMA.optional_keys</code>. <strong>Annotation grammar:</strong> <code>^\s*#\s*(required|optional)\b(:.*)?$</code> — bare keyword, optionally followed by a colon and free-form prose. The parser is colon-tolerant; existing §4.1 <code>tool-sequence</code> annotations (which use the <code># required: &lt;prose&gt;</code> colon form) are valid without normalisation.</li>
+      <li><strong>D2 launch precondition:</strong> §4 schemas that carry no <code># required</code> / <code># optional</code> annotations on ANY key skip D2 silently for that predicate, with a one-line stderr note <code>D2 skipped for &lt;predicate&gt;: no annotations in §4 fenced block</code>. The skip is intentional — D2 is opt-in per predicate. Authors who want D2 coverage annotate §4 progressively. D2 activates per predicate as soon as any §4.x fenced-block key carries a <code># required</code> / <code># optional</code> trailing comment. The set of D2-active predicates is surfaced as the complement of the <code>D2 skipped for: ...</code> stderr line on every <code>predicates lint --drift</code> run; that CLI output is the single source of truth, not this prose.</li>
+    </ul>
+    <p>The check intentionally does not assert type-equality between spec prose and code (TOML types in prose are inherently ambiguous beyond key shape). Type contracts are owned by the schema; the spec prose names the type informally.</p>
+    <p><strong>Composition with ADR-RA-012:</strong> the symmetry check (L1–L3) and the drift check (D1–D2) share the AST parse of each predicate module. One pass over the source produces both reports. The <code>--drift</code> flag is opt-in for two reasons: (1) it adds spec-file IO that the pure symmetry check does not need, and (2) drift can be temporarily expected during a chunk where spec and code are migrating together — the <code>--drift</code> flag is omitted in that chunk's CI pin, with a Changelog row recording the deliberate skip. <strong>CI-pin location:</strong> the project's CI configuration (Makefile or CI YAML — currently neither is in scope; the convention will be fixed when P4-C01f wires the lint into CI). Until CI lands, the convention is documented and the flag toggle is manual.</p>
+    <p><strong>Failure-mode policy:</strong> The drift check produces <strong>blocks when <code>--drift</code> is set, suppressed otherwise</strong> — when active, drift is a class of bug, not a warning candidate. The opt-in flag is the consent mechanism (per <code>feedback_no_silent_allows</code>: every exit-0 path has prior explicit user config).</p>
+    <p><strong>Consequences:</strong> Spec §4 and the predicate code modules are kept in lock-step mechanically when CI activates <code>--drift</code>. The recursive-irony defect class is closed by construction. Future predicates added to §4 must ship a matching <code>PredicateSchema</code>; future schema changes must update §4. The single-source authority remains the schema (per <code>feedback_specs_avoid_implementation</code> and <code>feedback_single_source_contracts</code>); §4 is the human-readable mirror that the drift check validates.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ra-014-parallel-dispatch-first-fire-exemption">ADR-RA-014 — <code>parallel-dispatch</code>: first-fire-of-session exemption + project-local scope</h3></summary>
+    <p><strong>Status:</strong> Accepted (2026-06-01). Closes forward-notes §P41-C04 ("Revisit globalising <code>expect-parallel-agent-dispatch</code>") and supersedes that note's premise that globalisation was blocked only by first-fire warn noise.</p>
+    <p><strong>Context.</strong> The <code>parallel-dispatch</code> predicate (§4.5) warns when a <code>PreToolUse:Agent</code> fire observes a cluster of fewer than <code>min_concurrent_agents</code> in-window Agent records (self + prior). Two problems surfaced when the live dogfood rule <code>expect-parallel-agent-dispatch</code> was considered for promotion into the framework-shipped global manifest (runtime-substrate ADR-RT-018):</p>
+    <ol>
+      <li><strong>First-fire-of-batch warn (a correctness defect).</strong> At PreToolUse time the currently-firing event's record is not yet written (ADR-RT-001), and the FIRST member of a legitimate parallel batch cannot observe its siblings — they have not written their records yet either. The first member of a real three-agent panel therefore sees <code>cluster_size = 1</code>, identical to a lone dispatch, and warns. Asserting <code>cluster ≥ min_concurrent</code> on the session's first Agent dispatch is structurally unsatisfiable on a legitimate batch.</li>
+      <li><strong>Globalisation is unsound on two independent grounds.</strong>
+        <ul>
+          <li><em>Premise-not-universal (Brooks — conceptual integrity).</em> "Agent dispatch ought to be parallel" is the contract of panel-dispatch skills only (<code>/gvm-code-review</code>, <code>/gvm-design-review</code>, <code>/gvm-doc-review</code> — Hard Gate 1 in each). It is false for solo task agents and for <code>/gvm-build</code>'s per-pass review loop, which dispatch single agents by design. A rule in the global manifest would assert, plugin-wide, a premise that holds in a minority of dispatch contexts.</li>
+          <li><em>cwd-scope ≠ running-skill (mechanical).</em> <code>skill_id</code> is resolved from the cwd-enclosing skill folder (dispatch stage 2 / ADR-RT-018:787), not from the skill that is executing; the host payload exposes no running-skill signal. A rule placed in a panel skill's own <code>SKILL.rules.toml</code> therefore fires only when cwd is inside that skill folder (i.e. when the skill's source is being edited), never when the skill RUNS against another project. No scope axis means "while a panel skill executes." The only context in which the parallel premise reliably holds is a project the operator has deliberately opted in as panel-dispatch territory.</li>
+        </ul>
+      </li>
+    </ol>
+    <p><strong>Decision.</strong></p>
+    <ol>
+      <li><strong>First-fire-of-session exemption.</strong> When the predicate observes no prior <code>PreToolUse:Agent</code> record for the current <code>session_id</code>, it returns a passing result with <code>pass_kind = "vacuous"</code> (cross-cutting §4.3 — <strong>no enum change</strong>) and a <code>reason</code> naming the exemption, instead of a deficit warn. <code>vacuous</code> is the exact existing category: the predicate's precondition — an observable batch to cluster against — has not materialised, identical in kind to a <code>tool-sequence</code> predicate firing against an event outside its window. The exemption is recorded in the audit (no silent pass — <code>feedback_no_silent_allows</code>). The cluster is still asserted on the 2nd…Nth members, which can observe it. The implementation lives in <code>gvm_hooks/predicates/parallel_dispatch.py</code> (the predicate already counts prior in-session Agent records via <code>prior_agent_records_in_session</code>; the exemption is the zero-prior branch).</li>
+      <li><strong>The rule stays project-local.</strong> <code>expect-parallel-agent-dispatch</code> is NOT migrated to the global manifest and is NOT relocated to any skill folder's manifest. It remains in <code>gate-enforcement/SKILL.rules.toml</code>, where the project is a deliberate panel-dispatch opt-in. Operators extend the rule to another project only by adding it to that project's manifest — an explicit per-project consent (ADR-RT-008b: no implicit-allow / no implicit-enforce).</li>
+      <li><strong>Residual false-positive, bounded and accepted.</strong> A 2nd-or-later SOLO dispatch in a session (e.g. a sequential review loop) still warns. Under the project-local opt-in this is acceptable: the operator carries the rule only where Agent dispatches are expected to be parallel panels. A general-purpose project that mixes panel and solo dispatch must not carry the rule. The exemption fixes the structurally-unsatisfiable case (first member); it deliberately does NOT suppress all solo dispatches, which would empty the rule of signal.</li>
+    </ol>
+    <p><strong>Consequences.</strong></p>
+    <ul>
+      <li>No <code>pass_kind</code> enum change, no schema bump, no new predicate or event kind. The cross-cutting §4.3 enum (<code>active</code> | <code>vacuous</code>) and the runtime cap-and-collapse priority ordering (runtime-substrate §4.4) are unchanged — first-fire passes fold into the existing <code>vacuous</code> (priority-0) category.</li>
+      <li><strong>The rule is empirically near-dormant.</strong> Across 414 <code>PreToolUse:Agent</code> records in the live audit log it has produced zero pass/warn/block (only <code>registered-no-match</code> tracer records) — the cwd ∩ Agent-dispatch intersection is narrow. This refinement is therefore correctness-oriented (do not warn on a legitimate panel's first member when the rule does fire), not noise reduction for an observed problem.</li>
+      <li><strong>Promotion to <code>block</code> stays out of scope.</strong> The residual 2nd-solo warn and the premise-locality mean a <code>block</code> enforcement would still mis-fire on legitimate solo dispatch; the ADR-RT-017 <code>surface_ready</code> guard would also gate it. The rule remains warn-mode.</li>
+      <li><strong>Forward-note §P41-C04 is closed</strong>, not deferred — globalisation is rejected, not pending a future refinement.</li>
+    </ul>
+    <p><strong>Options considered.</strong></p>
+    <ul>
+      <li><em>Migrate to global with documented accepted false-positives</em> — rejected: warns on legitimate solo/sequential dispatch across every project; dilutes the framework's warn signal platform-wide (the cost the forward note itself feared).</li>
+      <li><em>Relocate to the three panel skills' manifests</em> — rejected: mechanically cannot fire for the target case (cwd-scope ≠ running-skill).</li>
+      <li><em>Exempt all <code>cluster_size == 1</code> (full solo tolerance)</em> — rejected: empties the rule of signal (it would never warn), defeating the phantom-gate purpose.</li>
+      <li><em>Add a dedicated <code>first-fire-exempt</code> pass_kind</em> — rejected: a needless enum extension; the case is semantically <code>vacuous</code> already.</li>
+    </ul>
+  </details>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="4-predicate-library-config-schemas">4. Predicate Library — Config Schemas</h2>
+
+  <p>Each subsection defines the <code>[rules.predicate.config]</code> schema for one built-in type. All schemas are TOML-native (string, integer, boolean, array, inline table). No JSON Schema dependency.</p>
+
+  <h3 id="4-1-tool-sequence">4.1 <code>tool-sequence</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+after_tool = "Read"                           # required: tool name
+after_arg_match = { path_regex = "..." }      # optional: tool args predicate
+within_next_n_calls = 5                       # required: integer ≥ 1
+expected_tool = "Bash"                        # optional: required follow-up tool
+expected_command_match = { command_regex = "..." }  # optional: follow-up tool args</code></pre>
+
+  <p>Semantics: the predicate consults the audit log (via <code>audit.query.iter_records(event.audit_path, session_id=event.session_id)</code>) for prior records matching <code>after_tool</code> with the configured args. For each match within the last <code>within_next_n_calls</code> calls, the predicate searches the same session's subsequent records for a tool invocation matching <code>expected_tool</code> + <code>expected_command_match</code>. The runtime is stateless per fire (fresh process per call — ADR-RT-001); the audit log IS the scoreboard. The predicate passes on a <code>Stop</code> event (or on the Nth subsequent <code>PreToolUse</code> if <code>within_next_n_calls</code> is <code>1</code>) iff the expected follow-up appeared within the window.</p>
+
+  <p>Validation: <code>after_tool</code> and (if present) <code>expected_tool</code> must be in the host adapter's recognised tool list.</p>
+
+  <h3 id="4-2-side-effect">4.2 <code>side-effect</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+after_tool = "Write"                         # required: CanonicalEvent.tool to gate on
+target_path_from_arg = "file_path"           # required: CanonicalEvent.args key holding the target path
+expected_change = "created"                  # required: "created" | "modified" | "deleted"
+within_seconds = 5                           # required: mtime/ctime window in seconds (int ≥ 1)</code></pre>
+
+  <p>Semantics (DR4-C15 redesign — stateless-compatible):</p>
+
+  <p>The predicate fires on <code>PostToolUse:&lt;after_tool&gt;</code> events. It does NOT need a "before" snapshot because it can decide from PostToolUse-time observations alone:</p>
+
+  <ul>
+    <li><strong><code>created</code>:</strong> the target path exists at PostToolUse time AND its <code>os.stat().st_ctime</code> is within <code>within_seconds</code> of <code>event.session_start_ts</code> (parsed as ISO-8601 UTC to a POSIX epoch float via <code>datetime.fromisoformat(event.session_start_ts.rstrip("Z")).replace(tzinfo=timezone.utc).timestamp()</code> — <code>datetime</code> is permitted in predicate code via ADR-RT-008's <code>datetime</code>-allowed exception when called only on a string literal from <code>CanonicalEvent</code>). Pass iff both conditions hold. The <code>session_start_ts</code> field (cross-cutting §4.1 / runtime-substrate ADR-RT-003) is the stable session anchor; predicates never call <code>time.*</code> themselves (the lint forbids it).</li>
+    <li><strong><code>modified</code>:</strong> the target path exists AND its <code>os.stat().st_mtime</code> is at or after the <code>session_start_ts</code> epoch value (computed as above). Pass iff both hold. <code>within_seconds</code> in this case is interpreted relative to session start, not absolute current time — a file modified at any point during the session counts.</li>
+    <li><strong><code>deleted</code>:</strong> the target path does NOT exist at PostToolUse time. Pass iff true. (Note: <code>within_seconds</code> doesn't apply to deletion — the absence is the observation.)</li>
+  </ul>
+
+  <p>The previous "hash before AND after" design assumed cross-fire state that the stateless per-fire runtime cannot provide. The mtime-window check is functionally equivalent for the common cases (a tool ran, changed a file at approximately this moment) without requiring baseline-state infrastructure scoped to tail-checks (which is for <code>[[tail_check]]</code> blocks at Stop, not per-fire predicates).</p>
+
+  <p><strong>Limitation honestly named:</strong> the mtime-window check cannot detect "the tool wrote the file then immediately reverted it"; in that case both ctime and mtime are recent but the content matches the prior state. For audit-level scrutiny that fine-grained, use a <code>tail_check</code> (cross-skill-contracts ADR-CS-001) with the <code>content-shape</code> assertion at Stop instead.</p>
+
+  <h3 id="4-3-artefact-existence">4.3 <code>artefact-existence</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+must_exist = true                            # required: true | false
+# Path form (exactly one of path / path_glob / path_in_payload — ADR-RA-007):
+path = "specs/architecture-overview.md"
+path_glob = "specs/*.md"
+path_in_payload = "tool_input.file_path"</code></pre>
+
+  <p>Used to assert that a pipeline-stage artefact has been produced (or absent until a stage runs). Pure file-stat check; fast. <code>path_in_payload</code> form (P4-C03 Slice H) resolves the dotted-key leaf against <code>event.args</code> per ADR-RA-007 — when the named arg is absent or empty, the predicate emits a vacuous pass under <code>must_exist=true</code> and an active pass under <code>must_exist=false</code> (mirrors <code>content-shape</code> semantics).</p>
+
+  <h3 id="4-4-content-shape">4.4 <code>content-shape</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+on_missing_file = "fail"                     # required: "fail" | "skip"
+# Path form (exactly one of — ADR-RA-007):
+path = "SKILL.md"
+path_glob = "docs/*.md"
+path_in_payload = "tool_input.file_path"
+# Assertion (exactly one of):
+must_match_regex = "## Hard Gates"
+must_contain = "Hard Gates"
+must_be_valid_json = true
+must_be_valid_toml = true</code></pre>
+
+  <p>Reads the file (max 1 MiB to bound latency), evaluates the named assertion. <code>must_be_valid_json</code> parses; <code>must_match_regex</code> is <code>re.search</code> not <code>re.fullmatch</code>.</p>
+
+  <h3 id="4-5-parallel-dispatch">4.5 <code>parallel-dispatch</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+min_concurrent_agents = 2
+within_n_calls = 1                           # 1 = same Agent batch</code></pre>
+
+  <p><strong>First-fire-of-session exemption (ADR-RA-014).</strong> The session's first <code>PreToolUse:Agent</code> fire cannot observe its batch siblings (their records are not yet written — ADR-RT-001), so it passes as <code>vacuous</code> (cross-cutting §4.3) rather than warning on the structurally-unsatisfiable <code>cluster_size = 1</code>; the cluster is still asserted on the 2nd…Nth members. The rule that uses this predicate (<code>expect-parallel-agent-dispatch</code>) is deliberately <strong>project-local</strong>, not global — see ADR-RA-014 for the scope rationale (the parallel premise holds only for panel-dispatch contexts, and <code>skill_id</code> is cwd-derived, not running-skill-derived).</p>
+
+  <p>Watches <code>PreToolUse:Agent</code> events. The runtime's audit-log query (<code>audit.query.iter_records</code>) reveals whether multiple Agent invocations were dispatched in one batch. <strong>Detection rule (DR6-IM-D-22 — cross-process clock fix):</strong> <code>monotonic_ns</code> is per-process and not comparable across hook fires (each fire is a fresh process with its own monotonic origin per ADR-RT-001). The predicate compares wall-clock <code>ts</code> strings instead: two <code>PreToolUse:Agent</code> records are "same batch" iff they share <code>session_id</code> AND their <code>ts</code> ISO-8601 strings differ by less than the configured window. The comparison parses both <code>ts</code> values via <code>datetime.fromisoformat</code> (permitted under ADR-RT-008 string-parser carve-out) and computes the absolute delta in milliseconds. The threshold is operator-settable via <code>~/.claude/gvm/config.toml</code> key <code>[predicates] parallel_dispatch_batch_window_ms</code>, default 100. Empirically: Claude Code dispatches multiple Agent calls in one tool-call batch within ~10ms of each other; 100ms is comfortably above wall-clock skew between concurrent host writes while well below human-perceptible latency. The wall-clock path tolerates the same ~60s skew bound documented in observability ADR-OB-002 tail-window optimisation.</p>
+
+  <h3 id="4-6-paired-file">4.6 <code>paired-file</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+primary_path_arg = "file_path"               # required: CanonicalEvent.args key holding the path
+primary_suffix = ".md"                       # required: anchor suffix (must start with ".")
+pair_suffix = ".html"                        # required: expected companion suffix (must differ from primary)
+within_next_n_writes = 3                     # required: int ≥ 1, window counted in Write records only
+primary_path_glob = "specs/*.md"             # optional: fnmatch-style filter; when set, anchor must also match (AND, not OR)</code></pre>
+
+  <p>When a Write with <code>primary_suffix</code> fires, the predicate records the path and expects a corresponding Write to the same stem with <code>pair_suffix</code> within the window. The optional <code>primary_path_glob</code> scopes which paths qualify as anchors — without it, every <code>.md</code> write in the session is an anchor; with it, only paths matching the glob (e.g. <code>specs/*.md</code>) count, so handovers / prompts / unrelated <code>.md</code> files in the same session are silently ignored.</p>
+
+  <h3 id="4-7-citation-extraction">4.7 <code>citation-extraction</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+# Path form (exactly one of — ADR-RA-007):
+path = "skill.md"
+path_glob = "skills/*.md"
+path_in_payload = "tool_input.file_path"
+citation_pattern = "\\*\\*([A-Z][\\w. &'-]+)\\*\\*"  # capture group 1 = expert name
+allowed_expert_roster_path = "~/.claude/skills/gvm-design-system/references"
+resolver_scripts_dir = "~/.claude/skills/gvm-design-system/scripts"
+expected_log_command_match = { command_regex = "log-expert\\.py.*--name=${captured}" }
+within_next_n_calls = 50</code></pre>
+
+  <p>Scans the file for citations. For each citation captured by the regex, the predicate resolves the captured form against the registered roster (via <code>_citation_resolver.resolve</code>) and asserts that within the window a <code>Bash</code> tool call invoked <code>log-expert.py</code> with the resolved canonical name. This is the activation-tracking rule type (shared rule 1) — the original motivating use case for the framework.</p>
+
+  <p><strong>Config schema:</strong></p>
+
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>path</code> / <code>path_glob</code> / <code>path_in_payload</code></td><td>str</td><td>exactly one</td><td>The source file(s) to scan. Three forms per ADR-RA-007.</td></tr>
+      <tr><td><code>citation_pattern</code></td><td>str (regex)</td><td>yes</td><td>The citation match pattern. MUST define exactly one capture group; the captured text is the citation form (e.g. <code>Fowler</code>).</td></tr>
+      <tr><td><code>allowed_expert_roster_path</code></td><td>str (dir path)</td><td>yes</td><td>Directory containing roster <code>.md</code> files (architecture/ domain/ industry/ stack/). Walked recursively.</td></tr>
+      <tr><td><code>resolver_scripts_dir</code></td><td>str (dir path)</td><td>yes</td><td>Directory containing the canonical <code>_roster_parser.py</code> + <code>_citation_resolver.py</code> modules. Imported lazily on first <code>evaluate</code> call (mirrors P35-C01 <code>roster-validation</code>'s ADR-402 cross-tree-import pattern).</td></tr>
+      <tr><td><code>expected_log_command_match.command_regex</code></td><td>str (regex template)</td><td>yes</td><td>Per-citation Bash-command search pattern. MUST contain the <code>${captured}</code> substitution token; without it the per-citation check degrades to a fixed single-expert filter and <code>validate_config</code> rejects.</td></tr>
+      <tr><td><code>within_next_n_calls</code></td><td>int ≥ 1</td><td>yes</td><td>Upper bound on session-record search scope. See "Window semantics" below.</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Resolution semantics.</strong> For each citation match in the source file, the predicate calls <code>_citation_resolver.resolve(captured, citation_index)</code> where <code>citation_index</code> is built once per (roster_root, mtime) by walking <code>*.md</code> files under <code>allowed_expert_roster_path</code>, calling <code>_roster_parser.parse</code> on each, and feeding all entries to <code>_citation_resolver.build_index</code>. Three resolution outcomes:</p>
+
+  <ul>
+    <li><code>outcome="resolved"</code> — the captured form maps to exactly one canonical roster entry. The canonical name is used for the audit-log search (see Interpolation contract).</li>
+    <li><code>outcome="unregistered"</code> — the captured form matches no roster <code>citation-aliases</code> entry. The predicate returns <code>passed=False</code> with reason naming the citation.</li>
+    <li><code>outcome="ambiguous"</code> — the captured form maps to multiple canonicals and ADR-203 disambiguation could not select one. <code>passed=False</code>; tracking activation against an ambiguous name is undefined.</li>
+  </ul>
+
+  <p><strong>Interpolation contract.</strong> The <code>${captured}</code> token in <code>expected_log_command_match.command_regex</code> is a substitution placeholder, NOT a regex literal — it is replaced BEFORE the per-citation regex is compiled. Authors MUST NOT escape it as <code>\$\{captured\}</code>; the literal 11-character form <code>${captured}</code> is the substitution sigil.</p>
+
+  <table>
+    <thead><tr><th>Property</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Accepted tokens</td><td><code>${captured}</code> only (no <code>${capture_group_N}</code> or other forms in v1).</td></tr>
+      <tr><td>Substitution value</td><td>The RESOLVED CANONICAL NAME of the citation (<code>re.escape</code>d), NOT the raw captured alias. Citations in prose use short forms (<code>**Fowler**</code>); activation logs record by canonical name (<code>log-expert.py --name="Martin Fowler"</code>); the roster's <code>citation-aliases</code> field is the bridge. The captured form is used only as the resolver lookup key.</td></tr>
+      <tr><td>Substitution point</td><td>Inside <code>evaluate</code>, AFTER scanning the source file for citation matches AND AFTER resolving each citation to a canonical name. For each resolved citation, the predicate constructs the per-citation regex via <code>command_regex.replace("${captured}", re.escape(resolution.canonical_name))</code>. <code>re.escape</code> is mandatory — canonical names carry regex metacharacters (<code>.</code>, <code>&amp;</code>, <code>-</code>, <code>'</code>).</td></tr>
+      <tr><td>Multiple substitution sites</td><td><code>${captured}</code> may appear more than once; all occurrences are replaced with the same <code>re.escape</code>d canonical name.</td></tr>
+      <tr><td>No matches in source</td><td>If the source file produces zero citation matches, the predicate returns vacuous pass.</td></tr>
+      <tr><td>Missing <code>${captured}</code> token</td><td>If <code>command_regex</code> does not contain the substitution token, <code>validate_config</code> rejects at manifest load (<code>ConfigError(field_name="expected_log_command_match.command_regex", reason="must contain the substitution token '${captured}'…")</code>). A token-less template degrades the per-citation check to a fixed filter.</td></tr>
+      <tr><td>Absent capture group</td><td>If <code>citation_pattern</code> has no capture group, <code>validate_config</code> rejects (<code>ConfigError(field_name="citation_pattern", reason="must define exactly one capturing group")</code>).</td></tr>
+      <tr><td>Literal <code>$</code> in the command regex</td><td>If the command regex genuinely needs a literal <code>$</code> (rare — e.g. shell end-anchor), authors escape it as <code>\$</code>; <code>${captured}</code> substitution scans only for the exact 11-character token form <code>${captured}</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Window semantics.</strong> Unlike <code>tool-sequence</code> (which has an in-log anchor — the <code>after_tool</code> match — and walks <code>records[i+1:i+1+window]</code>), <code>citation-extraction</code>'s trigger is a file-write event with no corresponding record in the audit log. The predicate honours <code>within_next_n_calls</code> as an <strong>upper safety cap</strong> on session records searched, applied as a tail window: when the session has more than <code>within_next_n_calls</code> records, only the most recent <code>within_next_n_calls</code> records are searched; otherwise the entire session is searched. This pins the spec's "within N calls" language without inverting "next" into "first-N" for an anchor-less predicate.</p>
+
+  <h3 id="4-8-roster-validation">4.8 <code>roster-validation</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+resolver_scripts_dir = "~/.claude/skills/gvm-design-system/scripts"
+roster_root = "~/.claude/skills/gvm-design-system/references"
+roster_globs = ["architecture/*.md", "domain/*.md", "stack/*.md"]</code></pre>
+
+  <p>Walks the roster <code>.md</code> files under <code>roster_root</code> matching <code>roster_globs</code>, parses each via <code>_roster_parser.parse</code> (lazy-imported from <code>resolver_scripts_dir</code>), and asserts the resulting roster index passes structural validation (no ambiguous canonical names, no orphan citation-aliases, no malformed entries). Companion gate to <code>citation-extraction</code> — the lookup table the resolver depends on.</p>
+
+  <h3 id="4-9-session-presence">4.9 <code>session-presence</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+anchor_tool = "Write"                        # required: tool name that anchors the search
+expected_tool = "Bash"                       # required: tool that must appear in the same session
+anchor_arg_match = { path_regex = "..." }    # optional: anchor-tool args predicate
+expected_command_match = { command_regex = "..." }  # optional: expected-tool args predicate</code></pre>
+
+  <p>Asserts that within the current session, at least one <code>anchor_tool</code> invocation matching <code>anchor_arg_match</code> exists AND at least one <code>expected_tool</code> invocation matching <code>expected_command_match</code> exists. Unlike <code>tool-sequence</code>, this predicate has no ordering or call-window constraint — it is a presence check across the session as a whole.</p>
+
+  <h3 id="4-10-triage-bypass">4.10 <code>triage-bypass</code></h3>
+
+  <pre><code class="language-toml">[rules.predicate.config]
+finding_marker_regex = "\\[(Critical|Important)\\]"
+disposition_marker_regex = "\\b(fix|defer|dismiss)\\b"
+require_ask_user_question_between = true
+# Optional refinements (P4-C08b):
+path_denylist = ["build/prompts/**", "specs/**"]
+finding_marker_proximity_regex = "Severity:|File:Line"
+proximity_window_chars = 200</code></pre>
+
+  <!-- HG7-EX-KEEP: schema-illustration regex values, not implementation —
+  keep the literal regex examples so authors can copy-paste a working
+  rule. -->
+
+  <p>For shared rule 28 enforcement. When a file is written containing a <code>finding_marker_regex</code> match, the predicate asserts that between that write and any subsequent file write containing <code>disposition_marker_regex</code>, an <code>AskUserQuestion</code> tool call occurred.</p>
+
+  <p><strong>Config fields:</strong></p>
+
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Default</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>finding_marker_regex</code></td>
+        <td>string (regex)</td>
+        <td>yes</td>
+        <td>—</td>
+        <td>Matches finding markers in written content. Author SHOULD use bracket-anchored shape (<code>\\[(Critical|Important)\\]</code>) to avoid matching the bare word <em>critical</em> in ordinary prose.</td>
+      </tr>
+      <tr>
+        <td><code>disposition_marker_regex</code></td>
+        <td>string (regex)</td>
+        <td>yes</td>
+        <td>—</td>
+        <td>Matches disposition tokens in written content. Author MUST use word-anchored form (<code>\\b(fix|defer|dismiss)\\b</code>); the unanchored alternation matches inside <code>prefix</code>, <code>fixing</code>, <code>unfixable</code>, etc. and produces false-positive fires on ordinary prose. The earlier draft of this section showed the unanchored form; that draft is superseded (P4-C08b).</td>
+      </tr>
+      <tr>
+        <td><code>require_ask_user_question_between</code></td>
+        <td>boolean</td>
+        <td>yes</td>
+        <td>—</td>
+        <td>When <code>true</code>, an intervening <code>AskUserQuestion</code> record between finding-write and disposition-write satisfies the predicate.</td>
+      </tr>
+      <tr>
+        <td><code>path_denylist</code></td>
+        <td>list[string] (glob)</td>
+        <td>no</td>
+        <td><code>[]</code></td>
+        <td>Path globs (POSIX-form, relative to skill root) whose writes are EXCLUDED from finding-marker scanning. The triage-bypass contract enforces shared rule 28 on <strong>review reports being acted on</strong>, not on documentation that references findings as literal data. Writes to chunk prompts (<code>build/prompts/**</code>), specs (<code>specs/**</code>), or other process documentation legitimately contain severity tokens as documentation, not as findings staged for fix-or-defer. Excluding those paths is the structural fix; the alternative (matching <code>Severity:</code> adjacency) is a heuristic that the optional <code>finding_marker_proximity_regex</code> field provides as belt-and-braces. Both fields compose — a finding marker is counted only when (a) its containing write's path is NOT in <code>path_denylist</code> AND (b) <code>finding_marker_proximity_regex</code> is unset OR a proximity match occurs within <code>proximity_window_chars</code> of the finding-marker match. Brooks single-concept-single-name: a "finding being acted on" is identified by the producing artefact's path, not by substring presence anywhere in the session.</td>
+      </tr>
+      <tr>
+        <td><code>finding_marker_proximity_regex</code></td>
+        <td>string (regex) | null</td>
+        <td>no</td>
+        <td><code>null</code></td>
+        <td>When set, tightens the finding-marker match: a finding is counted only when the proximity pattern matches within <code>proximity_window_chars</code> of the finding-marker match (either direction). The intent is to require structural review-report shape — e.g. a <code>Severity:</code> line or a <code>File:Line</code> pointer near the bracket-token. When <code>null</code> (default), no proximity constraint is applied; the path-denylist alone governs scope.</td>
+      </tr>
+      <tr>
+        <td><code>proximity_window_chars</code></td>
+        <td>integer</td>
+        <td>no</td>
+        <td><code>200</code></td>
+        <td>Window (in characters) for the <code>finding_marker_proximity_regex</code> match. Only consulted when <code>finding_marker_proximity_regex</code> is non-null.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Refinement rationale (P4-C08b — Brooks + Fagan).</strong> The original schema (<code>finding_marker_regex</code> + <code>disposition_marker_regex</code> + <code>require_ask_user_question_between</code>) treats every Write event as in-scope and matches by substring. Live dogfood (P7-C09 build + code-review-012 session, both 2026-05-25) observed two consecutive false-positive fires on chunk prompts and AskUserQuestion option labels that contain severity tokens as documentation. The structural fix is path-scoping (rule-29 single-source-of-truth: "in-scope for triage-bypass" = "this artefact is a review report being acted on", encoded by path); the optional proximity constraint is the secondary tightening. Both default to permissive so existing manifests (P4-C08 Slice G live rule) remain backward-compatible — authors opt in.</p>
+
+  <p><strong>Per-skill default recommendation (rule-authoring guidance).</strong> Skill authors writing a fresh <code>triage-bypass</code> rule SHOULD set <code>path_denylist = ["build/prompts/**", "specs/**"]</code> and leave <code>finding_marker_proximity_regex</code> null unless the skill's review reports have a distinctive shape worth pinning. The framework's own Slice G manifest entry adopts this default — see <code>SKILL.rules.toml</code> after P4-C08b lands.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="5-api-boundary-contracts">5. API Boundary Contracts</h2>
+
+  <h3 id="5-1-manifest-load-api">5.1 Manifest load API</h3>
+
+  <p>The manifest loader is the <code>load</code> callable in <code>gvm_hooks/manifest.py</code>. It takes a skill path, loads and validates <code>SKILL.rules.toml</code>, and returns a <code>RuleManifest</code> value (the dataclass defined in <code>cross-cutting.md</code> §4.1). On any validation failure it raises <code>ManifestError</code>. Caller: <code>runtime.dispatch</code> stage 4.</p>
+
+  <h3 id="5-2-predicate-module-contract">5.2 Predicate module contract</h3>
+
+  <p>Each predicate module under <code>gvm_hooks/predicates/</code> (and every <code>custom:&lt;dotted.path&gt;</code> module) exports two callables:</p>
+
+  <ul>
+    <li><code>evaluate</code> — takes a <code>CanonicalEvent</code> and a config mapping; returns a <code>PredicateResult</code>. Pure function. MUST satisfy the AST lint defined in <code>runtime-substrate.md</code> ADR-RT-008 (the authoritative forbidden-symbol list — forbidden imports, attribute accesses, and call nodes). See ADR-RT-004 for the broader signature contract; ADR-RT-008 for the exact lint rules.</li>
+    <li><code>validate_config</code> — takes a config mapping; returns <code>None</code>. Raises <code>ConfigError</code> if the config is malformed. Called once per rule at manifest load.</li>
+  </ul>
+
+  <p>Exact type annotations and the canonical function signature live in <code>gvm_hooks/predicates/_protocol.py</code>. Custom predicates are checked at load time via <code>inspect.signature</code> against that protocol (per ADR-RA-006 step 3).</p>
+
+  <h3 id="5-3-manifest-example-full">5.3 Manifest example — full</h3>
+
+  <pre><code class="language-toml">schema_version = 1
+description = "Activation-tracking rule for gvm-design-system skill"
+
+[[rules]]
+name = "experts-logged-after-shared-rules-read"
+event = "Stop"
+enforcement = "block"
+on_error = "fail-closed"
+description = "Every expert cited in a markdown file written this session must be log-expert.py'd"
+
+  [rules.predicate]
+  type = "citation-extraction"
+    [rules.predicate.config]
+    path_glob = "**/*.md"
+    citation_pattern = "\\*\\*([A-Z][\\w. &'-]+)\\*\\*"
+    allowed_expert_roster_path = "~/.claude/skills/gvm-design-system/references"
+    expected_log_command_match = { command_regex = "log-expert\\.py.*--name=\\$\\{captured\\}" }
+    within_next_n_calls = 50</code></pre>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="6-integration-points">6. Integration Points</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>With</th>
+        <th>Direction</th>
+        <th>Contract</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Author (human)</td>
+        <td>inbound (file editing)</td>
+        <td>TOML at skill root + optional custom predicate modules</td>
+      </tr>
+      <tr>
+        <td><code>runtime-substrate.md</code> (load stage)</td>
+        <td>outbound</td>
+        <td><code>RuleManifest</code> dataclass</td>
+      </tr>
+      <tr>
+        <td><code>runtime-substrate.md</code> (predicate dispatch)</td>
+        <td>outbound</td>
+        <td>predicate module's <code>evaluate()</code> call</td>
+      </tr>
+      <tr>
+        <td><code>observability.md</code> (audit-log query)</td>
+        <td>inbound (read)</td>
+        <td>predicate uses <code>audit.query</code> to look up prior records</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="7-error-handling--edge-cases">7. Error Handling &amp; Edge Cases</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Scenario</th>
+        <th>Behaviour</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Unknown predicate type string</td>
+        <td>Stage 4 BLOCK with "unknown predicate type '&lt;x&gt;' (known: 8 built-ins or `custom:&lt;path&gt;`)"</td>
+      </tr>
+      <tr>
+        <td>Predicate config field missing</td>
+        <td>Stage 4 BLOCK; <code>validate_config</code> reports field name</td>
+      </tr>
+      <tr>
+        <td>Predicate config field wrong type</td>
+        <td>Stage 4 BLOCK; report expected vs got</td>
+      </tr>
+      <tr>
+        <td>Custom predicate module imports forbidden symbol</td>
+        <td>Stage 4 BLOCK; AST lint reports file:line + symbol</td>
+      </tr>
+      <tr>
+        <td>Custom predicate signature mismatch</td>
+        <td>Stage 4 BLOCK; report expected vs got parameters</td>
+      </tr>
+      <tr>
+        <td>Empty manifest (zero <code>[[rules]]</code>)</td>
+        <td>Stage 4 BLOCK; suggest <code>SKILL.no-rules</code> marker if intentional</td>
+      </tr>
+      <tr>
+        <td><code>schema_version</code> missing</td>
+        <td>Stage 4 BLOCK; explicit message</td>
+      </tr>
+      <tr>
+        <td><code>schema_version</code> unsupported</td>
+        <td>Stage 4 BLOCK; lists supported versions</td>
+      </tr>
+      <tr>
+        <td>Glob pattern attempts traversal outside skill dir</td>
+        <td>Stage 4 BLOCK; reject <code>..</code> in path or path_glob</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="8-testing-strategy">8. Testing Strategy</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Concern</th>
+        <th>Tests</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Manifest schema happy path</td>
+        <td>TC-GE-14-*</td>
+      </tr>
+      <tr>
+        <td>Schema validation: missing required field</td>
+        <td>TC-GE-15-*</td>
+      </tr>
+      <tr>
+        <td>Schema versioning: unknown version rejected</td>
+        <td>TC-GE-18-*</td>
+      </tr>
+      <tr>
+        <td>Each built-in predicate (config validation)</td>
+        <td>TC-GE-7-01..08</td>
+      </tr>
+      <tr>
+        <td>Each built-in predicate (evaluation happy path)</td>
+        <td>TC-GE-7-01..08</td>
+      </tr>
+      <tr>
+        <td>Custom predicate happy path</td>
+        <td>TC-GE-10-01</td>
+      </tr>
+      <tr>
+        <td>Custom predicate signature mismatch</td>
+        <td>TC-GE-23-*</td>
+      </tr>
+      <tr>
+        <td>Path-glob expansion</td>
+        <td>TC-GE-22-*</td>
+      </tr>
+      <tr>
+        <td>SKILL.no-rules marker recognition</td>
+        <td>TC-GE-N6-*</td>
+      </tr>
+      <tr>
+        <td>Hand-edit reload (no generator path)</td>
+        <td>TC-GE-N6-*</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="changelog">Changelog</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Change</th>
+        <th>Rationale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>2026-06-01</td>
+        <td><strong>ADR-RA-014 added — <code>parallel-dispatch</code> first-fire-of-session exemption + project-local scope.</strong> The session's first <code>PreToolUse:Agent</code> fire passes as <code>vacuous</code> (no <code>pass_kind</code> enum change) rather than warning on the structurally-unsatisfiable <code>cluster_size = 1</code>; the cluster is still asserted on later batch members. §4.5 prose updated. The ADR also records that <code>expect-parallel-agent-dispatch</code> is NOT globalised — rejected on two grounds (premise-not-universal; cwd-scope ≠ running-skill) — and stays in <code>gate-enforcement/SKILL.rules.toml</code>. Closes forward-notes §P41-C04.</td>
+        <td><code>/gvm-tech-spec</code> session 2026-06-01, expert panel (Brooks conceptual integrity, Bass et al. detection trade-off, Keeling ASR, Fairbanks risk, Hunt &amp; Thomas single-source). Grounded in the live audit log (414 Agent dispatches, 0 pass/warn/block — the rule is near-dormant; this is a correctness fix, not noise reduction) and ADR-RT-018:787 (<code>skill_id</code> is cwd-derived).</td>
+      </tr>
+      <tr>
+        <td>2026-05-25</td>
+        <td><strong>§4.10 <code>triage-bypass</code> schema extended (P4-C08b — predicate refinement).</strong> Added optional <code>path_denylist: list[str]</code> (default <code>[]</code>), <code>finding_marker_proximity_regex: str | null</code> (default <code>null</code>), <code>proximity_window_chars: int</code> (default <code>200</code>). Fixed the disposition example to show the word-anchored form <code>\\b(fix|defer|dismiss)\\b</code> (the unanchored form matches inside <code>prefix</code>, <code>fixing</code>, <code>unfixable</code> and produces false-positive fires on ordinary prose). Backward compatible — existing manifests behave unchanged when the new fields are absent. Consumes forward-notes <code>## Predicate refinement candidates (post-P7-C09 dogfood)</code> and the §4.10 unanchored-disposition note (P4-C08-wire pass-2) — both surfaced and triaged 2026-05-25.</td>
+        <td>Two consecutive live-dogfood false-positive fires (2026-05-25, on the P7-C09 build session and the code-review-012 session) confirmed the original substring-match-anywhere semantics over-fire on process documentation. Path-scoping is the Brooks structural fix; the proximity constraint is the Fagan belt-and-braces secondary check. Both default to permissive — authors opt in.</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>§4.3 <code>artefact-existence</code> fenced block extended to list <code>path_in_payload</code> as a third path form (P4-C03 Slice H).</strong> Brings the spec into parity with the SCHEMA emitted by the predicate after P4-C03's Fowler Replace Algorithm upgrade. ADR-RA-013 drift detector caught the spec→code lag (<code>drift-extra-key-code: SCHEMA accepted_keys includes 'path_in_payload' but spec §4 fenced block does not</code>); spec edit is the canonical fix. HTML companion updated in the same commit.</td>
+        <td>Spec is the contract surface; SCHEMA derives from it (rule-authoring §4 → ADR-RT-015 PredicateSchema). When upgrading a predicate, the spec is the first deliverable, not an afterthought.</td>
+      </tr>
+      <tr>
+        <td>2026-05-23</td>
+        <td><strong>ADR-RA-012 added — <code>gvm-hooks predicates lint</code> symmetry invariant cross-check. ADR-RA-013 added — spec/code drift detector (<code>--drift</code> flag).</strong> Both compose with runtime-substrate ADR-RT-015 (<code>PredicateSchema</code>). The symmetry lint backstops ADR-RT-015's by-construction guarantee; the drift detector closes the recursive-irony defect class. Ships in chunk P4-C01f. Consumes forward-note <code>## Recursive irony — spec/code drift in the dogfood project</code> (2026-05-23).</td>
+        <td>LLM judges, mechanical code enforces (<code>project_mechanical_refactor_pattern</code>). Schema-derivation prevents the symmetry-gap; the CI invariant check catches authors who bypass the schema; the drift detector keeps §4 and the code in lock-step.</td>
+      </tr>
+      <tr>
+        <td>2026-05-14</td>
+        <td>Initial draft</td>
+        <td>Defines manifest schema, 8 built-in predicates, custom-predicate contract, SKILL.no-rules marker</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+
+</body>
+</html>

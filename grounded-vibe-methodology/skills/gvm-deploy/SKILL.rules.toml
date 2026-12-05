@@ -1,0 +1,72 @@
+schema_version = 1
+description = "Attestation rules for /gvm-deploy (GE-22 coverage). Each rule verifies a MANDATED STEP of Step 5 (Generate Release Notes and Changelog) left its mechanical trace — it does not judge release-note content, changelog wording, or the quality-gate/doc-accuracy/version-bump judgement calls made earlier in the skill (those stay with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Step 5 — RELEASE-NOTES.html (user-facing) must exist at Stop. Attests the
+# artefact was PRODUCED (must_exist = true), not that its prose is any good —
+# content-shape on a zero-match glob passes vacuously, so existence needs its
+# own artefact-existence rule or "no release notes at all" would slip through.
+[[rules]]
+name = "gvm-deploy-release-notes-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "RELEASE-NOTES.html (report exists)"
+source_section = "Step 5: Generate Release Notes and Changelog"
+description = "Step 5b attestation: at Stop, RELEASE-NOTES.html must exist. Verifies the user-facing release notes were produced; does not judge their content or design quality."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "RELEASE-NOTES.html"
+must_exist = true
+
+# Step 5 — RELEASE-NOTES.md <-> RELEASE-NOTES.html pairing (Key Rule 7: "both
+# are required"). Attests every Write to RELEASE-NOTES.md is followed by a
+# Write to its .html sibling within 20 subsequent Writes, mirroring the
+# proven specs/*.md <-> *.html paired-file shape used elsewhere in the
+# framework.
+[[rules]]
+name = "gvm-deploy-release-notes-paired"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "RELEASE-NOTES.md <-> RELEASE-NOTES.html paired surfaces"
+source_section = "Step 5: Generate Release Notes and Changelog"
+description = "Step 5b/5c attestation: every Write to RELEASE-NOTES.md must be followed by a Write to RELEASE-NOTES.html within 20 subsequent Writes. Verifies both required outputs were produced together; does not judge whether the two describe the same release accurately."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "RELEASE-NOTES.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Step 5d — CHANGELOG.md must carry a version-section heading in Keep a
+# Changelog format ("## [v{VERSION}] ..."). on_missing_file = "skip": a
+# project may not have a CHANGELOG.md yet on its very first pass through this
+# rule's window; skip rather than fail-closed on absence, matching the
+# framework's existing content-shape usage for optional-until-first-write
+# files.
+[[rules]]
+name = "gvm-deploy-changelog-has-version-section"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "CHANGELOG.md ## [version] section"
+source_section = "Step 5: Generate Release Notes and Changelog"
+description = "Step 5d attestation: CHANGELOG.md must contain a `## [` version-section heading (Keep a Changelog format). Verifies an entry was recorded; does not judge the entry's wording or completeness."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path = "CHANGELOG.md"
+must_contain = "## ["

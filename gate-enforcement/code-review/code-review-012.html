@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code Review 012 — P7-C09 tail-check orchestrator (Slice I closer)</title>
+<style>
+  body { font-family: et-book, Georgia, serif; max-width: 1080px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; line-height: 1.45; }
+  h1, h2, h3 { font-weight: 400; }
+  h1 { border-bottom: 1px solid #ccc; padding-bottom: 0.4rem; }
+  .subtitle { color: #666; font-style: italic; margin-top: -0.4rem; }
+  .verdict-box { border: 2px solid #b58900; padding: 1rem; margin: 1.5rem 0; background: #fdf6e3; }
+  .verdict-box.merge { border-color: #859900; background: #f6fbe6; }
+  .verdict-box.do-not-merge { border-color: #dc322f; background: #fdf0f0; }
+  .verdict-text { font-size: 1.2rem; font-weight: 600; margin: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f0f0f0; font-weight: 600; }
+  code { background: #f5f5f5; padding: 0.05rem 0.3rem; border-radius: 2px; font-size: 0.92em; }
+  .sev-critical { color: #dc322f; font-weight: 600; }
+  .sev-important { color: #b58900; font-weight: 600; }
+  .sev-minor { color: #268bd2; }
+  .sev-suggestion { color: #586e75; }
+  .panel-summary { background: #f9f9f9; padding: 0.8rem 1rem; border-left: 3px solid #93a1a1; margin: 0.5rem 0; }
+  .finding { margin: 1rem 0; padding: 0.6rem 1rem; border-left: 3px solid #ddd; }
+  .finding.important { border-left-color: #b58900; }
+  .finding.minor { border-left-color: #268bd2; }
+  .issue-location { font-family: monospace; font-size: 0.9em; color: #586e75; }
+  .status-open { color: #dc322f; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Code Review 012 — P7-C09 tail-check orchestrator (Slice I closer)</h1>
+<p class="subtitle">Round 13 (code review #12) — Full chunk diff <code>fb849ad~1..b7ca8e1</code>, including post-merge dogfood fixes (e26ccd1, b7ca8e1). Already converged under HG3 pass_log [(1,1),(2,0)]; this is a third independent pass requested by user.</p>
+
+<div class="verdict-box">
+  <p class="verdict-text">Verdict: Merge stands — with two Important follow-ups</p>
+  <p>The chunk is contract-clean, reference-clean, and naming-clean at R2+ strictness. The HG3 convergence record holds. Two Important findings surfaced under this third pass: (1) <strong>spec-vs-impl baseline-mapping key type drift</strong> (2-panel confirmed: B + D) — spec §5.1/§5.2 declare <code>Mapping[Path, BaselineState]</code> but the entire implementation chain uses <code>Mapping[str, BaselineState]</code> with POSIX-normalised string keys per §5.1's own DR5-I9 paragraph; the same document contradicts itself; (2) <strong>reachability/capture-trigger asymmetry</strong> — <code>_check_baseline_capture_reachability</code> admits PostToolUse-only manifests for growth-style tail-checks, but <code>_maybe_capture_baselines</code> only fires on PreToolUse, so a growth-style + PostToolUse-only manifest silently runs with no baseline (caught by Panel C only — single-panel). Neither blocks the existing merge — Slice I is exercised by acceptance + 25 unit tests and the live dogfood signal — but both want resolution before the next chunk consumes the same surface.</p>
+</div>
+
+<h2>Scope</h2>
+<table>
+  <tr><th>Range</th><td><code>fb849ad~1..b7ca8e1</code> (8 commits)</td></tr>
+  <tr><th>Chunk</th><td>P7-C09 (tail-check orchestrator, manifest schema validator, runtime dispatch wiring, Slice I dogfood activation, post-merge dogfood fixes)</td></tr>
+  <tr><th>Files changed</th><td>19 (13 in <code>gate-enforcement/</code>; 2 unrelated book/whitepaper files out of scope)</td></tr>
+  <tr><th>Key code</th><td><code>src/gvm_hooks/tail_check.py</code> (NEW, 268 LOC), <code>manifest.py</code> (+_parse_tail_checks etc.), <code>runtime.py</code> (+_maybe_capture_baselines, +_run_tail_checks), <code>_types.py</code> (+AssertionSpec, +TailCheckSpec), <code>observability/summary.py</code> (totals dict extended)</td></tr>
+  <tr><th>Tests</th><td>1 integration file (4 scenarios), 3 unit files (49 tests total); 1592 passing in current suite</td></tr>
+</table>
+
+<h2>Panel summary (round 13)</h2>
+<table>
+  <thead><tr><th>Panel</th><th>Defect class</th><th>Findings</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td>References &amp; Dependencies</td><td>0 Critical / 0 Important / 2 Minor / 1 Suggestion</td><td>Reference-clean; minor PEP 8 import ordering only</td></tr>
+    <tr><td>B</td><td>Contracts &amp; Interfaces</td><td>0 Critical / 0 Important¹ / 3 Minor</td><td>1 finding elevated to Important via cross-panel confirmation with D</td></tr>
+    <tr><td>C</td><td>Logic &amp; Completeness</td><td>0 Critical / <strong>1 Important</strong> / 5 Minor</td><td>PostToolUse reachability gap (single-panel)</td></tr>
+    <tr><td>D</td><td>Naming &amp; Spec Compliance</td><td>0 Critical / 0 Important¹ / 3 Minor</td><td>1 finding consolidated with B (Mapping[Path]→Mapping[str] drift)</td></tr>
+    <tr><td>E</td><td>Stub Detection (honesty-triad)</td><td>Deferred — mechanical assembly kwarg signature mismatch</td><td>No stubs in chunk by inspection (orchestrator fully implemented); see Methodology Notes</td></tr>
+  </tbody>
+</table>
+<p><sup>¹</sup> Cross-panel elevation: Panel B M2 + Panel D M1 = same defect surfaced from two angles → elevated to Important per process step 5 (Wohlin: multi-panel confirmation is the highest-signal escalation criterion).</p>
+
+<h2>Findings (open — pending user triage)</h2>
+
+<h3>Important</h3>
+
+<div class="finding important">
+  <p><strong>IMP-1 — Spec/impl baseline-mapping key type drift (Mapping[Path] vs Mapping[str])</strong> &nbsp; <span class="status-open">[OPEN]</span></p>
+  <p class="issue-location"><code>specs/cross-skill-contracts.md:65, §5.2 line 365</code> vs <code>src/gvm_hooks/baselines.py:68</code>, <code>runtime.py:671</code>, <code>tail_check.py:73</code></p>
+  <p><strong>Issue:</strong> §5.1 row 65 and §5.2 line 365 specify the full-mapping signature as <code>Mapping[Path, BaselineState]</code>, but the entire implementation chain (BaselineFile, dispatcher, run_all) uses <code>Mapping[str, BaselineState]</code> with POSIX-normalised relative-path keys. §5.1's own "Baseline-key path normalisation (DR5-I9)" paragraph (line 356) explicitly mandates string keys — the spec contradicts itself in the same document. A future <code>paired_files.py</code> consumer reading the type literally will key by <code>Path</code> and miss every entry.</p>
+  <p><strong>Detected by:</strong> Panel B (Kleppmann/Clements) and Panel D (Brooks) — 2-panel confirmed.</p>
+  <p><strong>Fix:</strong> Amend §5.1 row 65 and §5.2 line 365 to <code>Mapping[str, BaselineState]</code> (POSIX-form string keys) with cross-reference to the existing DR5-I9 normalisation rule. No code change. /gvm-tech-spec edit.</p>
+</div>
+
+<div class="finding important">
+  <p><strong>IMP-2 — Reachability admits PostToolUse-only manifests but capture only fires on PreToolUse</strong> &nbsp; <span class="status-open">[OPEN]</span></p>
+  <p class="issue-location"><code>src/gvm_hooks/manifest.py:365</code> (<code>_check_baseline_capture_reachability</code>) + <code>src/gvm_hooks/runtime.py:429</code> (<code>_maybe_capture_baselines</code> trigger)</p>
+  <p><strong>Issue:</strong> The reachability predicate is <code>any(not rule.event.startswith("Stop") for rule in rules)</code> — accepts both PreToolUse and PostToolUse. But <code>_maybe_capture_baselines</code> is gated on <code>event.kind == "PreToolUse"</code>. A growth-style tail-check (<code>paired-files</code> / <code>file-line-count</code>) declared alongside <strong>only</strong> PostToolUse rules passes manifest-load fail-fast, then silently fails to capture any baseline; at Stop, <code>baselines.read()</code> returns <code>None</code> and growth assertions see <code>BaselineState(existed=False, …)</code>. This is a Fagan single-point-of-truth violation — two sites disagree on the precondition.</p>
+  <p><strong>Detected by:</strong> Panel C (Fagan) — single panel.</p>
+  <p><strong>Fix:</strong> Tighten reachability to <code>rule.event.startswith("PreToolUse")</code> (only PreToolUse triggers capture); OR extend <code>_maybe_capture_baselines</code> to also fire on PostToolUse; align via a shared constant. Add unit test: PostToolUse-only + growth-style → <code>ConfigError</code> at manifest load.</p>
+</div>
+
+<h3>Minor</h3>
+
+<table>
+<thead><tr><th>ID</th><th>Panel</th><th>Location</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>MIN-1</td><td>A</td><td><code>runtime.py:51,53</code></td><td>Two separate <code>from gvm_hooks.errors import …</code> blocks; DRY single-source-of-truth violation for the errors-module import surface</td><td>Merge into one alphabetical block</td></tr>
+<tr><td>MIN-2</td><td>A</td><td><code>runtime.py:47-48</code></td><td>Aliased-module imports (<code>baselines as baselines_mod</code>, <code>tail_check as tail_check_mod</code>) break alphabetical grouping</td><td>Move into <code>gvm_hooks.X</code> group</td></tr>
+<tr><td>MIN-3</td><td>B</td><td><code>tail_check.py:265-267</code> + <code>outcomes.py:25</code> + <code>summary.py:111,180</code></td><td><code>tail-check-not-yet-run</code> registered in KNOWN_OUTCOMES, rendered as a summary row, but no producer ever emits it; the manifest-load fail-fast rejects the only case that would produce it. Phantom counter</td><td>Document the row as "reserved — future §5.3 poll-deadline path"; OR suppress until a real producer ships</td></tr>
+<tr><td>MIN-4</td><td>B+D</td><td><code>tail_check.py:7-11</code> + <code>specs/cross-skill-contracts.md §5.2 line 360</code></td><td>Module-name skew (<code>_tail_check.py</code> vs <code>tail_check.py</code>) appears at TWO spec sites; only §5.1 is acknowledged in the source docstring</td><td>SR-1 reconciliation must sweep both §5.1 and §5.2; recommend dropping underscore prefix to match wiring matrix</td></tr>
+<tr><td>MIN-5</td><td>C</td><td><code>runtime.py:171</code></td><td><code>assert tool</code> stripped under <code>python -O</code> — barricade silently disabled in production hardening</td><td>Replace with <code>if not tool: raise ValueError(...)</code> per R10 C-4 BC-1 propagation pattern</td></tr>
+<tr><td>MIN-6</td><td>C</td><td><code>runtime.py:460,476</code></td><td>Two <code>latency_ms</code> samples on the Stop+no-match+tail_checks fallthrough; the <code>registered-no-match</code> record and the (empty) evaluations loop carry different observations of the same dispatch</td><td>Compute once at start of stage 6 and reuse; or comment-mark deliberate</td></tr>
+<tr><td>MIN-7</td><td>C</td><td><code>tests/unit/test_tail_check_realistic_fixtures.py</code></td><td>TDD-3 catalogue gap: no fixture for "artefact exists but unreadable" (chmod 000 / EIO mid-read); the catch-all in <code>_evaluate_one</code> handles it but no test asserts the path</td><td>Add fixture; or add <code>realistic-fixture-not-applicable: <rationale></code> marker to handover</td></tr>
+<tr><td>MIN-8</td><td>C</td><td><code>tail_check.py:188-197</code> (<code>_evaluate_accepts_artefact_kwarg</code>)</td><td>Silent fallback when <code>inspect.signature</code> raises — diagnose-before-fallback (memory <code>feedback_diagnose_before_falling_back</code>)</td><td>Emit one-line stderr diagnostic on introspection failure</td></tr>
+<tr><td>MIN-9</td><td>C</td><td><code>runtime.py:622-646</code> (<code>_maybe_capture_baselines</code>)</td><td>Only catches <code>OSError</code>; <code>BaselineFileCorruptError</code> (subclass of <code>GvmError</code>, not <code>OSError</code>) escapes to outer <code>except GvmError</code>, which fails the ENTIRE PreToolUse dispatch (including unrelated rules)</td><td>Catch <code>BaselineFileCorruptError</code> locally and degrade (warn + capture fresh + continue rule evaluation); matches <code>_run_tail_checks</code> posture at line 668</td></tr>
+<tr><td>MIN-10</td><td>D</td><td><code>tail_check.py:26</code></td><td>Docstring references <code>_build_audit_record</code> helper that doesn't exist (function is <code>build_tail_check_audit_record</code>, line 219)</td><td>Update docstring</td></tr>
+<tr><td>MIN-11</td><td>D</td><td><code>tail_check.py:9</code> + <code>build/handovers/P7-C09.md:45</code></td><td>References "wiring matrix row 428" — moving target as the matrix grows</td><td>Cite by symbol (<code>gvm_hooks.tail_check.run_all</code>) not line number</td></tr>
+</tbody>
+</table>
+
+<h3>Suggestion</h3>
+<table>
+<thead><tr><th>ID</th><th>Panel</th><th>Location</th><th>Issue</th></tr></thead>
+<tbody>
+<tr><td>SUG-1</td><td>A</td><td><code>_types.py:83</code></td><td><code>AssertionResult</code> docstring still says "Lifted to <code>TailCheckResult</code> by <code>_tail_check.run_all</code>" (underscore form) — defer to SR-1 reconciliation sweep</td></tr>
+</tbody>
+</table>
+
+<h2>Verified-consistent (no findings)</h2>
+<ul>
+  <li><strong>Outcome strings</strong> identical across KNOWN_OUTCOMES, <code>outcome_for</code>, build_tail_check_audit_record docstring, summary totals keys, summary buf.write rows, <code>_EXIT_0_OUTCOMES</code>.</li>
+  <li><strong>BASELINE_SHAPE</strong> literals (<code>single</code> / <code>full-mapping</code>) consistent across dispatcher, assertions registry, content_shape module; ValueError on unknown.</li>
+  <li><strong>15 audit-record field names</strong> exactly match <code>AUDIT_RECORD_FIELDS</code> (monotonic_ns, not monotonic_ns_ts).</li>
+  <li><strong>[[tail_check]] TOML field names</strong> in SKILL.rules.toml exactly match <code>_TAIL_CHECK_REQUIRED_FIELDS</code> and <code>_ASSERTION_REQUIRED_FIELDS</code>.</li>
+  <li><strong>EBT-lint (TDD-2):</strong> no internal-class mocks in P7-C09 tests; <code>monkeypatch.setitem</code> on assertion registry is an injection seam at the module boundary, Rainsberger/Metz permit.</li>
+  <li><strong>AssertionResult lift</strong> preserves <code>observed={}</code> not None per DR6-C13; tested.</li>
+  <li><strong>inspect.signature dispatch</strong> correctly discriminates keyword-only vs positional vs missing; all branches tested.</li>
+  <li><strong>Exit-code composition</strong> <code>max(rule_exit, tail_check_exit)</code> correct for all 4 (0,1)² combinations.</li>
+</ul>
+
+<h2>Methodology notes</h2>
+<ul>
+  <li><strong>R2+ strict criterion</strong> — round 13; calibration extensive; only findings where a consumer would FAIL or executor would take WRONG ACTION. Borderlines not tagged.</li>
+  <li><strong>Dual-blind panels deferred this round.</strong> Shared rule 16 triggers dual review at 3+ completed rows. The chunk already passed HG3 pass_log [(1,1),(2,0)] with independent agent review, so this third pass functions as the calibrated leg of dual review with the original HG3 reviews as the prior calibration anchor. A future round may run blind panels if drift concerns emerge.</li>
+  <li><strong>Panel E (stub detection) deferred</strong> due to <code>_panel_e_prompt.assemble_panel_e_prompt(...)</code> kwarg signature mismatch (kwarg <code>project_root=</code> rejected at call site). Manual scan: <code>tail_check.py</code> orchestrator is fully implemented (no NotImplementedError, no <code>pass # TODO</code>, no placeholder constants); no obvious stub heuristics fire. Recommend reconciling the helper's call signature with the SKILL.md process flow text before next /gvm-code-review run.</li>
+  <li><strong>Surfaced requirement (per shared rule 27):</strong> IMP-2 (PostToolUse reachability) raises a requirements-level question — should baseline capture also trigger on PostToolUse, or should tail-checks be restricted to manifests that include at least one PreToolUse rule? The current spec is silent on the precondition. Recommend surfacing as an acceptance criterion against the cross-skill-contracts requirement.</li>
+</ul>
+
+<h2>Next steps</h2>
+<p>2 Important findings open. Both require user triage per shared rule 28 (user owns finding triage). The merge stands — neither blocks shipped behaviour — but both should be resolved before P7-C06 (Author↔log audit-query) or P7-C08 (paired-files / file-line-count assertions) lands, since both consumers will read the same surfaces.</p>
+
+</body>
+</html>

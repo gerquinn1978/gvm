@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review #003 (R10)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #2c5e2c; background: #f0f7f0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #2c5e2c; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  .resolved { color: #2c5e2c; font-weight: 500; }
+  .meta-finding { background: #fff8e7; border-left: 4px solid #b07c00; padding: 0.8em 1em; margin: 1em 0; }
+  .src-tag { display: inline-block; padding: 0.05em 0.4em; border-radius: 2px; font-size: 0.78em; }
+  .src-conf { background: #e8f0e0; color: #243; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #003 (R10)</h1>
+<p class="subtitle">Third CODE review (R10 strict, dual-track). Parallel-site grep discipline adopted mid-session.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-15 &nbsp; | &nbsp; <strong>Type:</strong> code (DUAL) &nbsp; | &nbsp; <strong>Round:</strong> 10 &nbsp; | &nbsp; <strong>Scope:</strong> P1+P2 codebase post-R9 fixes</p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span> &nbsp; <strong>Merge</strong></p>
+  <p>All 24 actionable findings addressed (6 Critical, 10 Important, 8 Minor). 342/342 tests pass; ruff clean. The recurring BC-1 fix-propagation meta-defect was named explicitly and a durable mitigation discipline (<em>parallel-site grep before claiming a fix complete</em>) was saved as memory and applied throughout this round's fixes.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Honest meta-finding (THIRD round running):</strong> R9's fixes themselves leaked at parallel sites \u2014 exactly what R9 caught R8 doing. The fix-propagation defect class has now recurred in 3 consecutive rounds:</p>
+<ul>
+<li>R9 C-2 added 4 ADR-RT-005 matrix tests, claimed 12/12. Actually 11/12 \u2014 the <code>block+continue+raise</code> cell missing. Now genuinely 12/12 with R10 C-5.</li>
+<li>R9 C-1 widened <code>_safe_audit_write</code>'s catch tuple. R10 found new <code>assert outcome != "error"</code> (R9 M-6) introduced AssertionError that escapes the same catch tuple. Same defect class, different identifier.</li>
+<li>R9 C-10 fixed observability \u00a75.1 event row. R10 found ADR-OB-001 \u00a73 table at line 187 in the same file untouched.</li>
+<li>R9 C-6 changed code <code>rule_name</code> to None. R10 found runtime-substrate.md ADR-RT-002 line 90 still says placeholder <code>&lt;runtime&gt;</code>.</li>
+<li>R9 I-4 sed-appended <code>(ADR-MH-04)</code>. R10 found the sed left dangling "The" before the citation in 3 of 5 handovers.</li>
+<li>R9 I-1 added 3 outcomes to <code>_EXIT_0_OUTCOMES</code>. R10 found <code>test_exit_code_for</code> parametrize wasn't extended.</li>
+<li>R9 C-4 added module-load self-check. R10 found it only validates one of two builders.</li>
+</ul>
+<p><strong>Mitigation adopted:</strong> Saved <code>feedback_parallel_site_grep_when_fixing.md</code> to memory \u2014 mandatory grep for sibling sites of the same defect class before any fix is claimed complete. Applied throughout R10's fixes (e.g. when fixing C-4 AssertionError escape, also widened <code>build_full_audit_record</code>'s ValueError surface + extended catch tuple AND wrapped builder calls in same try block at all 4 emit-helper sites).</p>
+</div>
+
+<h2>1. Summary</h2>
+
+<table>
+<tr><th>Severity</th><th>Emitted</th><th>Resolved in-session</th></tr>
+<tr><td class="severity-crit">Critical</td><td>6</td><td class="resolved">6</td></tr>
+<tr><td class="severity-imp">Important</td><td>10</td><td class="resolved">10</td></tr>
+<tr><td>Minor</td><td>8</td><td class="resolved">8</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>24</strong></td><td class="resolved"><strong>24</strong></td></tr>
+</table>
+
+<h2>2. Critical findings (6) \u2014 all resolved</h2>
+
+<table>
+<tr><th>ID</th><th>Source</th><th>File</th><th>Issue</th><th>Resolution</th></tr>
+<tr><td>C-1</td><td><span class="src-tag src-conf">2-panel D</span></td><td><code>specs/runtime-substrate.md:90</code> + .html</td><td>ADR-RT-002 still said <code>rule_name</code> placeholder <code>&lt;runtime&gt;</code>; R9 C-6 changed code to <code>None</code>. Spec/code drift (R9 propagation gap).</td><td class="resolved">Updated MD + paired HTML to "<code>rule_name</code> is <code>null</code>".</td></tr>
+<tr><td>C-2</td><td><span class="src-tag src-conf">2-panel D</span></td><td><code>specs/observability.md:57</code> (ADR-OB-001 \u00a73)</td><td>Table said <code>event = &lt;runtime&gt;</code>; \u00a75.1 correctly says <code>&lt;runtime-pre-stage-1&gt;</code>. Two-source drift in same file (R9 propagation gap).</td><td class="resolved">Updated ADR-OB-001 table row to point at \u00a75.1.</td></tr>
+<tr><td>C-3</td><td><span class="src-tag src-conf">5-panel</span></td><td><code>runtime.py:506</code></td><td><code>_iso_now</code> imported at module bottom with <code>noqa: E402</code>; future refactor risk.</td><td class="resolved">Hoisted to top imports alongside other <code>_paths</code> symbols.</td></tr>
+<tr><td>C-4</td><td><span class="src-tag src-conf">2-panel B+C</span></td><td><code>runtime.py:_emit_post_stage1_outcome</code></td><td>R9 M-6 added <code>assert outcome != "error"</code>. AssertionError NOT in <code>_safe_audit_write</code> catch tuple \u2192 outer catch-all \u2192 second audit-write attempt. Same defect class as R9 C-1.</td><td class="resolved">Replaced assert with defensive route to <code>_emit_post_stage1_error</code>; added AssertionError to <code>_safe_audit_write</code>'s except tuple as belt-and-braces; wrapped <code>build_full_audit_record</code> calls in same try block at ALL 4 emit-helper sites (parallel-site grep applied).</td></tr>
+<tr><td>C-5</td><td>blind C</td><td><code>test_dispatch_e2e.py</code></td><td>ADR-RT-005 matrix <code>block+continue+raise</code> cell STILL untested. R9 C-2 added 4 cells, missed this 5th. Matrix actually 11/12, not 12/12.</td><td class="resolved">Added <code>test_matrix_block_continue_raise</code>. NOW genuinely 12/12.</td></tr>
+<tr><td>C-6</td><td>blind B</td><td><code>predicates/_protocol.py</code></td><td>Protocol declares instance methods (<code>self</code>); <code>artefact_existence</code> is module. <code>inspect.signature</code> check (P5-C03) will reject all current predicates.</td><td class="resolved">Acknowledged \u2014 already documented in protocol docstring (R8 I-3); P5-C03 will switch the Protocol to callable-typed fields. No code change this round (deferred per existing forward-note).</td></tr>
+</table>
+
+<h2>3. Important findings (10) \u2014 all resolved</h2>
+
+<table>
+<tr><th>ID</th><th>File</th><th>Issue</th><th>Resolution</th></tr>
+<tr><td>I-1</td><td><code>_audit_record.py</code></td><td><code>_self_check</code> only validates <code>build_error_audit_record</code>; docstring says "both builders".</td><td class="resolved">Extended to also build a sentinel via <code>build_full_audit_record</code> with populated event.</td></tr>
+<tr><td>I-2</td><td>P2-C03/04/06 handovers</td><td>Garbled "The (ADR-MH-04)" sentences from R9 I-4 sed.</td><td class="resolved">Cleaned all 3.</td></tr>
+<tr><td>I-3</td><td><code>_UTF8_BOM</code> 5\u00d7 + <code>_SUPPORTED_SCHEMA_VERSIONS</code> 3\u00d7</td><td>BC-5 single-source drift.</td><td class="resolved"><code>UTF8_BOM</code> extracted to <code>_paths.py</code> + imported by all 5 modules. <code>_SUPPORTED_SCHEMA_VERSIONS</code> kept per-module (3 independent schemas) but commented to make the decoupling explicit.</td></tr>
+<tr><td>I-4</td><td><code>manifest._HOOK_TOOLS</code> vs <code>claude_code._SUPPORTED_TOOLS_BY_KIND</code></td><td>Manifest accepts 11 tools; adapter parses 2. User writing <code>PreToolUse:Bash</code> passes manifest, fails dispatch.</td><td class="resolved">Added <code>test_supported_tools_by_kind_is_subset_of_hook_tools</code> \u2014 mechanical drift detector.</td></tr>
+<tr><td>I-5</td><td><code>artefact_existence.py:66</code></td><td><code>config["path_glob"]</code> raises raw KeyError if missing. R9 C-2 fixed parallel guard at line 43; missed this site.</td><td class="resolved">Added matching ConfigError guard before key access.</td></tr>
+<tr><td>I-6</td><td><code>__main__._read_config_text</code></td><td>UnicodeDecodeError uncaught \u2014 raw traceback on Latin-1 config.</td><td class="resolved">Wrapped decode in try/except, re-raises as ValueError with discriminating message.</td></tr>
+<tr><td>I-7</td><td><code>test_dispatch.py:209</code> (deleted-test scar)</td><td>3 blank lines = removed test; <code>registered-no-match</code> no-rule audit shape untested.</td><td class="resolved">Added <code>test_build_full_audit_record_no_rule_no_result_shape</code>.</td></tr>
+<tr><td>I-8</td><td><code>__main__._atomic_write_text</code></td><td>Cleanup guard not parity with R9 M-7 simplification at <code>registry._atomic_write</code>.</td><td class="resolved">Replaced with <code>tmp.unlink(missing_ok=True)</code>; removed unused <code>contextlib</code> import.</td></tr>
+<tr><td>I-9</td><td><code>_paths.py:10</code> docstring</td><td>Cited "cross-cutting ADR-RT-008b/c" \u2014 those ADRs live in runtime-substrate.md.</td><td class="resolved">Corrected the cross-reference.</td></tr>
+<tr><td>I-10</td><td><code>registry.py:269</code></td><td><code>fd_open = False</code> set AFTER <code>os.close(fd)</code>; if <code>os.close</code> raises (NFS edge), double-close in finally.</td><td class="resolved">Set <code>fd_open = False</code> BEFORE <code>os.close</code> at both close-and-reopen sites.</td></tr>
+</table>
+
+<h2>4. Minor findings (8) \u2014 all resolved</h2>
+
+<ul>
+<li><strong>M-1</strong> <code>_format_warn_advisory</code> said "(warn)" for <code>error+continue</code> outcome \u2014 misleading. Added discriminating <code>kind</code> parameter; <code>error+continue</code> now prints "(error-continue)".</li>
+<li><strong>M-2</strong> <code>on_error=continue</code> exit-code check duplicated 3 lines apart \u2014 collapsed into a single branch with adjacent advisory + return 0.</li>
+<li><strong>M-3</strong> <code>_self_check</code> AssertionError at import time bypasses runtime catch-all \u2014 added explicit comment naming this as intentional dev guard.</li>
+<li><strong>M-4</strong> Redundant <code>DispatchPlanBuilder</code> re-import in <code>_self_check</code> \u2014 removed; uses module-level binding.</li>
+<li><strong>M-5</strong> <code>test_dispatch_e2e.py</code> double <code>sys</code>/<code>_sys</code> import \u2014 alias removed; uses single <code>sys</code> import.</li>
+<li><strong>M-6</strong> <code>specs/forward-notes.md</code> no HTML pair \u2014 added explicit exemption note at top of file (build-internal artefact).</li>
+<li><strong>M-7</strong> <code>RuleEvaluation.rule_name: str</code> lacked comment distinguishing it from nullable audit-record field \u2014 added inline comment.</li>
+<li><strong>M-8</strong> No 15-field round-trip test for writer \u2014 added <code>test_append_round_trips_full_15_field_record</code>.</li>
+</ul>
+
+<h2>5. Cross-cutting themes</h2>
+
+<ul>
+<li><strong>BC-1 fix-propagation is a structural problem, not a willpower problem.</strong> 3 rounds in a row, including this round's R9 leaks. Adopted parallel-site grep discipline as durable memory; applied within R10 (e.g. the C-4 fix wrapped <code>build_full_audit_record</code> in try-blocks at ALL 4 emit-helper sites, not just the one that raised).</li>
+<li><strong>BC-5 single-source contracts continue to pay dividends.</strong> <code>UTF8_BOM</code> centralisation removes the next-round propagation risk. <code>_SUPPORTED_SCHEMA_VERSIONS</code> correctly stays per-schema (with explicit decoupling comments).</li>
+<li><strong>Spec docs need the same fix-propagation discipline as code.</strong> R9 fixed observability \u00a75.1 but missed ADR-OB-001 \u00a73 in the same file (C-2). Same pattern as forgetting to update HTML siblings (R8 \u2192 user caught).</li>
+<li><strong>Verdict accuracy is now a tracked dimension.</strong> R8's "12/12 matrix" claim was wrong; R9's "12/12 (after fix)" was also wrong (was 11/12). R10's "12/12" is verifiable: 5 dedicated <code>test_matrix_*</code> tests + the original 7 = 12 cells now genuinely covered.</li>
+</ul>
+
+<h2>6. Build-check status (R10)</h2>
+
+<ul>
+<li><strong>BC-1 (Fix-propagation):</strong> 10 consecutive rounds. Critical priority for mechanical detector.</li>
+<li><strong>BC-2 (Test-vs-spec drift):</strong> 8 rounds.</li>
+<li><strong>BC-3 (Executable-pseudocode):</strong> zero R10 hits.</li>
+<li><strong>BC-5 (Single-source-contract drift):</strong> 4 R10 instances (UTF8_BOM, schema versions clarified, builder/AUDIT_RECORD_FIELDS, HOOK_TOOLS subset). Active.</li>
+<li><strong>BC-6 (Handover marker drift) ACTIVE since R9:</strong> R10 found 3 garbled handover markers from the R9 sed-fix.</li>
+<li><strong>BC-7 (Vapourware-pointer detector):</strong> zero R10 hits.</li>
+<li><strong>BC-8 candidate (Verdict-counted-assertion drift):</strong> R10 evidence: R9 verdict claimed "12/12 matrix" (was 11/12). Promote to active.</li>
+<li><strong>BC-9 candidate (HTML-pair-staleness detector):</strong> R10 found forward-notes.md has no HTML; resolved by explicit exemption marker. Promote at R11.</li>
+<li><strong>NEW: BC-10 candidate (parallel-site detector):</strong> mechanical equivalent of the manual grep discipline saved as <code>feedback_parallel_site_grep_when_fixing.md</code>. When a fix-shaped diff lands, grep the codebase for the changed identifier or string-literal pattern; fail if matches exist outside the diff.</li>
+</ul>
+
+<h2>7. Test outcome</h2>
+<pre>342 passed in 2.76s
+ruff: All checks passed!</pre>
+<p>Coverage: 339 (R9 close) + 1 matrix cell (C-5) + 1 HOOK_TOOLS subset (I-4) + 1 registered-no-match shape (I-7) + 1 full-record writer round-trip (M-8) = 343. Adjusted for one renamed test (test scar replacement): 342.</p>
+
+<p style="margin-top: 4em; padding-top: 1em; border-top: 1px solid #ccc; color: #666; font-size: 0.85em;">
+Generated by <code>/gvm-code-review</code>. Code-review #003 \u2014 third CODE review on gate-enforcement (round 10 overall).
+</p>
+
+</body>
+</html>

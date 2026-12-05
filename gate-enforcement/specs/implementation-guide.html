@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Enforcement — Implementation Guide</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
+
+    h2.superseded {
+      text-decoration: line-through;
+      background: #f5f5f0;
+      padding: 0.5rem 0.8rem;
+      border-left: 3px solid #ccc;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
+
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 1480px;
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 1480px;
+    }
+
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
+
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
+
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
+
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
+
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+    }
+
+    /* ── Tables ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+      border: 1px solid #ddd;
+    }
+
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      border-right: 1px solid #ddd;
+      color: #111;
+    }
+
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      border-right: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
+
+    /* ── Inline Code ── */
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
+
+    /* ── GVM Attribution ── */
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
+
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">May 2026 — Living Document</p>
+    <h1>Implementation Guide — Gate Enforcement Framework</h1>
+    <p class="subtitle">Version: 1.0 · Date: 2026-05-14 · Phase base number: P1 (no prior handovers detected; no collision)</p>
+    <p>Bridge from specs to <code>/gvm-build</code>. Decomposes the framework into ordered phases of INVEST-compliant vertical chunks (Cohn), with explicit wiring matrix (GATE-2), MVP-1 first slice, and integration-closure phase.</p>
+    <h2 id="expert-panel">Expert Panel</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Expert</th>
+          <th>Work</th>
+          <th>Role in this document</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Mike Cohn</td>
+          <td><em>Agile Estimating and Planning</em> (2005); <em>User Stories Applied</em> (2004)</td>
+          <td>INVEST chunk sizing; vertical slicing; dependency-aware sequencing</td>
+        </tr>
+        <tr>
+          <td>Hunt & Thomas</td>
+          <td><em>The Pragmatic Programmer</em> (2019)</td>
+          <td>Tracer bullets / walking skeleton (P1)</td>
+        </tr>
+        <tr>
+          <td>Kent Beck</td>
+          <td><em>Test-Driven Development: By Example</em> (2002)</td>
+          <td>Test co-location per chunk</td>
+        </tr>
+        <tr>
+          <td>Michael Feathers</td>
+          <td><em>Working Effectively with Legacy Code</em> (2004)</td>
+          <td>Consumer-demands-producer seam discipline (GATE-2)</td>
+        </tr>
+        <tr>
+          <td>Martin Fowler</td>
+          <td><em>Refactoring</em> (2nd ed., 2018)</td>
+          <td>Replacement chunks (P2-C08 replaces P1-C07's stub wiring)</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="0-current-state-remaining-work">0. Current State &amp; Remaining Work — SINGLE SOURCE OF TRUTH (2026-06-04)</h2>
+    <blockquote><strong>Read this first.</strong> This section is the one authoritative answer to "what is left to build." It supersedes the scattered deferred queues (§2.3 and §§2A.P4–P8) for that question — those tables remain only for chunk-ID/spec traceability. If §0 and a lower section disagree on what remains, §0 wins.</blockquote>
+
+    <h3>0.1 Bottom line</h3>
+    <p><strong>All Must-priority requirements are built and live.</strong> <code>specs/coverage-audit.md</code> records 49/49 requirements traced with zero coverage gaps; every Must requirement shipped through Slices A–K (Phases 1–3, Slices A/A2/B–J, Slice Z, Phase 41 global manifest, Phase 42 path-glob unification) plus the Phase 9 maintenance fixes (latest: P9-C07 registry <code>schema_version</code> guard, 2026-06-04).</p>
+    <p><strong>The framework is functionally complete for its committed (Must) scope. Nothing Must remains.</strong> Every item in §0.2 is Should-priority, Could-priority, time-bound, demand-driven, or documentation. Completing none of them changes the Must-complete status. §0.2 is the <em>complete</em> backlog — there is no other "later" list.</p>
+
+    <h3>0.2 The complete remaining-work backlog</h3>
+    <table>
+      <thead><tr><th>ID</th><th>Item</th><th>Requirement / class</th><th>Built?</th><th>What it needs / trigger</th></tr></thead>
+      <tbody>
+        <tr><td><strong>P7-C10b</strong></td><td>Consumer-block wiring (<code>_polling.py</code> + stage-0 contract-registry load + stage-3.5 gate + <code>accept-stale</code> CLI)</td><td><strong>GE-31 Should</strong></td><td><strong>✓ BUILT 2026-06-04</strong> (<code>0aed641..3391361</code>; 2075 tests pass)</td><td>Done. GE-31 consumer-block now enforces in the dispatch hot path.</td></tr>
+        <tr><td><strong>P7-C10c</strong></td><td>Busy-producer extension (<code>producer_session_started</code> emission + <code>wait_extend_for_busy_producer_ms</code> consumption)</td><td><strong>GE-31 Should (remainder)</strong></td><td>No</td><td><strong>Now genuinely BLOCKED, not ready.</strong> Needs producer-side <code>producer_session_started</code> emission, which no code emits today — a new producer-side deliverable. Config key + <code>_polling</code> deadline seam already in place (P7-C10b). See <code>build/handovers/P7-C10b.md</code>.</td></tr>
+        <tr><td>P6-C03 / P6-C04</td><td>Drift-signal pair</td><td><strong>GE-27 Should</strong></td><td>✗</td><td>Time-bound — needs ≥30 days accumulated audit data. Principled wait.</td></tr>
+        <tr><td>GE-27a</td><td>Drift thresholds in <code>config.toml [drift]</code></td><td>Could</td><td>✗</td><td>Builds with P6-C03/04.</td></tr>
+        <tr><td>P6-C02</td><td>Archive (<code>.jsonl.gz</code>) reading</td><td>GE-N12 read-side</td><td>✗</td><td>Time-bound — after first real 100 MB rotation. (Rotation itself, the Must part, shipped P3-C04.)</td></tr>
+        <tr><td>P5-C01/02/03</td><td>Custom-predicate loader / lint / signature</td><td><strong>GE-10 Could</strong></td><td>✗</td><td>Demand-driven — external custom predicate requested.</td></tr>
+        <tr><td>P6-C07</td><td>Typed <code>AuditRecord</code> dataclass</td><td>Internal refactor (no req)</td><td>✗</td><td>Demand-driven — recurring dict-shape type drift.</td></tr>
+        <tr><td>P7-C02</td><td>Cross-skill <code>resolve_skill</code></td><td>Demand-driven (no req)</td><td>✗</td><td>2nd active skill needs nested-cwd resolution.</td></tr>
+        <tr><td>P8-C03</td><td>README + quickstart + ops runbook</td><td>Docs (no req)</td><td>✗</td><td>External-sharing decision — <strong>gated on legal/IP review</strong> before public docs ship.</td></tr>
+        <tr><td>P11-C01/02</td><td>Self-host milestone</td><td>Deferred (no req)</td><td>✗</td><td>Composes after P5-C03.</td></tr>
+        <tr><td>(none)</td><td>P7-C03 <strong>cross-directory companion-derivation predicate</strong> (exact file-pairing co-location)</td><td><strong>Surfaced requirement — not yet a requirement</strong></td><td>✗</td><td><strong>Needs <code>/gvm-requirements</code> first</strong> (<code>forward-notes.md §P7-C03</code>), then spec, then build. Not buildable until promoted.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>0.3 Tech-debt / cleanup (no requirement; optional; never blocks "done")</h3>
+    <ul>
+      <li><strong><code>runtime.py</code> dispatch-function length</strong> (site-survey-001 risk #1) — long, high-churn <code>dispatch</code>; a decomposition refactor would lower edit-risk. Maintainability only.</li>
+      <li><strong>Global manifest deprecated keys</strong> — shipped <code>~/.claude/gvm/global.rules.toml</code> default still carries pre-Phase-42 <code>path_denylist</code> / <code>primary_path_glob</code> (auto-normalised, warns). Update to canonical <code>arg_path_denylist</code> / <code>primary_arg_glob</code>.</li>
+      <li><strong><code>_resolve_source_paths</code> consolidation</strong> (forward-notes, P42-C03) — two private copies should migrate onto <code>_shared.resolve_source_paths</code>; reconcile tuple-vs-list return. Pure DRY.</li>
+    </ul>
+
+    <h3>0.4 What "done" means, and the one decision</h3>
+    <ul>
+      <li><strong>Must scope: DONE NOW.</strong> No build action required to call the framework complete against its committed requirements.</li>
+      <li><strong>The last ready Should item is now built (2026-06-04).</strong> P7-C10b (GE-31 consumer-block basic-polling wiring) shipped. Of the formerly-"ready" GE-31 work, only <strong>P7-C10c (busy-producer extension)</strong> remains, and it is <strong>no longer ready</strong> — it needs producer-side <code>producer_session_started</code> emission first. GE-27 (drift) is the other Should item but is genuinely time-bound (≥30 days data).</li>
+      <li><strong>For new capability (exact file-pairing co-location):</strong> that is the surfaced P7-C03 requirement — it returns to <code>/gvm-requirements</code>, not this guide.</li>
+    </ul>
+    <p><strong>There is no longer a ready-to-build item.</strong> Every remaining row waits on a real-world trigger (time-bound data, log rotation), demand (custom predicates, typed AuditRecord, cross-skill discovery), a producer-side prerequisite (P7-C10c), the legal review (docs), or a new requirement (P7-C03). The framework is Must-complete <strong>and</strong> the single ready Should item is now closed. Treat the backlog as the standing "what's left, and why it can't be built yet" register — do not re-present any of it as actionable-now without first satisfying the stated trigger.</p>
+
+    <hr>
+    <h2 id="1-dependency-network">1. Dependency Network</h2>
+    <h3 id="1-1-phase-summary">1.1 Phase summary</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Phase</th>
+          <th>Purpose</th>
+          <th>Chunks</th>
+          <th>Status (post 2026-05-15 replan)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>P1</strong></td>
+          <td>Walking skeleton — runnable thinnest end-to-end slice</td>
+          <td>8</td>
+          <td>✓ Complete</td>
+        </tr>
+        <tr>
+          <td><strong>P2</strong></td>
+          <td>Fail-fast + no-silent-allows</td>
+          <td>8</td>
+          <td>✓ Complete</td>
+        </tr>
+        <tr>
+          <td><strong>P3</strong></td>
+          <td>Concurrency + integrity + log rotation + MVP-1 dogfood + first live rule</td>
+          <td>9</td>
+          <td>✓ Complete</td>
+        </tr>
+        <tr>
+          <td><strong>P4</strong></td>
+          <td>8 built-in predicate types</td>
+          <td>8</td>
+          <td><strong>1 shipped (P4-C01) + 1 inserted (P4-C01b); 7 named into Slices B–H.</strong> Each remaining predicate is the live rule of one slice — see §2.2.</td>
+        </tr>
+        <tr>
+          <td><strong>P5</strong></td>
+          <td>Custom predicates + ergonomics (loader, lint, versioning, migration, template, pre-commit, <code>_text.py</code>)</td>
+          <td>8</td>
+          <td><strong>Bundled into Slice Z (author-tooling infrastructure).</strong> P5-C04 + P5-C05 + P5-C06 + P5-C07 + P5-C08 cover GE-19/20/21/22/23. P5-C01/C02/C03 (custom-predicate machinery) remain Could-priority — deferred until an external custom predicate is requested.</td>
+        </tr>
+        <tr>
+          <td><strong>P6</strong></td>
+          <td>Streaming query, drift, end-of-run summary, status CLI, AuditRecord, archives</td>
+          <td>8</td>
+          <td><strong>P3-C04b shipped (iter_records).</strong> <strong>P6-C05 + P6-C06-min + P6-C05b queued for Slice A</strong> (status CLI + minimal CLI wrapper + end-of-run summary — covers GE-24/25 Must). <strong>P6-C07 (AuditRecord dataclass refactor): demand-driven, optional typing layer.</strong> <strong>P6-C02 (archives) + P6-C03/C04 (drift): time-bound — built once log data accumulates to justify the chunk.</strong></td>
+        </tr>
+        <tr>
+          <td><strong>P7</strong></td>
+          <td>Host adapter + cross-skill discovery + self-enforcement + cross-skill contracts/baselines/assertions/tail-check/consumer-block</td>
+          <td>10</td>
+          <td><strong>P7-C05 + P7-C06 + P7-C09 named into Slice I (within-skill tail-check — covers GE-28/29 Must).</strong> P7-C01 (full host adapter) lifted when a slice demands an unsupported event type. P7-C02/C03/C04/C07/C08/C10 remain Should/Could (GE-30/31) — deferred until a multi-skill scenario materialises.</td>
+        </tr>
+        <tr>
+          <td><strong>P8</strong></td>
+          <td>Big-bang wire-up + product-startup verification + docs</td>
+          <td>3</td>
+          <td><strong>P8-C01 + P8-C02 superseded by per-slice live verification.</strong> Each slice's success criterion (b) (live audit records visible via <code>gvm-hooks status</code>) IS the equivalent product-startup check, applied per slice. <strong>P8-C03 (README/quickstart) deferred</strong> until ≥3 slices live and external sharing is decided.</td>
+        </tr>
+        <tr>
+          <td><strong>P10</strong></td>
+          <td><strong>LLM-actor visibility surface + block-mode promotion-safety precondition</strong> (Slice J — covers GE-33/GE-34 Must)</td>
+          <td>3</td>
+          <td><strong>P10-C01 (visibility hook + <code>UserPromptSubmit</code> adapter extension) + P10-C02 (manifest-load promotion guard + registry v1→v2 migration) + P10-C03 (<code>gvm-hooks visibility emit|confirm-ready</code> CLI). Queued — promotes-block precondition for all rule slices.</strong> Per phase-numbering collision detection: the highest committed phase in <code>build/handovers/</code> is P9, so P10 was selected as the next free number. The R10 design review (2026-05-24) surfaced a collision with the previously-deferred Phase 10 (self-host milestone) which had been authored to the impl-guide but never built. Resolution (R10 SP-A1 fix): the deferred self-host phase was renumbered to Phase 11; this active Slice J retains P10.</td>
+        </tr>
+        <tr>
+          <td><strong>P11</strong></td>
+          <td>Self-host milestone — gate-enforcement enforces gvm-build's own rules (Deferred)</td>
+          <td>2</td>
+          <td><strong>Renumbered from the original Phase 10 on 2026-05-24 per R10 SP-A1 fix.</strong> P11-C01 (reference-integrity predicate) + P11-C02 (self-application). Both Deferred until Phase 4 slices C–H + P5-C03 land. Not on the active queue.</td>
+        </tr>
+        <tr>
+          <td><strong>Total</strong></td>
+          <td></td>
+          <td><strong>26 of 65 shipped + 2 inserted (P4-C01b, P4-C08b) = 28; P4-C08b queued</strong></td>
+          <td><strong>3 new chunks (P10-C01/02/03) queued for Slice J + 1 refinement chunk (P4-C08b) queued. 34 named into Slices A–Z. None deferred indefinitely.</strong> Forward progress measured in slices (live rules), not chunks.</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3 id="1-2-two-track-dependency-network-ascii">1.2 Two-track dependency network (ASCII)</h3>
+    <p>```</p>
+    <p>TRACK A (RUNTIME)                                          TRACK B (AUTHOR-FACING + OBSERVABILITY)</p>
+    <p>─────────────────                                          ─────────────────────────────────────────</p>
+    <p>P1-C01 scaffolding</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P1-C02 _types</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P1-C03 stub host_adapter ──┐</p>
+    <p>P1-C04 stub manifest ──────┤</p>
+    <p>P1-C05 stub audit.writer ──┤</p>
+    <p>P1-C06 artefact-existence ─┤</p>
+    <p>▼</p>
+    <p>P1-C07 runtime.dispatch (wires P1-C03..C06)</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P1-C08 ★ MVP-1 smoke test (end-to-end demand)</p>
+    <p>│</p>
+    <p>┌──────────────────┼──────────────────┐</p>
+    <p>▼                  ▼                  ▼</p>
+    <p>P2-C01 errors      P2-C02 schema val.   P2-C03 config</p>
+    <p>│                  │                  │</p>
+    <p>▼                  ▼                  ▼</p>
+    <p>P2-C04 registry ──────────────────────► P2-C05 init/opt-out CLI ──┐</p>
+    <p>│                                                          │</p>
+    <p>▼                                                          ▼</p>
+    <p>P2-C06 first-seen-warn                                    P2-C07 enabled_roots startup val.</p>
+    <p>│                                                          │</p>
+    <p>└──────────────────┬───────────────────────────────────────┘</p>
+    <p>▼</p>
+    <p>P2-C08 8-stage dispatch (replaces P1-C07)</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P3-C01 _platform.py (POSIX/Windows dispatch)</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P3-C02 audit.writer w/ flock+verify+fsync (replaces P1-C05)</p>
+    <p>│</p>
+    <p>┌──────────────────┤</p>
+    <p>▼                  ▼</p>
+    <p>P3-C03 retry policy   P3-C04 rotation (rotate.py + _compress.py)</p>
+    <p>│                  │</p>
+    <p>└────┬─────────────┘</p>
+    <p>▼                                                      ┌─── P4-C01 tool-sequence ───┐</p>
+    <p>P3-C05 concurrent stress test                              │                            │</p>
+    <p>│                                                      ├─── P4-C02 side-effect ─────┤</p>
+    <p>▼                                                      │                            │</p>
+    <p>P3-C06 corruption tests                                     ├─── P4-C03 artefact-exist ──┤  (parallel)</p>
+    <p>│                                                      │                            │</p>
+    <p>└─────────────────────────────────────────────────────► ├─── P4-C04 content-shape ──┤</p>
+    <p>│                            │</p>
+    <p>├─── P4-C05 parallel-disp ──┤</p>
+    <p>│                            │</p>
+    <p>├─── P4-C06 paired-file ────┤</p>
+    <p>│                            │</p>
+    <p>├─── P4-C07 citation-extr ──┤</p>
+    <p>│                            │</p>
+    <p>└─── P4-C08 triage-bypass ──┘</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P5-C01..C04 custom predicates + lint + schema versioning</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P6-C01..C06 query / drift / CLI</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P7-C01..C03 host adapter / cross-skill / self-enforcement</p>
+    <p>│</p>
+    <p>▼</p>
+    <p>P8-C01 final wiring</p>
+    <p>P8-C02 product startup verification</p>
+    <p>P8-C03 docs/README</p>
+    <p>```</p>
+    <h3 id="1-3-critical-path">1.3 Critical path</h3>
+    <p>The longest sequential chain (everything else lives in parallel branches off this spine):</p>
+    <p><code>P1-C01 → P1-C02 → P1-C03..06 → P1-C07 → P1-C08 → P2-C04 → P2-C08 → P3-C01 → P3-C02 → P3-C04 → P3-C07 → P3-C08 → P4-C01 (tool-sequence) → P4-C01b (context.args wiring) → Slice A …</code></p>
+    <p>Phases 1–3 are complete (37 chunks). P4-C01 + P4-C01b ship the first dogfoodable predicate. <strong>From this point on, the plan is REPLACED by the vertical-slice queue in §2.</strong> See the 2026-05-15 replan changelog entry for the diagnosis: Phases 4–8 as originally drafted were category-by-category (horizontal); the replan converts them to one-live-rule-at-a-time vertical slices.</p>
+    <h3 id="1-4-parallelism-opportunities">1.4 Parallelism opportunities</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Phase</th>
+          <th>Parallel chunks</th>
+          <th>Share-nothing basis</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P1-C03 / P1-C04 / P1-C05 / P1-C06</td>
+          <td>All stubs; each in own module</td>
+          <td>No shared file edits</td>
+        </tr>
+        <tr>
+          <td>P4-C01..C08</td>
+          <td>Eight predicate modules</td>
+          <td>Each lives in <code>src/gvm_hooks/predicates/<name>.py</code>; registry edit is a P4 closeout step, not per-chunk</td>
+        </tr>
+        <tr>
+          <td>P6-C03 / P6-C04</td>
+          <td>Drift signals 1 + 2</td>
+          <td>Each in own function in <code>drift.py</code> (file shared; coordinate edits OR split into <code>drift_stopped.py</code> + <code>drift_degrading.py</code>)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>For agent dispatch: P4 is the high-leverage parallel slot. Spawn 8 Haiku subagents one per predicate, each given the cross-cutting + rule-authoring specs + its TC-IDs.</p>
+    <h2 id="2-build-plan-vertical-slice-queue-2026-05-15-replan">2. Build Plan — Vertical Slice Queue (2026-05-15 replan)</h2>
+    <p><strong>The diagnosis (changelog 2026-05-15).</strong> Phases 1–3 shipped (37 chunks). Phase 1 was vertical — a walking skeleton that exercised every integration boundary. Phases 2–3 then reverted to category-by-category: all errors, all schema, all concurrency, all rotation. P3-C07 + P3-C08 were retrofitted late in Phase 3 explicitly because <em>the framework was being built bottom-up against MVP-1, which the framework itself refuses</em> (impl-guide changelog 2026-05-15 entry). That fix was a patch, not a structural cure: Phases 4–8 as originally drafted continued the horizontal pattern (all eight predicates, then all custom-predicate machinery, then all observability, then all cross-skill, then a final wire-up). P4-C01 + P4-C01b shipping a dogfoodable predicate revealed the absurdity — the next live rule does not need seven more predicates, schema versioning, drift detection, or a cross-skill contract registry. It needs a status CLI and a <code>SKILL.rules.toml</code>.</p>
+    <p><strong>The cure: vertical slices, one live rule at a time.</strong> Each slice picks a rule the framework will enforce against live Claude Code traffic, identifies the minimum missing parts, builds only those, ships the rule live, and observes outcomes before naming the next slice. The slice template makes the discipline mechanical.</p>
+    <h3 id="2-1-slice-template">2.1 Slice template</h3>
+    <p>A slice is a contract: rule statement → required parts → success criterion. Every slice carries:</p>
+    <p>1. <strong>Rule statement.</strong> One sentence in the rule-authoring §P-* sentence form (e.g., "after <code><tool></code> matching <code><pattern></code>, expect <code><tool></code> matching <code><pattern></code> within <code><N></code> calls").</p>
+    <p>2. <strong>Required parts.</strong> Named chunks (built or to-be-built) that the slice depends on. Each "to-be-built" chunk is lifted from the deferred queue in §2.3 below.</p>
+    <p>3. <strong>Authored manifest.</strong> The literal <code>SKILL.rules.toml</code> content (or a pointer to the file in the repo).</p>
+    <p>4. <strong>Wiring step.</strong> How the rule reaches live Claude Code traffic — typically a one-line <code>~/.claude/gvm/config.toml</code> edit to add the skill's parent dir to <code>enabled_roots</code>.</p>
+    <p>5. <strong>Success criterion.</strong> Two things, both observable: (a) the rule fires correctly against synthesised fixtures (unit test), AND (b) the rule produces audit records against real Claude Code traffic for at least one session, and the operator can view them via <code>gvm-hooks status</code> (live verification).</p>
+    <p>6. <strong>Forward-notes harvest.</strong> After the slice runs live, retrospect the audit data for false positives / false negatives / surprising shapes. Anything surfaced gets recorded as a forward-note for the next slice's planning.</p>
+    <h3 id="2-2-active-slice-queue">2.2 Active slice queue</h3>
+    <p>The queue is designed to cover every <strong>Must-priority</strong> requirement in <code>requirements/requirements.md</code>. Each slice has one live rule and demands only the parts that rule needs; cumulatively the queue closes the framework. Slices may execute in the order shown OR in any order respecting their stated dependencies. The slice list is treated as the build's working contract — chunks are pulled from the deferred queue (§§2A.P4–P8) when their owning slice is started.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Slice</th>
+          <th>Live rule</th>
+          <th>Status</th>
+          <th>Required parts</th>
+          <th>Must reqs covered</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>A</strong></td>
+          <td>After Read of a <code>shared-rules.md</code> file, expect Bash <code>log-expert.py</code> within 10 calls</td>
+          <td><strong>NEXT</strong></td>
+          <td>P4-C01 ✓ + P4-C01b ✓ + <strong>P1-C03-ext</strong> (stub adapter Stop-parse extension — C-1 fix per R13) + <strong>P6-C05</strong> + <strong>P6-C06-min</strong> (only <code>status</code> subcommand) + <strong>P6-C05b</strong> (end-of-run summary on Stop — covers GE-24/25) + authored <code>SKILL.rules.toml</code></td>
+          <td>GE-7 (1/8: tool-sequence ✓ pre-shipped P4-C01), GE-24, GE-25 (end-of-run summary + active-vs-vacuous partition), GE-N11 (status exit code). <strong>GE-11/GE-12/GE-13 covered in Slice I</strong> (tail-check executor is the correct construct, not status/summary read surfaces); GE-12's dispatch-pipeline error-emit portion is ✓ shipped by P2-C08 stage 6 emit_decision per coverage-audit:24. <strong>GE-26 partial:</strong> the <code>iter_records</code> building block is ✓ shipped (P3-C04b) and <code>status</code> subcommand ships here, but the full audit-query interface (last-N-days, by-skill, trend — GE-26 fit criterion) requires the <code>audit</code> subcommand — see new Slice A2 below.</td>
+        </tr>
+        <tr>
+          <td><strong>A2</strong></td>
+          <td>"Show me last-N-days block events by skill" — operator queries the audit log via <code>gvm-hooks audit --since 7d --outcome block --skill foo</code></td>
+          <td>After Slice A live (audit data accumulating)</td>
+          <td><strong>P6-C06-audit</strong> — the <code>audit</code> subcommand of <code>observability/cli.py</code>. Reads via <code>audit.query.iter_records</code> with <code>since_ts</code> + outcome/skill filters; outputs human-readable or <code>--json</code> form per observability ADR-OB-004 §4.2. Per HG7 the duration grammar is named in observability §5.3 (`DUR = <int>(s</td>
+          <td>m</td>
+          <td>h</td>
+          <td>d)`).</td>
+          <td><strong>GE-26</strong> (audit-query script — full surface: last-N-days, by-skill, trend). Closes the GE-26 gap surfaced by R13 (C-3 fix).</td>
+        </tr>
+        <tr>
+          <td><strong>B</strong></td>
+          <td>Activation-tracking with full citation parsing — every cited expert in a session output produces a corresponding positional <code>log-expert.py</code> activation call</td>
+          <td><strong>Live rule <code>cited-expert-must-be-logged</code> shipped 2026-05-29 (warn-mode, dogfood manifest only)</strong> — handover <code>build/handovers/Slice-B-live-rule.md</code>. Anchored <code>PostToolUse:Write</code> + <code>path_in_payload</code>; citation pattern targets the expert-panel <strong>table-row</strong> form <code>| Name | *Work* |</code> (the prompt's <code>**Name** (*Work*)</code> form matched 0 panel rows). D1 fix: log-expert.py is <strong>positional</strong>, no <code>--name=</code> flag. Plugin propagation (enforce-everywhere) deferred until the dogfood runs to the end; promotion to block additionally gated on a real captured log-expert.py call (D2 — 0/3566 in audit on ship date).</td>
+          <td>P4-C07 (citation-extraction predicate) + roster file at <code>~/.claude/skills/gvm-design-system/references/</code> (already exists). Per rule-authoring §4.7 the <code>${captured}</code> interpolation contract is named (R13 M-9 fix).</td>
+          <td>GE-7 (2/8: citation-extraction ✓ live). Refines GE-1 activation rule.</td>
+        </tr>
+        <tr>
+          <td><strong>C</strong></td>
+          <td>Every <code>requirements.md</code> written in a session must have a companion <code>requirements.html</code> written within 3 subsequent Writes</td>
+          <td>After Slice B</td>
+          <td>P4-C06 (paired-file predicate)</td>
+          <td>GE-7 (3/8: paired-file)</td>
+        </tr>
+        <tr>
+          <td><strong>D</strong></td>
+          <td>Every <code>SKILL.md</code> written must contain <code>## Hard Gates</code> section</td>
+          <td>After Slice C</td>
+          <td>P4-C04 (content-shape predicate)</td>
+          <td>GE-7 (4/8: content-shape)</td>
+        </tr>
+        <tr>
+          <td><strong>E</strong></td>
+          <td>When an Agent is dispatched, expect ≥ N concurrent Agent invocations in the same batch</td>
+          <td>After Slice D</td>
+          <td>P4-C05 (parallel-dispatch predicate)</td>
+          <td>GE-7 (5/8: parallel-dispatch)</td>
+        </tr>
+        <tr>
+          <td><strong>F</strong></td>
+          <td>After Write of <code>file_path</code>, verify the file actually exists on disk with <code>ctime</code> near session start</td>
+          <td>After Slice E</td>
+          <td>P4-C02 (side-effect predicate)</td>
+          <td>GE-7 (6/8: side-effect)</td>
+        </tr>
+        <tr>
+          <td><strong>G</strong></td>
+          <td>After Write of a file containing <code>[Critical]</code>/<code>[Important]</code> finding markers, expect an <code>AskUserQuestion</code> before any subsequent Write contains <code>fix</code>/<code>defer</code>/<code>dismiss</code> markers</td>
+          <td>After Slice F</td>
+          <td>P4-C08 (triage-bypass predicate)</td>
+          <td>GE-7 (7/8: triage-bypass). Enforces shared rule 28.</td>
+        </tr>
+        <tr>
+          <td><strong>H</strong></td>
+          <td>Upgrade the P1-C06 <code>artefact-existence</code> stub to full ADR-RA-005 semantics (skill-root resolution, <code>path_in_payload</code> form)</td>
+          <td>After Slice G</td>
+          <td>P4-C03 (artefact-existence full upgrade) — replaces P1-C06 stub via Fowler Replace Algorithm</td>
+          <td>GE-7 (8/8: artefact-existence). Closes GE-7 fully.</td>
+        </tr>
+        <tr>
+          <td><strong>I</strong></td>
+          <td>At session Stop, verify a multi-file tail-check contract: every <code>[Author: <name>]</code> line in <code>output.md</code> corresponds to a <code>log-expert.py --name=<name></code> Bash call earlier in the session (pinned at slice planning per R13 C-2/I-9 fix — assertion module = <strong>P7-C07 <code>content_shape</code></strong> since the rule pattern-matches text content)</td>
+          <td>After Slice B + Slice H</td>
+          <td>P7-C05 (baselines) + <strong>P7-C07</strong> (assertion module <code>content_shape</code> — pinned, not OR) + P7-C09 (<code>tail_check.run_all</code> orchestrator)</td>
+          <td><strong>GE-11</strong> (Stop-event exit assertions — the tail-check executor IS the assertion executor; moved from Slice A per R13 C-2). <strong>GE-12</strong> (assertion failure surfaced — full surface; the dispatch-emit portion is ✓ shipped P2-C08 stage 6, the tail-check-specific surface ships here). <strong>GE-13</strong> (assertions reference accumulated audit-log state — via <code>iter_records</code> from P3-C04b). GE-28 (tail-check on Stop). GE-29 (tail-check result in audit log). Within-skill scope; cross-skill contract registry (P7-C04, P7-C10 — GE-30/31 Should) deferred until a second active skill blocks on an upstream contract.</td>
+        </tr>
+        <tr>
+          <td><strong>J</strong></td>
+          <td><strong>LLM-actor visibility surface + block-mode promotion-safety precondition.</strong> On every <code>UserPromptSubmit</code> event the framework injects a structured context block listing recent <code>warn</code> / <code>block</code> / <code>error</code> audit records into the LLM agent's next turn (default 1-hour lookback). The manifest-load path refuses any rule's warn→block promotion until <code>~/.claude/gvm/config.toml</code> records <code>[visibility].surface_ready = true</code> (set only via <code>gvm-hooks visibility confirm-ready</code>). Closes the phantom-gate failure mode for the LLM actor — surfaced by the P6-C06-audit dogfood discovery. <strong>Promotion-blocker semantics:</strong> this slice MUST land before any other slice promotes a rule from <code>warn</code> to <code>block</code>; without it, block-mode rules hard-fail the agent's tool calls with no actionable feedback.</td>
+          <td>After Slice A2 (audit-query CLI exists and is the read-surface this slice extends); no further dependency on Slices B–I (each predicate's rules stay in warn mode regardless of Slice J — the gate is only on warn→block transitions).</td>
+          <td>P10-C01 (visibility hook + UserPromptSubmit adapter extension per ADR-RT-016) + P10-C02 (manifest-load promotion guard + registry schema v1→v2 migration per ADR-RT-017) + P10-C03 (<code>gvm-hooks visibility emit | confirm-ready</code> CLI surface per observability §5.5).</td>
+          <td><strong>GE-33</strong> (LLM-actor visibility surface — per-turn context injection of recent warn/block/error records); <strong>GE-34</strong> (block-mode promotion-safety precondition — manifest-load guard reads <code>[visibility].surface_ready</code>). Both Must per <code>requirements.md</code> 2026-05-24 changelog. Tests: TC-GE-33-01/02/03 + TC-GE-34-01/02/03 in <code>test-cases/test-cases.md</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Z</strong></td>
+          <td><strong>Author-tooling infrastructure — explicit exception to the one-live-rule model.</strong> Five chunks bundled because each is internal-to-rule-authoring tooling with no live-rule framing. R13 C-8 fix: intra-slice build order is <strong>P5-C08 first</strong> (normaliser, demanded by C05/C07) → <strong>{P5-C05, P5-C07} in parallel</strong> (both consume P5-C08) → <strong>{P5-C04, P5-C06} in parallel</strong> (independent of C05/C07).</td>
+          <td><strong>Trigger:</strong> Slice Z starts after Slice C ships (structural: P4-C06 paired-file predicate is the third predicate; ≥3 live rules exist). R13 I-1 fix — the compound "≥3 live rules AND recurring need to author new rules" was an indefinite-deferral risk on a Must-priority requirement bundle; the single ordinal trigger replaces it.</td>
+          <td>P5-C04 (schema versioning) + P5-C05 (migration tool) + P5-C06 (rule-authoring template + <code>new-rule</code> CLI) + P5-C07 (pre-commit hook) + P5-C08 (<code>_text.py</code> normaliser). <strong>Per-slice success criterion:</strong> <code>gvm-hooks new-rule <skill></code> scaffolds a rule manifest end-to-end; <code>gvm-hooks migrate <skill></code> produces a draft TOML from an existing prose-rule file; <code>gvm-hooks precommit</code> flags a contract diff. All three commands ship and the framework's own SKILL.rules.toml (if it exists by then) passes its own precommit check.</td>
+          <td>GE-19 (migration script), GE-20 (per-skill migration report — Should), GE-21 (rule-authoring template), GE-22 (pre-commit flags missing manifest), GE-23 (pre-commit flags dangling refs). Note: P5-C01/C02/C03 (custom-predicate loader + lint + signature introspection) remain Could-priority (GE-10 is Could) — deferred until external custom predicates are requested.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>Slice A definition (detailed):</strong></p>
+    <ul>
+      <li><strong>Rule statement.</strong> <code>tool-sequence</code> predicate. Event <code>Stop</code>. After <code>Read</code> matching path-regex <code>shared-rules\.md$</code>, expect <code>Bash</code> matching command-regex <code>log-expert\.py</code>, within 10 calls. Enforcement: <code>warn</code> (not <code>block</code>) — first-live rule learns failure modes against real traffic before escalating to block.</li>
+      <li><strong>Manifest content</strong> (to author during Slice A build):</li>
+    </ul>
+    <p>```toml</p>
+    <p>schema_version = 1</p>
+    <p>skill_id = "activation-tracking"</p>
+    <p>[[rules]]</p>
+    <p>name = "log-expert-after-shared-rules"</p>
+    <p>event = "Stop"</p>
+    <p>failure_mode = "attribution-loss"</p>
+    <p>gated_artefact_or_tool = "log-expert.py"</p>
+    <p>enforcement = "warn"</p>
+    <p>on_error = "continue"</p>
+    <p>[rules.predicate]</p>
+    <p>type = "tool-sequence"</p>
+    <p>[rules.predicate.config]</p>
+    <p>after_tool = "Read"</p>
+    <p>after_arg_match = { path_regex = "shared-rules\\.md$" }</p>
+    <p>within_next_n_calls = 10</p>
+    <p>expected_tool = "Bash"</p>
+    <p>expected_command_match = { command_regex = "log-expert\\.py" }</p>
+    <p>```</p>
+    <ul>
+      <li><strong>Required chunks.</strong></li>
+      <li>P4-C01 (<code>tool-sequence</code> predicate) — ✓ shipped.</li>
+      <li>P4-C01b (<code>context.args</code> wiring) — ✓ shipped.</li>
+      <li><strong>P1-C03-ext</strong> (R13 C-1 fix — extend stub host adapter to parse Stop events). The original P1-C03 stub parses only <code>PreToolUse:Read</code> + <code>PostToolUse:Write</code>. Slice A's rule fires on <code>event = "Stop"</code>. Without this extension, stage 1 raises ValueError and Slice A's live verification is unreachable. Scope: handle <code>hook_event_name = "Stop"</code> in <code>host_adapter/claude_code.py::parse</code> → <code>CanonicalEvent(kind="Stop", tool=None, args=MappingProxyType({}), result=None, session_id=<from payload>, session_start_ts=<from registry sessions table>, audit_path=default_audit_path())</code>. Regression test in <code>tests/unit/test_host_adapter.py</code> asserts the Stop payload round-trips. Full P7-C01 (all events) remains demand-driven for non-Stop event types.</li>
+      <li><strong>P6-C05</strong> (<code>observability/status.py</code> + exit code). Reads via <code>audit.query.iter_records</code>, partitions records by <code>outcome</code>, prints counts. The CLI surface lives in <code>observability/cli.py</code> (P6-C06-min); <code>status.py</code> exposes a pure <code>main()</code> function callable from <code>cli.py</code>. <strong>R13 C-9 fix — three-condition exit contract (per observability ADR-OB-004 §4.2):</strong> <code>--exit-on-error</code> returns non-zero if ANY of (a) record with <code>outcome ∈ {error, block}</code> in the queried window, OR (b) any skill in <code>registered-skills.json</code> is in BLOCKED state, OR (c) any <code>enabled_roots</code> entry no longer resolves on disk. All three conditions are in-scope for Slice A. <strong>R13 I-4 fix — duration grammar:</strong> <code>--since DUR</code> accepts <code>DUR = <int>(s|m|h|d)</code> (e.g. <code>30m</code>, <code>24h</code>, <code>7d</code>); rejected formats raise a friendly CLI error. Per observability §5.3. Covers GE-N11 (Must).</li>
+      <li><strong>P6-C06-min</strong> (minimal CLI wiring). Add a <code>status</code> subcommand to <code>__main__.py</code> dispatcher that calls <code>observability.cli.status_handler()</code> (which in turn calls <code>observability.status.main()</code>). The <code>cli.py</code> module is the CLI surface; <code>status.py</code> is the pure data + exit-code logic. Do NOT build <code>audit</code>/<code>drift</code>/<code>archives</code> subcommands in this slice (<code>audit</code> ships in Slice A2; <code>drift</code> time-bound; <code>archives</code> post-rotation).</li>
+      <li><strong>P6-C05b</strong> (<code>observability/summary.py</code> — automatic end-of-run summary on Stop). Per observability ADR-OB-004 8-step construction. Emits to stderr via <code>write_end_of_run_summary(session_id: str) -> None</code>. Partitions <code>pass_kind == "active"</code> vs <code>pass_kind == "vacuous"</code> per GE-25. <strong>R13 C-10 fix — call site:</strong> invoked from <code>runtime.dispatch</code> at the end of stage 6 (after <code>audit.writer.append(record)</code> and before <code>sys.exit</code>), gated by <code>if event.kind == "Stop"</code>. This preserves audit-record ordering (stage 6 writes the record first; summary reads it back via iter_records). <strong>R13 I-5 fix — absent tail-checks:</strong> steps 5 (tail-check counts) and 6 (exit-assertion counts) emit zero-count rows for their section headers in Slice A — the section headers are always present per TC-GE-24-01; counts populate when Slice I ships tail-checks. <strong>R13 I-3 fix — latency gate:</strong> the chunk includes <code>tests/stress/test_summary_latency.py</code> asserting Stop-fire wall-clock (audit-write + summary emit) ≤ 2000ms p95 over 100 synthetic Stop events per architecture-overview §6 budget. Dict shape works today; the typed P6-C07 dataclass refactor is demand-driven (P6-C05b explicitly reads the dict shape — <code>record.get("pass_kind")</code>). <strong>Covers GE-24 + GE-25 (both Must).</strong></li>
+      <li><strong>Authored <code>SKILL.rules.toml</code></strong> at <code>~/.claude/skills/activation-tracking/SKILL.rules.toml</code> (committed into a separate dogfood-skill directory OR added to the framework's own test fixtures — practitioner choice).</li>
+      <li><strong>Success criterion.</strong></li>
+      <li>Unit: <code>tests/unit/test_status_cli.py</code> exercises a fixture audit log and asserts (a) the partition by outcome, (b) all three exit-1 conditions (error/block outcome, BLOCKED skill, missing enabled_roots — R13 C-9), (c) <code>--since DUR</code> parsing for the four units. <code>tests/unit/test_summary.py</code> exercises the end-of-run summary against a fixture session and asserts the active-vs-vacuous partition AND that absent tail-check sections still emit zero-count rows (R13 I-5).</li>
+      <li>Concurrent-read test (R13 I-3 cross-panel): <code>tests/unit/test_query.py::test_iter_records_concurrent_reader_safety</code> exercises <code>iter_records(acquire_lock=True)</code> against a fixture file being appended-to concurrently from a second process — verifies no torn-line reads. Covers GE-N13 invariant.</li>
+      <li>Latency gate (R13 I-3 — GE-N1 + Stop budget): <code>tests/stress/test_summary_latency.py</code> asserts Stop-fire wall-clock ≤ 2000ms p95 over 100 synthetic Stop events; <code>tests/stress/test_dispatch_latency.py</code> asserts PreToolUse dispatch ≤ 200ms p95 over 100 synthetic events (GE-N1 fit criterion).</li>
+      <li>Live: after 1 Claude Code session against the authored skill, (a) <code>gvm-hooks status</code> shows ≥1 audit record for the rule with sensible <code>event</code>/<code>outcome</code>/<code>context.args</code> fields and the three-condition exit code behaves correctly when an <code>error</code> record is induced, AND (b) the end-of-run summary fires on Stop and prints the rule's verdict to stderr with active/vacuous partition. Practitioner manually verifies both surfaces against the session's actual tool-call history.</li>
+      <li><strong>Forward-notes harvest after live run.</strong> Likely candidates: false positives (the rule blocks legitimate sequences), the <code>within_next_n_calls</code> window being wrong by an order of magnitude, missing <code>failure_mode</code> enumerated values, audit-log size growth concerns (informs P3-C04 rotation tuning).</li>
+    </ul>
+    <h3 id="2-3-deferred-chunks-build-only-when-a-slice-demands">2.3 Deferred chunks (build only when a slice demands)</h3>
+    <p>Every chunk from the original Phases 4–8 that is NOT in the active slice queue lives here. Each row carries the trigger condition. Definitions are unchanged — when a slice lifts a chunk into its required parts, the chunk's spec excerpt is the source of truth.</p>
+    <p>See the "Phase 4 — Predicate Library (partially complete + partially deferred)" / "Phase 5" / "Phase 6" / "Phase 7" / "Phase 8" sub-sections that follow for the deferred-chunk rows (one row per chunk, with trigger). Those tables ARE the deferred queue; they are not the original build phases. The phase headings are retained for spec-traceability — anyone reading the architecture-overview or cross-cutting specs sees the same phase numbers and can still locate the relevant chunks.</p>
+    <h3 id="2-4-what-this-replan-does-not-change">2.4 What this replan does NOT change</h3>
+    <ul>
+      <li><strong>Phases 1–3 stand as-is.</strong> The 37 chunks already shipped are complete and tested.</li>
+      <li><strong>The wiring matrix (GATE-2) stays.</strong> Every module still needs a named consumer. Slice-scoped consumers replace phase-scoped consumers; the discipline is unchanged.</li>
+      <li><strong>The Hard Gates (TDD-1, MVP-1, smoke-test gate, wiring audit) stay.</strong> Each slice's chunks run under the same gate discipline as Phases 1–3.</li>
+      <li><strong>Specs and test cases stay authoritative.</strong> <code>cross-cutting.md</code>, <code>rule-authoring.md</code>, <code>observability.md</code>, <code>runtime-substrate.md</code>, <code>cross-skill-contracts.md</code>, and <code>test-cases.md</code> continue to define the framework's contract. The impl guide is the <em>order</em> in which slices land; it does not contradict the specs.</li>
+    </ul>
+    <h3 id="2-5-what-this-replan-explicitly-abandons">2.5 What this replan EXPLICITLY abandons</h3>
+    <ul>
+      <li><strong>Phase 4's "spawn 8 Haiku subagents in parallel" build mode.</strong> Each remaining predicate is now the live rule of one slice (B–H); they ship sequentially, each demanded by a real rule. The parallel-dispatch claim was always speculative — no realistic scenario justifies shipping all 8 simultaneously when each is a separate live rule's prerequisite.</li>
+      <li><strong>Phase 6's drift-signal pair (P6-C03/C04 — GE-27 Should).</strong> Time-bound: built when ≥30 days of audit data accumulates. Should-priority, not Must — covered by Should-priority deferral, not silent abandonment.</li>
+      <li><strong>Phase 7 cross-skill contract registry (P7-C04, P7-C10 — GE-30/31 Should).</strong> Requires a second active skill that blocks on an upstream contract. Should-priority, deferred until that scenario materialises.</li>
+      <li><strong>Phase 8's big-bang wire-up (P8-C01) + final product-startup verification (P8-C02).</strong> Per-slice live verification (each slice's success criterion (b)) replaces both — each slice IS a product-startup check applied incrementally.</li>
+    </ul>
+    <p><strong>Author-tooling caveat (Slice Z).</strong> Slice Z is the explicit exception to the one-live-rule-per-slice model. GE-19, GE-21, GE-22, GE-23 are Must-priority author-facing infrastructure that does not enforce a live rule — it helps authors WRITE rules. Bundling P5-C04..C08 into Slice Z preserves the Must coverage contract without forcing a synthetic "live rule" framing. Slice Z's trigger is operational maturity, not a single rule statement.</p>
+    <h2 id="2a-build-phases-phases-1-3-complete-phases-4-8-superseded-by-2-above-retained-for-spec-traceability">2A. Build Phases (Phases 1–3 complete; Phases 4–8 superseded by §2 above — retained for spec traceability)</h2>
+    <p>The phase tables below are retained because architecture-overview.md, cross-cutting.md, and test-cases.md reference chunk IDs by <code>P{X}-C{XX}</code> form. Anyone looking up "where does P6-C05 live in the plan?" finds it here. The status column resolves whether the chunk has shipped, is queued in a slice, or is deferred.</p>
+    <h3 id="phase-1-walking-skeleton-mvp-1">Phase 1 — Walking Skeleton (MVP-1)</h3>
+    <p><strong>MVP-1 first slice:</strong> <code>P1-C08</code> exercises a runnable framework end-to-end. After P1 the framework loads a one-rule manifest, evaluates an <code>artefact-existence</code> predicate against a real file, writes a real audit record, exits 0 or 1. Every layer is exercised by a thin slice; subsequent phases add slices (Cohn vertical-slicing).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>INVEST gate</th>
+          <th>Tests</th>
+          <th>Specs</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P1-C01</td>
+          <td>Project scaffolding</td>
+          <td><code>pyproject.toml</code> (<code>requires-python>=3.11</code>, dev dep <code>pytest</code>); <code>src/gvm_hooks/__init__.py</code>; tests dir layout</td>
+          <td>Empty <code>pytest</code> run passes</td>
+          <td>cross-cutting §3 ADR-CC-005</td>
+        </tr>
+        <tr>
+          <td>P1-C02</td>
+          <td><code>_types.py</code> dataclasses + <code>predicates/_protocol.py</code> (canonical Predicate type protocol) + <code>audit/outcomes.py</code> (<code>KNOWN_OUTCOMES</code> frozen set)</td>
+          <td><code>CanonicalEvent</code>, <code>Rule</code>, <code>RuleManifest</code>, <code>PredicateResult</code>, <code>DispatchPlan</code>, <code>RuleEvaluation</code> in <code>_types.py</code>; <code>Predicate</code> protocol + <code>evaluate</code> signature in <code>_protocol.py</code> (rule-authoring ADR-RA-006); <code>KNOWN_OUTCOMES</code> set in <code>outcomes.py</code> (cross-cutting §4.4). DR7-D-01/D-03.</td>
+          <td>Construction + immutability tests; protocol-compliance unit test; outcomes-set identity test</td>
+          <td>cross-cutting §4</td>
+        </tr>
+        <tr>
+          <td>P1-C03</td>
+          <td>Stub <code>host_adapter/claude_code.py</code></td>
+          <td><code>parse(stdin_bytes) → CanonicalEvent</code> for PreToolUse:Read + PostToolUse:Write only</td>
+          <td>Round-trip parse tests</td>
+          <td>runtime-substrate ADR-RT-003</td>
+        </tr>
+        <tr>
+          <td>P1-C04</td>
+          <td>Stub <code>manifest.py</code></td>
+          <td>Load TOML, parse one <code>[[rules]]</code>, no schema validation</td>
+          <td>TC-GE-14-01 happy path only</td>
+          <td>rule-authoring ADR-RA-001</td>
+        </tr>
+        <tr>
+          <td>P1-C05</td>
+          <td>Stub <code>audit/writer.py</code></td>
+          <td>open + write + close. NO LOCKING yet. <strong>NO <code>verify_tail</code> call at P1</strong> — the stub bypasses integrity checking; it is replaced wholesale by P3-C02's locking + verifying writer. P1-C08's MVP-1 smoke test asserts the 3-field minimum schema (<code>v, ts, outcome</code>) but does NOT exercise integrity detection. The <code>KNOWN_OUTCOMES</code> set lives in <code>gvm_hooks/audit/outcomes.py</code> (P1-C02 — created alongside <code>_types.py</code>) so it is available to P3-C02 when locking lands. DR7-D-07.</td>
+          <td>Single-writer record round-trip</td>
+          <td>cross-cutting ADR-CC-003</td>
+        </tr>
+        <tr>
+          <td>P1-C06</td>
+          <td><code>predicates/artefact_existence.py</code></td>
+          <td><code>evaluate</code> + <code>validate_config</code> for path/path_glob/must_exist</td>
+          <td>TC-GE-7-06</td>
+          <td>rule-authoring §4.3</td>
+        </tr>
+        <tr>
+          <td>P1-C07</td>
+          <td><strong>[SPIKE]</strong> <code>runtime.py</code> minimal dispatch</td>
+          <td>parse_invocation → load_manifest → evaluate → emit_decision (stub audit). 4-stage pipeline; full 8-stage in P2-C08. <strong>No co-located unit tests</strong> — the stub is intentionally throwaway. Validation lives in P1-C08's end-to-end smoke test, then is replaced wholesale by P2-C08's full test suite.</td>
+          <td>(none)</td>
+          <td>runtime-substrate ADR-RT-002</td>
+        </tr>
+        <tr>
+          <td>P1-C08</td>
+          <td><strong>★ End-to-end smoke test</strong></td>
+          <td><code>subprocess.run(["python", "-m", "gvm_hooks", "dispatch"], input=payload_json)</code> against TWO fixture scenarios: (1) the artefact-existence predicate's target file exists → exit code 0 + audit <code>outcome=pass</code>; (2) the target file is missing → exit code 1 (BLOCK) + audit <code>outcome=block</code>. Both scenarios MUST produce audit records carrying the <strong>MVP-1 minimum schema</strong>: <code>{v, ts, outcome}</code> (the integrity-load-bearing trio per ADR-RT-006 verify_tail step 7). Full canonical schema verification (12 fields per ADR-OB-001) is deferred to P6-C05 when <code>AuditRecord</code> dataclass + <code>status</code> CLI exist (DR5-C12 fix — sequencing). The P1 stub writer produces JSON via <code>json.dumps(dict)</code>, not yet via the typed dataclass. The fail-closed path is non-optional — a smoke test that only exercises the happy path does not validate the tracer-bullet criterion.</td>
+          <td>One test per scenario (2 total)</td>
+          <td>All P1 specs</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>After P1: a developer can manually invoke <code>python -m gvm_hooks dispatch < example_payload.json</code> against a fixture skill and watch a real audit record appear in <code>~/.claude/gvm/hook-audit.jsonl</code>. <strong>The framework is alive end-to-end.</strong></p>
+    <h3 id="phase-2-fail-fast-no-silent-allows">Phase 2 — Fail-fast + no-silent-allows</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Specs</th>
+          <th>Tests</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P2-C01</td>
+          <td><code>errors.py</code> (<code>GvmError</code> + 6 subclasses)</td>
+          <td>runtime-substrate ADR-RT-005</td>
+          <td>TC-GE-4-* (fail-closed errors)</td>
+        </tr>
+        <tr>
+          <td>P2-C02</td>
+          <td><code>manifest.py</code> full schema validator</td>
+          <td>runtime-substrate ADR-RT-010; rule-authoring ADR-RA-001</td>
+          <td>TC-GE-14-01, TC-GE-15-01, TC-GE-17-01, TC-GE-18-01/02</td>
+        </tr>
+        <tr>
+          <td>P2-C03</td>
+          <td><code>config.py</code> (<code>enabled_roots</code>)</td>
+          <td>runtime-substrate ADR-RT-008b</td>
+          <td>TC-GE-N10-01</td>
+        </tr>
+        <tr>
+          <td>P2-C04</td>
+          <td><code>registry.py</code> (read/write with flock; <code>sessions</code> table per DR6-C6)</td>
+          <td>runtime-substrate ADR-RT-009</td>
+          <td>TC-GE-32-01/02/03</td>
+        </tr>
+        <tr>
+          <td>P2-C05</td>
+          <td><code>__main__.py</code> + <code>init</code> / <code>opt-out</code> CLI subcommands + <code>SKILL.no-rules</code> recognition</td>
+          <td>runtime-substrate ADR-RT-008b, rule-authoring ADR-RA-002</td>
+          <td>TC-GE-2-01/02, TC-GE-16-01</td>
+        </tr>
+        <tr>
+          <td>P2-C06</td>
+          <td>First-seen-cwd-root warning (<code>seen_outside_roots</code> in registry)</td>
+          <td>runtime-substrate ADR-RT-008c</td>
+          <td>TC-GE-N10-01/02</td>
+        </tr>
+        <tr>
+          <td>P2-C07</td>
+          <td>Enabled_roots startup validation + <code>repair-config</code></td>
+          <td>runtime-substrate ADR-RT-008c</td>
+          <td>TC-GE-N10-03</td>
+        </tr>
+        <tr>
+          <td>P2-C08</td>
+          <td><strong>Wiring chunk</strong> (Fowler Replace Algorithm): replace P1-C07 with full 8-stage dispatch consuming P2-C01..C07. P1-C07 had no co-located tests (it was a spike); P2-C08 introduces the production test suite at <code>tests/unit/test_dispatch.py</code>. Stage 0 loads BOTH <code>config.toml</code> AND <code>contract-registry.toml</code> per DR6-C4.</td>
+          <td>runtime-substrate ADR-RT-002</td>
+          <td>TC-GE-1-01, TC-GE-3-01, TC-GE-4-01, TC-GE-5-01, TC-GE-6-01</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>P2-C08 is the consumer that demands P2-C01..C07. Without it, every P2 producer is dead code — exactly the GATE-2 condition.</p>
+    <h3 id="phase-3-concurrency-integrity-rotation">Phase 3 — Concurrency + integrity + rotation</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Specs</th>
+          <th>Tests</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P3-C01</td>
+          <td><code>_platform.py</code> (POSIX/Windows dispatch for lock/timeout/spawn; Windows byte-range lock ceiling = <code>AUDIT_ROTATE_THRESHOLD_BYTES * 2</code> per DR6-IM-DUAL-25)</td>
+          <td>cross-cutting ADR-CC-004</td>
+          <td>TC-GE-N9-01 (locking)</td>
+        </tr>
+        <tr>
+          <td>P3-C02</td>
+          <td><code>audit/writer.py</code> real impl (acquire_lock + verify_tail + fsync) — <strong>replaces P1-C05</strong> (Fowler Replace Algorithm). P1-C05's stub test (<code>tests/unit/test_audit_writer_stub.py</code>) is retired; new production test suite lives at <code>tests/unit/test_audit_writer.py</code>.</td>
+          <td>runtime-substrate ADR-RT-006</td>
+          <td>TC-GE-6-01, TC-GE-N7-01, TC-GE-N8-01</td>
+        </tr>
+        <tr>
+          <td>P3-C03</td>
+          <td>Retry policy on lock timeout</td>
+          <td>runtime-substrate ADR-RT-007</td>
+          <td>TC-GE-N9-01 stress variant</td>
+        </tr>
+        <tr>
+          <td>P3-C04</td>
+          <td><code>audit/rotate.py</code> + <code>audit/_compress.py</code> + <code>spawn_detached</code> integration</td>
+          <td>observability ADR-OB-005</td>
+          <td>TC-GE-N12-01/02</td>
+        </tr>
+        <tr>
+          <td>P3-C04b</td>
+          <td><code>audit/query.py</code> streaming <code>iter_records</code> with <code>acquire_lock</code> param (per DR6-C11). Moved from P6-C01 (DR3-C14).</td>
+          <td>observability ADR-OB-002</td>
+          <td>TC-GE-13-01, TC-GE-N8-02</td>
+        </tr>
+        <tr>
+          <td>P3-C05</td>
+          <td>Concurrent stress test (8 processes × 500 records)</td>
+          <td>runtime-substrate §7</td>
+          <td>TC-GE-N9-01</td>
+        </tr>
+        <tr>
+          <td>P3-C07</td>
+          <td><strong>MVP-1 tracer-bullet — dogfood wiring.</strong> <code>gvm-hooks fire</code> CLI entry point + <code>~/.claude/settings.json</code> hook patch (PreToolUse). Reads stdin → <code>host_adapter.claude_code.parse</code> → <code>audit.writer.append</code> of one observability-only record per Claude Code tool call. <strong>No rule evaluation</strong> — pure walking-skeleton slice (Freeman & Pryce, GOOS). Built BEFORE P3-C06 so corruption-detection work happens on a system that is already wired into Claude Code.</td>
+          <td>runtime-substrate ADR-RT-001..006 (the integration thread) + cross-cutting (CLI entry point)</td>
+          <td>TC-GE-1-01 (parse_invocation shape) + new TC-GE-DOG-01 (acceptance: synthetic stdin → audit record)</td>
+        </tr>
+        <tr>
+          <td>P3-C08</td>
+          <td><strong>First live rule — real enforcement against real Claude Code traffic.</strong> Dual-hook setup in <code>~/.claude/settings.json</code>: keep <code>fire</code> on <code>matcher: ".*"</code> (observability), add <code>dispatch</code> on <code>matcher: "Read"</code> (enforcement). Practitioner-applied setup steps: (1) create a scoped <code>enabled_roots</code> playground directory; (2) <code>python -m gvm_hooks enable <playground></code> populates <code>~/.claude/gvm/config.toml</code>; (3) <code>python -m gvm_hooks init <playground>/skills/dogfood-test</code> scaffolds the manifest; (4) edit <code>SKILL.rules.toml</code> with the kill-switch rule (block all PreToolUse:Read events in playground while <code>GVM_PANIC</code> sentinel file exists, via <code>artefact-existence</code> predicate with <code>must_exist = false</code>). Built BEFORE P3-C06 (same MVP-1 logic that placed P3-C07 before C06 — corruption-detection work lands on a framework that is already enforcing real rules). Scope-limited matcher contains blast radius: only Read tool calls go through dispatch; unsupported tools (Bash, Edit, etc.) never reach the stub adapter's ValueError path.</td>
+          <td>runtime-substrate ADR-RT-002 (8-stage dispatch pipeline) + rule-authoring (SKILL.rules.toml schema) + cross-cutting ADR-CC-004 (config.toml + enabled_roots)</td>
+          <td>new TC-GE-DOG-02 (acceptance: kill-switch sentinel toggles enforcement live)</td>
+        </tr>
+        <tr>
+          <td>P3-C06</td>
+          <td>Audit corruption detection + tests</td>
+          <td>runtime-substrate ADR-RT-006 verify_tail</td>
+          <td>TC-GE-N8-01/02</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3 id="phase-4-predicate-library-partially-complete-partially-deferred">Phase 4 — Predicate Library (partially complete + partially deferred)</h3>
+    <p><strong>Status update 2026-05-15.</strong> Original plan was 8 share-nothing predicate chunks built in parallel as a single horizontal phase. The vertical-slice replan (§2 below) drops that model: only the predicate(s) demanded by an active slice are built. The eight predicates remain DEFINED (specs and test cases are authoritative) but only TWO have shipped:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Predicate</th>
+          <th>Status</th>
+          <th>Slice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>P4-C01</strong></td>
+          <td><code>tool-sequence</code></td>
+          <td>✓ Complete (commits c9fbcd8 → 88bb944)</td>
+          <td>Slice A</td>
+        </tr>
+        <tr>
+          <td><strong>P4-C01b</strong></td>
+          <td><code>context.args</code> wiring in <code>build_full_audit_record</code></td>
+          <td>✓ Complete (commits 1aa4972 + b2d47eb)</td>
+          <td>Slice A (surfaced by P4-C01 review)</td>
+        </tr>
+        <tr>
+          <td>P4-C02</td>
+          <td><code>side-effect</code></td>
+          <td>Queued</td>
+          <td><strong>Slice F</strong></td>
+        </tr>
+        <tr>
+          <td>P4-C03</td>
+          <td><code>artefact-existence</code> full ADR-RA-005 upgrade</td>
+          <td>Queued (P1-C06 stub adequate today)</td>
+          <td><strong>Slice H</strong></td>
+        </tr>
+        <tr>
+          <td>P4-C04</td>
+          <td><code>content-shape</code></td>
+          <td>Queued</td>
+          <td><strong>Slice D</strong></td>
+        </tr>
+        <tr>
+          <td>P4-C05</td>
+          <td><code>parallel-dispatch</code></td>
+          <td>Queued</td>
+          <td><strong>Slice E</strong></td>
+        </tr>
+        <tr>
+          <td>P4-C06</td>
+          <td><code>paired-file</code></td>
+          <td>Queued</td>
+          <td><strong>Slice C</strong></td>
+        </tr>
+        <tr>
+          <td>P4-C07</td>
+          <td><code>citation-extraction</code></td>
+          <td>Queued</td>
+          <td><strong>Slice B</strong></td>
+        </tr>
+        <tr>
+          <td>P4-C08</td>
+          <td><code>triage-bypass</code></td>
+          <td><strong>Done 2026-05-24</strong> — handover <code>build/handovers/P4-C08.md</code> (Slice G live rule shipped). Subsequent live-dogfood (2026-05-25) surfaced false-positive fires on process documentation; refinement queued as P4-C08b.</td>
+          <td><strong>Slice G</strong></td>
+        </tr>
+        <tr>
+          <td><strong>P4-C08b</strong></td>
+          <td><strong><code>triage-bypass</code> predicate refinement</strong> — extend <code>triage_bypass.py</code> config schema with <code>path_denylist: list[str]</code> (default <code>[]</code>), <code>finding_marker_proximity_regex: str | null</code> (default <code>null</code>), <code>proximity_window_chars: int</code> (default <code>200</code>); update Slice G manifest entry in framework's own <code>SKILL.rules.toml</code> to set <code>path_denylist = ["build/prompts/**", "specs/**"]</code>; word-anchor the <code>disposition_marker_regex</code> default. Backward-compatible — existing manifests behave unchanged when new fields absent. <em>See specs/forward-notes.md §"Predicate refinement candidates (post-P7-C09 dogfood)" for the dogfood signal and Brooks/Fagan refinement rationale.</em></td>
+          <td>Queued — prerequisites: P4-C08 shipped (✓). Spec authority: rule-authoring.md §4.10 (amended 2026-05-25).</td>
+          <td><strong>Slice G refinement</strong> (no new live rule; tightens existing rule's preconditions).</td>
+        </tr>
+        <tr>
+          <td>~~P4-C09~~</td>
+          <td>~~Registry closeout~~ — <strong>DROPPED</strong> per DR-I13; sentinel-marker scaffold landed in P4-C01's <code>predicates/__init__.py</code></td>
+          <td>n/a</td>
+          <td>n/a</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>The eight predicate specs remain canonical in <code>rule-authoring.md</code> §4. Each deferred chunk's definition is unchanged; when a slice demands one, it is lifted from the deferred queue and built. <strong>The "Phase 4 parallel-dispatch" build mode is abandoned</strong> — there is no realistic scenario where eight predicates need to ship simultaneously, and each shipped predicate without a live rule is dead code.</p>
+    <h3 id="phase-5-author-tooling-slice-z-could-priority-deferrals">Phase 5 — Author-tooling (Slice Z + Could-priority deferrals)</h3>
+    <p>Phase 5 splits across Slice Z (Must-priority author-tooling) and Could-priority deferrals (custom-predicate machinery).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Status</th>
+          <th>Slice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P5-C01</td>
+          <td>Custom predicate loader (<code>importlib.util.find_spec</code>)</td>
+          <td>Could-priority deferral (GE-10 is Could) — built when first external skill ships a custom predicate</td>
+          <td>(none — Could)</td>
+        </tr>
+        <tr>
+          <td>P5-C02</td>
+          <td>AST import lint (<code>predicates/_lint.py</code>)</td>
+          <td>Could-priority deferral — lint runs for custom predicates only; built-ins are pre-vetted per ADR-RT-008 line 283. GE-N2 (Must) is satisfied for built-ins via review discipline today.</td>
+          <td>(none — Could)</td>
+        </tr>
+        <tr>
+          <td>P5-C03</td>
+          <td>Signature introspection check</td>
+          <td>Could-priority deferral — same as P5-C01</td>
+          <td>(none — Could)</td>
+        </tr>
+        <tr>
+          <td>P5-C04</td>
+          <td>Schema versioning + <code>validate_cli.py</code> (GE-18 hardening — Must)</td>
+          <td>Queued</td>
+          <td><strong>Slice Z</strong></td>
+        </tr>
+        <tr>
+          <td>P5-C05</td>
+          <td>Migration tool (<code>gvm_hooks migrate</code>) — GE-19 Must, GE-20 Should</td>
+          <td>Queued</td>
+          <td><strong>Slice Z</strong></td>
+        </tr>
+        <tr>
+          <td>P5-C06</td>
+          <td>Rule-authoring template + <code>gvm_hooks new-rule</code> CLI — GE-21 Must</td>
+          <td>Queued</td>
+          <td><strong>Slice Z</strong></td>
+        </tr>
+        <tr>
+          <td>P5-C07</td>
+          <td>Pre-commit hook (<code>gvm_hooks precommit</code>) — GE-22, GE-23 Must</td>
+          <td>Queued</td>
+          <td><strong>Slice Z</strong></td>
+        </tr>
+        <tr>
+          <td>P5-C08</td>
+          <td><code>_text.py</code> normaliser — demanded by P5-C05 + P5-C07</td>
+          <td>Queued</td>
+          <td><strong>Slice Z</strong></td>
+        </tr>
+      </tbody>
+    </table>
+    <h3 id="phase-6-observability-split-across-slice-a-and-time-bound-deferrals">Phase 6 — Observability split across Slice A and time-bound deferrals</h3>
+    <p>Slice A absorbs P6-C05 + P6-C06-min + P6-C05b (GE-24/25 Must). The remaining Phase 6 chunks are Should-priority or time-bound (need accumulated data before the chunk can produce signal).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Status</th>
+          <th>Slice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>~~P6-C01~~</td>
+          <td>~~<code>audit/query.py</code>~~ — <strong>MOVED to P3-C04b</strong> per DR3-C14</td>
+          <td>✓ Shipped (P3-C04b)</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td><strong>P6-C05</strong></td>
+          <td><code>observability/status.py</code> + exit code (GE-N11 Must)</td>
+          <td>Queued</td>
+          <td><strong>Slice A</strong></td>
+        </tr>
+        <tr>
+          <td><strong>P6-C06-min</strong></td>
+          <td><code>observability/cli.py</code> — <code>status</code> subcommand wired into <code>__main__.py</code></td>
+          <td>Queued (only <code>status</code>; <code>audit</code>/<code>drift</code>/<code>archives</code> lift later as their owning slices demand)</td>
+          <td><strong>Slice A</strong></td>
+        </tr>
+        <tr>
+          <td><strong>P6-C05b</strong></td>
+          <td><code>observability/summary.py</code> — end-of-run summary on Stop (GE-24, GE-25 Must)</td>
+          <td>Queued</td>
+          <td><strong>Slice A</strong></td>
+        </tr>
+        <tr>
+          <td>P6-C07</td>
+          <td><code>audit/_record.py</code> — <code>AuditRecord</code> frozen dataclass</td>
+          <td>Demand-driven typed refactor; dict shape works today. Lift when type drift becomes a recurring defect class OR a slice demands the typed surface</td>
+          <td>(none — refactor)</td>
+        </tr>
+        <tr>
+          <td>P6-C02</td>
+          <td><code>include_archives</code> (<code>.jsonl.gz</code>) reading</td>
+          <td>Time-bound — built after first rotation in production logs (precondition: ≥100 MB audit log)</td>
+          <td>(none — time-bound)</td>
+        </tr>
+        <tr>
+          <td>P6-C03</td>
+          <td>Drift signal <code>stopped-firing</code> (GE-27 Should)</td>
+          <td>Time-bound — needs ≥30 days of live audit data</td>
+          <td>(none — Should + time-bound)</td>
+        </tr>
+        <tr>
+          <td>P6-C04</td>
+          <td>Drift signal <code>degrading</code> (GE-27 Should)</td>
+          <td>Time-bound — same</td>
+          <td>(none — Should + time-bound)</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3 id="phase-7-host-adapter-cross-skill-split-across-slice-i-demand-driven-and-should-could-deferrals">Phase 7 — Host adapter + cross-skill split across Slice I, demand-driven, and Should/Could deferrals</h3>
+    <p>Slice I (within-skill tail-check) lifts the Must-priority subset: P7-C05 + an assertion module + P7-C09. The remainder is either demand-driven (P7-C01 lifts when a slice needs an unsupported event type) or Should/Could-priority deferral (P7-C04, P7-C10 — GE-30/31 Should — wait for a multi-skill scenario).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Status</th>
+          <th>Slice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>P7-C01</td>
+          <td>Full <code>host_adapter/claude_code.py</code> (all events; GE-N5 Should)</td>
+          <td>Demand-driven — lifts when a slice's rule matches an event the P1-C03 stub doesn't parse (e.g., <code>PreToolUse:Edit</code>). Slices A–I do not currently demand it.</td>
+          <td>(none — demand-driven)</td>
+        </tr>
+        <tr>
+          <td>P7-C02</td>
+          <td><code>cross_skill/discovery.py</code> <code>resolve_skill</code></td>
+          <td>Demand-driven — lifts when a second active skill needs rule resolution from a nested cwd</td>
+          <td>(none — demand-driven)</td>
+        </tr>
+        <tr>
+          <td>P7-C03</td>
+          <td>Framework's own <code>SKILL.rules.toml</code> (self-dogfood)</td>
+          <td>Demand-driven — lifts after Slice I once the framework has earned the right to self-enforce</td>
+          <td>(none — demand-driven)</td>
+        </tr>
+        <tr>
+          <td><strong>P7-C05</strong></td>
+          <td><code>baselines.py</code> (write <code>BaselineFile</code> at first PreToolUse; read at tail-check)</td>
+          <td>Queued</td>
+          <td><strong>Slice I</strong></td>
+        </tr>
+        <tr>
+          <td><strong>P7-C06</strong></td>
+          <td><code>assertions/__init__.py</code> registry + <code>assertions/file_line_count.py</code> (first assertion module — <code>BASELINE_SHAPE = "single"</code>)</td>
+          <td>Queued (or P7-C07 / P7-C08 depending on which assertion the chosen Slice I rule needs)</td>
+          <td><strong>Slice I</strong></td>
+        </tr>
+        <tr>
+          <td>P7-C07</td>
+          <td><code>assertions/content_shape.py</code> (<code>BASELINE_SHAPE = "single"</code>)</td>
+          <td>Demand-driven within Slice I — lifts if the chosen tail-check rule uses content-shape</td>
+          <td><strong>Slice I</strong> (conditional)</td>
+        </tr>
+        <tr>
+          <td>P7-C08</td>
+          <td><code>assertions/paired_files.py</code> (<code>BASELINE_SHAPE = "full-mapping"</code>)</td>
+          <td>Demand-driven within Slice I — lifts if the chosen tail-check rule uses paired-files</td>
+          <td><strong>Slice I</strong> (conditional)</td>
+        </tr>
+        <tr>
+          <td><strong>P7-C09</strong></td>
+          <td><code>tail_check.py</code> orchestrator — wires assertion modules into dispatch stage 5+ for Stop events</td>
+          <td>Queued</td>
+          <td><strong>Slice I</strong></td>
+        </tr>
+        <tr>
+          <td>P7-C04</td>
+          <td><code>contracts.py</code> + ContractRegistry (GE-30 Should)</td>
+          <td>Should-priority deferral — lifts when a cross-skill contract is first published</td>
+          <td>(none — Should)</td>
+        </tr>
+        <tr>
+          <td>P7-C10</td>
+          <td>Consumer-block + accept-stale logic (GE-31 Should)</td>
+          <td>Should-priority deferral — lifts when a downstream skill first blocks on an upstream contract</td>
+          <td>(none — Should)</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3 id="phase-8-replaced-by-per-slice-live-verification">Phase 8 — Replaced by per-slice live verification</h3>
+    <p>Per-slice live verification supersedes "Phase 8 = product startup verification at the end of the build". Each slice's success criterion (b) (live audit records visible via <code>gvm-hooks status</code> and end-of-run summary) IS the equivalent product-startup check applied incrementally.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Subject</th>
+          <th>Status</th>
+          <th>Slice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>~~P8-C01~~</td>
+          <td>Wire remaining open seams</td>
+          <td><strong>Superseded</strong> — per-slice wiring discipline replaces big-bang wire-up; the wiring matrix (Hard Gate 6) catches any seam left open per slice</td>
+          <td>(none — superseded)</td>
+        </tr>
+        <tr>
+          <td>~~P8-C02~~</td>
+          <td>Product startup verification</td>
+          <td><strong>Superseded</strong> — each slice's live verification IS the per-slice equivalent</td>
+          <td>(none — superseded)</td>
+        </tr>
+        <tr>
+          <td>P8-C03</td>
+          <td>README + getting-started + author quickstart + ops runbook</td>
+          <td>Lifted when ≥3 slices are live AND external sharing is decided. Currently not on the active queue.</td>
+          <td>(none — sharing-decision-bound)</td>
+        </tr>
+      </tbody>
+    </table>
+    <h2 id="3-wiring-matrix-gate-2">3. Wiring Matrix (GATE-2)</h2>
+    <p>Every internal module declared in the architecture has a named entry-point consumer AND a chunk whose failing acceptance test demands it.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Entry point</th>
+          <th>Consumed modules</th>
+          <th>Wiring chunk</th>
+          <th>Demanded by</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>gvm_hooks.runtime.dispatch</code> (CLI <code>dispatch</code>)</td>
+          <td><code>host_adapter</code>, <code>_types</code>, <code>manifest</code>, <code>predicates.artefact_existence</code>, <code>audit.writer</code></td>
+          <td>P1-C07</td>
+          <td>P1-C08 (end-to-end smoke test)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.runtime.dispatch</code> (full 8-stage)</td>
+          <td><code>host_adapter</code>, <code>config</code>, <code>registry</code>, <code>manifest</code>, <code>errors</code>, all predicates, <code>audit.writer</code></td>
+          <td>P2-C08</td>
+          <td>P2-C07 + P3-C05 (concurrent stress)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.audit.writer.append</code> (real impl)</td>
+          <td><code>_platform.acquire_exclusive_lock</code>, <code>_platform.release_lock</code>, <code>audit.rotate.maybe_rotate</code>, <code>errors.AuditCorruptError</code></td>
+          <td>P3-C02</td>
+          <td>P3-C05 (stress test) + P3-C06 (corruption test)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.audit.rotate.maybe_rotate</code></td>
+          <td><code>_platform.spawn_detached</code>, <code>audit._compress</code> (as detached subprocess)</td>
+          <td>P3-C04</td>
+          <td>P3-C05 (size-threshold test fixture)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.audit.query.iter_records</code></td>
+          <td><code>audit.writer</code> (file path only, no import), <code>gzip</code> (for archives)</td>
+          <td>P3-C04b ✓ shipped</td>
+          <td>Slice A consumers (P6-C05 status, P6-C05b summary). Slice A2 demands <code>since_ts</code> filter for <code>audit</code> subcommand. Slice B uses iter_records via citation-extraction predicate (per rule-authoring §4.7). R13 I-7 fix: removed unsupported Slices E claim — <code>parallel-dispatch</code> predicate uses wall-clock <code>ts</code> strings not iter_records-window queries.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.status.main</code> (pure data + exit-code logic)</td>
+          <td><code>audit.query.iter_records</code>, <code>registry.read</code>, <code>config.read</code></td>
+          <td>P6-C05 (Slice A) — <code>observability/status.py</code></td>
+          <td><code>tests/unit/test_status_cli.py</code> (three-condition exit contract per observability ADR-OB-004 §4.2). R13 C-6 fix: split from cli.status row.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.cli.status_handler</code> (CLI surface)</td>
+          <td><code>observability.status.main</code>, argparse</td>
+          <td>P6-C06-min (Slice A) — <code>observability/cli.py</code> <code>status</code> subcommand wiring</td>
+          <td>Slice A <code>__main__.py</code> dispatch + <code>tests/unit/test_status_cli.py</code> end-to-end. R13 C-6 fix: split from status.main row.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.cli.audit_handler</code> (CLI surface)</td>
+          <td><code>observability.audit_query.main</code>, argparse</td>
+          <td>P6-C06-audit (Slice A2) — <code>audit</code> subcommand wiring</td>
+          <td>Slice A2 live verification — operator runs <code>gvm-hooks audit --since 7d --outcome block --skill foo</code> against accumulated audit log; TC-GE-26-01. R13 C-3 fix.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.summary.write_end_of_run_summary(session_id: str) -> None</code> (signature per observability §5.4 — R13 C-5 fix)</td>
+          <td><code>audit.query.iter_records</code>, <code>_types.PredicateResult.pass_kind</code> (dict-shape read; P6-C07 typed refactor demand-driven)</td>
+          <td>P6-C05b (Slice A) — <code>observability/summary.py</code></td>
+          <td><code>tests/unit/test_summary.py</code> (TC-GE-24-01, TC-GE-25-01) + <code>tests/stress/test_summary_latency.py</code> (≤2000ms p95 Stop-fire budget per architecture-overview §6) — concrete test artefacts, not prose claims.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.drift</code></td>
+          <td><code>audit.query.iter_records</code></td>
+          <td>P6-C03 + P6-C04 (Should-priority, time-bound — not on active queue)</td>
+          <td>Lifts when ≥30 days of audit data accumulates</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.cli.validate_handler</code> (CLI <code>validate</code> per observability ADR-OB-004 — R13 I-8 fix: was the undeclared <code>validate_cli.main</code>; the validate subcommand lives in <code>observability/cli.py</code> not a top-level module)</td>
+          <td><code>manifest.load</code>, <code>predicates._lint</code> (when P5-C02 ships), <code>predicates.REGISTRY</code></td>
+          <td>P5-C04 (Slice Z)</td>
+          <td>P5-C04 acceptance test (validate a fixture manifest with a malformed custom predicate)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.predicates.<each></code></td>
+          <td><code>_types.PredicateResult</code>, possibly <code>audit.query</code> (citation-extraction)</td>
+          <td>P4-C01 ✓ + P4-C02..C08 across Slices B/C/D/E/F/G/H (one predicate per slice)</td>
+          <td>Each predicate's own TC-GE-7-* test, demanded by its owning slice's live rule</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.predicates.__init__</code> (registry)</td>
+          <td>All 8 predicate modules</td>
+          <td>P4-C01 ✓ landed sentinel scaffold; P4-C02..C08 each insert one registry line under the marker as their slice ships</td>
+          <td>Each slice's own predicate-presence test</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.cross_skill.discovery.resolve_skill</code></td>
+          <td>(stdlib only)</td>
+          <td>P7-C02 (demand-driven — not on active queue)</td>
+          <td>R13 M-10 fix: lifts when a second active skill needs rule resolution from a nested cwd. Trigger condition IS the demand (the would-be acceptance test does not pre-exist).</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.host_adapter.claude_code.parse</code> (full)</td>
+          <td><code>_types.CanonicalEvent</code></td>
+          <td>P7-C01 (demand-driven — not on active queue; lifts when a slice's rule matches an event type the P1-C03 stub doesn't parse)</td>
+          <td>First slice that demands an unsupported event type</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.cli.fire.main</code> (CLI <code>fire</code> — MVP-1 entry)</td>
+          <td><code>host_adapter.claude_code.parse</code>, <code>audit.writer.append</code></td>
+          <td>P3-C07 ✓ shipped</td>
+          <td>Already running live against Claude Code</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.contracts.load</code> + <code>ContractRegistry</code></td>
+          <td><code>_types</code>, <code>tomllib</code>, <code>_platform</code> (flock)</td>
+          <td>P7-C04 (Should-priority — GE-30 Should; lifts when a cross-skill contract is first published)</td>
+          <td>P7-C10 (consumer-block test) — also Should-priority</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.baselines.capture</code> / <code>read</code> / <code>cleanup</code></td>
+          <td><code>_platform</code> (atomic rename), <code>json</code></td>
+          <td>P7-C05 (Slice I)</td>
+          <td>P7-C09 (tail_check.run_all consumes BaselineState mappings) — also Slice I</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.assertions.<each></code></td>
+          <td><code>_types.AssertionResult</code>, may use <code>audit.query</code></td>
+          <td>P7-C06 (Slice I — primary); P7-C07/C08 (Slice I conditional — lift if Slice I's chosen rule uses content-shape or paired-files assertions)</td>
+          <td>P7-C09 (tail_check.run_all dispatches assertion modules) — Slice I</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.tail_check.run_all</code></td>
+          <td><code>assertions/*</code>, <code>audit.query</code>, <code>baselines</code></td>
+          <td>P7-C09 (Slice I)</td>
+          <td>Stop-event integration in Slice I wiring; TC-GE-28-01/02 acceptance</td>
+        </tr>
+        <tr>
+          <td>Stage-3 consumer-block + accept-stale</td>
+          <td><code>contracts</code>, <code>audit.query</code>, <code>_platform</code> (override-file flock)</td>
+          <td>P7-C10 (Should-priority — GE-31 Should; lifts after P7-C04 lands)</td>
+          <td>TC-GE-31-01/02 acceptance — also Should-priority</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks/_platform.py</code></td>
+          <td>(stdlib <code>fcntl</code> / <code>msvcrt</code> / <code>signal</code> / <code>threading</code> / <code>subprocess</code>)</td>
+          <td>P3-C01</td>
+          <td>P3-C02 (audit writer demands <code>acquire_exclusive_lock</code>)</td>
+        </tr>
+        <tr>
+          <td><code>audit._compress.main</code> (detached entry)</td>
+          <td><code>gzip</code>, <code>pathlib</code>, <code>os.unlink</code></td>
+          <td>P3-C04</td>
+          <td>P3-C04 acceptance test (verify a rotated <code>.jsonl</code> gets compressed to <code>.jsonl.gz</code>)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.audit._record.AuditRecord</code> (typed dataclass refactor)</td>
+          <td><code>_types</code>, <code>dataclasses</code></td>
+          <td>P6-C07 (demand-driven — not on active queue; dict shape works today via P6-C05b reading <code>dict[str, Any]</code>)</td>
+          <td>R13 M-8 fix: explicit first-consumer named — <code>observability/summary.py</code> (P6-C05b) is the named first consumer of the typed surface; trigger: type drift in summary.py becomes a recurring defect class, OR Slice B's citation-extraction predicate adds a second consumer with attribute-access patterns. Observability §5.1 dict-shape interim is the documented contract until then.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks._text.normalise_section_name</code></td>
+          <td>(stdlib <code>unicodedata</code>, <code>re</code>)</td>
+          <td>P5-C08 (Slice Z — demanded by P5-C05 / P5-C07)</td>
+          <td>TC-GE-22-01 + <code>tests/unit/test_text.py</code> (including em-dash test vector per DR6-IM-D-28)</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.visibility.collect</code> (pure-data — <code>collect(now: datetime) -> VisibilityPayload</code>)</td>
+          <td><code>audit.query.iter_records</code>, <code>config.read</code> (for <code>[visibility].lookback_duration</code>), <code>_types.VisibilityPayload</code>, <code>_types.VisibilityRow</code></td>
+          <td>P10-C01 (Slice J) — <code>observability/visibility.py</code></td>
+          <td><code>tests/unit/test_visibility.py</code> covers ADR-OB-006 contract — empty-window → empty payload; recent warn/block/error → projected rows; truncation cap; fail-open on OSError / AuditLockError.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.observability.cli.visibility_handler</code> (CLI surface — <code>gvm-hooks visibility emit | confirm-ready</code>)</td>
+          <td><code>observability.visibility.collect</code>, <code>config.write</code> (for <code>surface_ready</code>), argparse</td>
+          <td>P10-C03 (Slice J) — <code>observability/cli.py</code> <code>visibility</code> subcommand wiring</td>
+          <td>Slice J live verification — practitioner runs <code>gvm-hooks visibility confirm-ready</code>; <code>gvm-hooks visibility emit</code> returns a structured <code>additionalContext</code> block to the host. TC-GE-33-01/02/03 acceptance.</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.host_adapter.claude_code.parse</code> (UserPromptSubmit extension per ADR-RT-016)</td>
+          <td><code>_types.CanonicalEvent</code>, <code>_TOOLLESS_KINDS</code> extended</td>
+          <td>P10-C01 (Slice J — co-located with <code>visibility.collect</code>; the adapter extension is the smallest possible change that unblocks the visibility hook). Note: P7-C01's full adapter shipped 2026-05-16; Slice J only adds <code>UserPromptSubmit</code> to <code>_TOOLLESS_KINDS</code>.</td>
+          <td><code>tests/unit/test_host_adapter.py</code> adds a <code>UserPromptSubmit</code> round-trip case; the dispatch path is reserved (no rule eval; per ADR-RT-016 v1).</td>
+        </tr>
+        <tr>
+          <td><code>gvm_hooks.manifest.load_manifest</code> (warn→block promotion guard per ADR-RT-017)</td>
+          <td><code>registry.read</code> (extended schema v2 with <code>rule_enforcement_history</code> map), <code>config.read</code> (for <code>[visibility].surface_ready</code>), <code>errors.PromotionBlockedError</code> (new typed error per ADR-CC-006)</td>
+          <td>P10-C02 (Slice J) — <code>manifest.py</code> guard insertion + <code>registry.py</code> schema bump v1→v2 + <code>migrate_registry_v1_to_v2</code></td>
+          <td>TC-GE-34-01/02/03 acceptance — <code>tests/unit/test_manifest_promotion_guard.py</code> + <code>tests/unit/test_registry_v2_migration.py</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>All producer rows have a non-empty <code>Wiring chunk</code> and <code>Demanded by</code> column per <code>WM-REFUSE-EMPTY</code>. Under the 2026-05-15 vertical-slice replan, each row's <code>Wiring chunk</code> column is suffixed with a slice annotation showing which slice activates the producer:</p>
+    <ul>
+      <li><strong>✓ shipped</strong> — producer already built; consumer demand is historical.</li>
+      <li><strong>Slice X</strong> — producer queued in the active slice queue (§2.2); consumer demand is the slice's live rule.</li>
+      <li><strong>demand-driven</strong> — producer not on active queue; lifts when a future slice surfaces a need (and a row gets re-tagged at that point).</li>
+      <li><strong>Should-priority / Could-priority / time-bound</strong> — producer not on active queue; deferred per requirement priority OR data accumulation prerequisite. These are NOT silently deferred Must — the priority is explicit and the deferral is principled.</li>
+    </ul>
+    <p>Per the wiring-matrix discipline (Hard Gate 6), no row may have an empty <code>Demanded by</code> cell. The slice annotation makes the demand-side explicit even for chunks that are not yet in the active build queue — every producer has either a present demand (a slice's live rule) or an explicitly-named future demand (a trigger condition).</p>
+    <h2 id="4-claude-specific-chunking">4. Claude-Specific Chunking</h2>
+    <p><strong>Context loading per chunk</strong> (Hard Gate per <code>/gvm-build</code> rules):</p>
+    <ul>
+      <li>Always loaded: cross-cutting.md</li>
+      <li>Always loaded: this implementation-guide.md</li>
+      <li>Phase-specific: the one domain spec the chunk belongs to (runtime-substrate / rule-authoring / observability) — load section, not whole file when possible</li>
+      <li>Per-chunk: the relevant TC-IDs from test-cases.md</li>
+    </ul>
+    <p><strong>Chunk size guidance:</strong></p>
+    <ul>
+      <li>P1 chunks are stubs — ≤100 lines each plus tests; small enough to TDD a chunk in one context window.</li>
+      <li>P4 chunks are ~150-250 lines each (predicate + config validator + tests).</li>
+      <li>P3-C02 (real audit writer) is the largest single chunk at ~300 lines including tests; consider splitting test pack into its own chunk if context becomes tight.</li>
+    </ul>
+    <p><strong>Splitting strategy:</strong> If any chunk grows beyond one context, split by data variation, not by operation (Cohn). For predicate chunks that means split by event-type tested, not by "happy path vs error path".</p>
+    <h2 id="5-test-co-location-rule">5. Test Co-location Rule</h2>
+    <p>Every non-spike chunk includes its tests in <code>tests/unit/test_<module>.py</code> written alongside the source. No "write tests for everything" chunk at the end of a phase. Beck's red-green-refactor cadence runs inside each chunk.</p>
+    <p>Phase-level integration tests (e.g., P3-C05 concurrent stress) get their own chunk because the test pack itself is substantial (multiprocessing fixtures, timing assertions).</p>
+    <h2 id="6-parallel-work-identification-superseded-by-2-2026-05-15-replan" class="superseded">6. Parallel Work Identification — SUPERSEDED by §2 (2026-05-15 replan)</h2>
+    <p><strong>This section's parallelism guidance is HISTORICAL.</strong> The vertical-slice replan (§2) replaces parallel-build with sequential slice execution: each slice ships one live rule and demands only its parts. The original parallelism table is preserved below for traceability; the build skill (<code>/gvm-build</code>) MUST follow §2.2's slice queue, not this section.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Parallel set</th>
+          <th>Chunks</th>
+          <th>Original coordination</th>
+          <th>Replan disposition</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>P1 stubs</strong></td>
+          <td>P1-C03, P1-C04, P1-C05, P1-C06</td>
+          <td>Each in own module; no shared edits. P1-C07 wired them.</td>
+          <td>✓ Shipped sequentially in practice</td>
+        </tr>
+        <tr>
+          <td><strong>P4 predicate library</strong></td>
+          <td>(see §2.2 Slices B–H)</td>
+          <td><strong>Superseded — parallel build model abandoned.</strong></td>
+          <td>See §2.2 Slices B–H; one predicate per slice, each demanded by its own live rule. The original "spawn 8 Haiku subagents simultaneously" recommendation is the model the replan was created to eliminate.</td>
+        </tr>
+        <tr>
+          <td><strong>P5 lint + signature</strong></td>
+          <td>(see §2A Phase 5 + §2.2 Slice Z)</td>
+          <td><strong>Superseded — Could-priority deferrals.</strong></td>
+          <td>P5-C02/C03 deferred per priority; built only if external custom predicates are requested.</td>
+        </tr>
+        <tr>
+          <td><strong>P6 drift signals</strong></td>
+          <td>(see §2A Phase 6)</td>
+          <td><strong>Superseded — time-bound deferrals.</strong></td>
+          <td>P6-C03/C04 build when ≥30 days of audit data accumulates.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Merge strategy under the slice model: each slice lands on <code>main</code> sequentially after its review-loop convergence. No parallel-branch coordination required.</p>
+    <h2 id="7-integration-closure-superseded-by-2-2026-05-15-replan" class="superseded">7. Integration Closure — SUPERSEDED by §2 (2026-05-15 replan)</h2>
+    <p><strong>This section is HISTORICAL.</strong> The original "Phase 8 = final wire-up + product startup verification" model is replaced by <strong>per-slice live verification</strong> (every slice's success criterion (b) is a live-verified end-to-end test). The wiring matrix (Hard Gate 6) catches any seam left open per slice; per-slice integration replaces big-bang integration.</p>
+    <p><strong>What still holds:</strong> the wiring-matrix discipline. Every internal module must have a named entry-point consumer chunk in some slice. If a chunk is in the deferred queue, its consumers must also be deferred OR the row carries a slice annotation showing which slice activates the producer.</p>
+    <p><strong>What no longer holds:</strong></p>
+    <ul>
+      <li>P8-C01 ("wire any remaining open seams") — replaced by per-slice wiring audit (<code>/gvm-build</code> Hard Gate 7).</li>
+      <li>P8-C02 ("mandatory product startup verification at end of build") — replaced by each slice's live-verification success criterion (b). The check happens at the end of each slice, not once at the end of the build.</li>
+    </ul>
+    <p>The framework is never "done"; each slice extends it. The acceptance signal is per-slice live verification, not a final big-bang gate.</p>
+    <h2 id="changelog">Changelog</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Change</th>
+          <th>Rationale</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>2026-05-25</td>
+          <td><strong>P4-C08b inserted — <code>triage-bypass</code> predicate refinement chunk.</strong> Slice G already shipped (P4-C08, 2026-05-24); P4-C08b is a backward-compatible schema extension adding <code>path_denylist</code>, <code>finding_marker_proximity_regex</code>, <code>proximity_window_chars</code> to <code>predicates/triage_bypass.py</code>, plus a word-anchor of the default <code>disposition_marker_regex</code>. Slice G manifest entry in framework's own <code>SKILL.rules.toml</code> to adopt <code>path_denylist = ["build/prompts/**", "specs/**"]</code>. Total chunk count: 27 → 28. Spec authority: rule-authoring.md §4.10 (amended 2026-05-25). Consumes forward-notes <code>## Predicate refinement candidates (post-P7-C09 dogfood)</code> (2026-05-25) and the §4.10 unanchored-disposition note (P4-C08-wire pass-2, 2026-05-24).</td>
+          <td>Two consecutive live-dogfood false-positive fires on 2026-05-25 (P7-C09 build session + code-review-012 session). The original substring-match-anywhere semantics over-fire on process documentation (chunk prompts, calibration rows, AskUserQuestion option labels) that legitimately contain severity tokens as documentation. Brooks structural fix (path-scoping) + Fagan secondary tightening (proximity regex) with permissive defaults preserve backward compatibility while resolving the observed defect class.</td>
+        </tr>
+        <tr>
+          <td>2026-05-24</td>
+          <td><strong>R10 design-review fixes applied.</strong> SP-A1 (Phase 10 chunk-ID collision): the previously-deferred Phase 10 (self-host milestone — P10-C01 reference-integrity predicate, P10-C02 self-application) renumbered to <strong>Phase 11 (P11-C01, P11-C02)</strong>. Active Slice J retains P10. Phase summary table extended with a Phase 11 row. Wiring matrix references (none currently for the deferred phase) require no update. Cross-references in <code>specs/forward-notes.md</code> to P10-C01 (reference-integrity) updated when the next chunk consumes the note.</td>
+          <td>R10 design review surfaced the chunk-ID collision when Slice J's new P10-C01/02/03 IDs overlapped the existing deferred Phase 10's IDs; a builder reading the wiring matrix could navigate to the wrong chunk. Renumbering the deferred phase to P11 resolves the collision while preserving the active queue's natural ordering.</td>
+        </tr>
+        <tr>
+          <td>2026-05-24</td>
+          <td><strong>Phase 10 added — Slice J (LLM-actor visibility surface + block-mode promotion-safety precondition).</strong> Three chunks: P10-C01 (<code>observability/visibility.py</code> pure-data <code>collect</code> + host-adapter <code>_TOOLLESS_KINDS</code> extension for <code>UserPromptSubmit</code> per runtime-substrate ADR-RT-016), P10-C02 (manifest-load promotion guard + <code>registered-skills.json</code> schema v1→v2 migration per ADR-RT-017), P10-C03 (<code>gvm-hooks visibility emit | confirm-ready</code> CLI surface per observability §5.5). Phase number P10 chosen per phase-numbering collision detection (highest committed phase in <code>build/handovers/</code> is P9). Wiring matrix gains four new producer rows: <code>visibility.collect</code>, <code>cli.visibility_handler</code>, the <code>UserPromptSubmit</code> host-adapter extension, the <code>load_manifest</code> promotion guard. Phase summary row added; Slice J row added to §2.2 between Slice I and Slice Z; slice is a <strong>promotion-blocker precondition</strong> for any rule that would promote from warn to block. Companion spec changes: observability ADR-OB-006 + §4.3 + §5.5; runtime-substrate ADR-RT-003 amended + ADR-RT-016 + ADR-RT-017; cross-cutting §4.5 (<code>[visibility]</code> config table); coverage-audit §3 + §6 updated.</td>
+          <td>GE-33 + GE-34 promoted to <code>requirements.md</code> on 2026-05-24 in response to the P6-C06-audit dogfood discovery — the live triage-bypass rule was firing <code>warn</code> correctly but invisibly to the LLM actor (the framework was reproducing the phantom-gate failure mode it exists to prevent). Per shared rule 27 the surfaced requirements went through the formal pipeline: <code>/gvm-requirements</code> (Domain 3 entries + D-13 deliverable) → <code>/gvm-test-cases</code> (TC-GE-33-01/02/03 + TC-GE-34-01/02/03) → <code>/gvm-tech-spec</code> (this row).</td>
+        </tr>
+        <tr>
+          <td>2026-05-14</td>
+          <td>Initial draft</td>
+          <td>46 chunks across 8 phases; MVP-1 satisfied by P1-C08 end-to-end smoke test; wiring matrix has every producer named to a consumer chunk</td>
+        </tr>
+        <tr>
+          <td>2026-05-14</td>
+          <td>Fix: P1-C06 + P4-C03 rows cited TC-GE-7-03 (paired-file); the artefact-existence test is TC-GE-7-06</td>
+          <td>Surfaced during P1-C06 build; corrected at point of discovery rather than parked for triage</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td>Inserted P3-C07 (MVP-1 tracer-bullet — <code>gvm-hooks fire</code> CLI + <code>~/.claude/settings.json</code> hook wiring) between P3-C05 and P3-C06; P3 chunk count 7 → 8, total 60 → 61; added P3-C07 to critical path; added <code>gvm_hooks.cli.fire.main</code> to wiring matrix (now 18 rows)</td>
+          <td>Practitioner pushback: the framework was being built bottom-up against MVP-1, which the framework itself refuses. Freeman & Pryce / Hunt & Thomas / Reinertsen / Beck consensus on tracer-bullet now rather than after Phase 4</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td>P3-C07 dogfood surfaced a P1-C03 stub bug: <code>host_adapter.claude_code.parse</code> required a <code>timestamp</code> field on stdin, but real Claude Code PreToolUse payloads do NOT carry one. Fix landed in commit <code>f4b3814</code>: field made optional with <code>iso_now()</code> sentinel fallback (the full P7-C01 adapter ignores <code>timestamp</code> per ADR-RT-003 anyway). Added realistic-fixture regression guard <code>test_fire_against_real_claude_code_wire_format_records_registered_no_match</code> in <code>tests/integration/test_fire_mvp1.py</code>. 432 tests passing (was 431; +1 regression guard).</td>
+          <td>Bach & Bolton: synthetic fixtures encode the engineer's mental model; only real production data exposes the wire-format drift. Five minutes of dogfood found a defect that 431 synthetic tests missed — exactly the TDD-3 defect class the realistic-fixture catalogue is built to prevent.</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td>Inserted P3-C08 (first live rule — dual-hook setup, scoped enabled_roots playground, kill-switch rule via <code>artefact-existence</code> predicate) between P3-C07 and P3-C06; P3 chunk count 8 → 9, total 61 → 62; added P3-C08 to critical path. No wiring-matrix change (P3-C08 ships practitioner-applied configuration, not new Python modules; the <code>runtime.dispatch</code> entry was already wired by P2-C08).</td>
+          <td>Same MVP-1 logic that placed P3-C07 before P3-C06: corruption-detection work should run on a framework that is already enforcing real rules, not just observing them. Scope-limited matcher (<code>Read</code> only) keeps blast radius bounded while the stub host adapter's coverage is incomplete (full coverage lands in P7-C01).</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td>Shipped P4-C01 (<code>tool-sequence</code> predicate) + P4-C01b (<code>context.args</code> wiring in <code>build_full_audit_record</code>). 436 tests passing. The <code>tool-sequence</code> predicate is now live-dogfoodable against real Claude Code traffic.</td>
+          <td>First instance of a P4 chunk shipping live. The P4-C01 review surfaced that <code>build_full_audit_record</code> was not populating <code>context.args</code> — a gap that would have rendered <code>tool-sequence</code>'s <code>after_arg_match</code> / <code>expected_command_match</code> features inert against live records. P4-C01b closed the gap. The pattern (slice surfaces a gap; immediate follow-up closes it) is the model for the 2026-05-15 vertical-slice replan.</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td><strong>Vertical-slice replan.</strong> Phase 4–8 horizontal-build-out abandoned (§2). Remaining work converted to a vertical-slice queue: each slice picks one live rule, builds only the minimum missing parts, ships live, and observes outcomes before naming the next slice. Slice A queued (activation-tracking rule via <code>tool-sequence</code>, requires P6-C05 + P6-C06 minimal). 23 of the original 62 chunks deferred to slice-on-demand or indefinite postponement. Original Phase 4–8 tables retained as §2A (spec traceability) — chunk IDs still resolve.</td>
+          <td>The remaining plan was category-by-category (predicates, then ergonomics, then observability, then cross-skill) while the framework is already enforcing rules live. P3-C07 + P3-C08 + P4-C01b were retrofitted vertical slices inside otherwise-horizontal phases. The replan turns those exceptions into the structural rule: one live rule per slice, demanded chunks only. Freeman & Pryce GOOS + Reinertsen flow + the framework's own MVP-1 rule applied to itself.</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td><strong>Replan revision — full Must-coverage of slice queue.</strong> Per <code>/gvm-tech-spec</code> coverage audit, the 2026-05-15 replan's initial form left 12 Must-priority requirements without an active build path (GE-7 partial, GE-19, GE-21, GE-22, GE-23, GE-24, GE-25, GE-28, GE-29). Revised the active queue from 1 slice (A) + indefinite deferrals to <strong>10 slices (A–I + Z)</strong> with explicit Must-coverage map (see §2.2 final column). Each remaining predicate becomes its own slice's live rule (B–H cover GE-7 fully); Slice I covers GE-28/29 (within-skill tail-check); Slice Z bundles author-tooling (GE-19/21/22/23) as the explicit exception to the one-live-rule model. <strong>Slice A absorbed P6-C05b</strong> (end-of-run summary — GE-24/25 Must) — earlier replan classed it as "Slice A+ candidate / improves visibility but not strictly required" which contradicted the Must priority; corrected. Wiring matrix rows now carry slice annotations in the <code>Wiring chunk</code> column. §§6 and 7 (parallel-work + integration closure) marked SUPERSEDED — they still contained horizontal-build language ("spawn 8 Haiku subagents", "P8-C02 mandatory"). Phase summary count corrected (was "39 shipped of 62"; actual 26 shipped + 1 inserted; 34 named into slices; 0 silently deferred). <strong>Forward-notes consumption timing is now slice-conditional</strong> — open notes at <code>specs/forward-notes.md</code> targeted at P5-C03, P5-C05, P6-C02, P6-C06, P6-C07, P7-C01, P7-C09 remain valid as definition pointers; their "right time to consume" guidance now follows the owning slice. <strong>Runtime-substrate §5.1 open decision</strong> (deep-vs-shallow <code>MappingProxyType</code> freeze, deferred to P7-C01) is also slice-conditional now — the shallow freeze remains adequate for slices A–I (all use Read/Bash event types the stub adapter supports); the decision lifts when a slice first demands an event type the stub doesn't parse.</td>
+          <td>User directive: "I need all requirements covered. That is the whole point of a structured approach." Every Must has a named slice in the active queue. Should/Could remain deferred per priority (not silently abandoned — the priority IS the deferral rationale). Conceptual integrity restored (Brooks): the impl-guide no longer contradicts itself between §2 and §§6/7.</td>
+        </tr>
+        <tr>
+          <td>2026-05-15</td>
+          <td><strong>R13 design review fixes (verdict: Build with caveats → resolved).</strong> Design review R13 (8th design round, dual-track: 4 calibrated + 4 blind panels) reviewed the replan revision and surfaced 10 Critical / 9 Important / 11 Minor findings. User triage: fix all 30. Fixes landed: (C-1) extended P1-C03 stub host adapter to parse <code>Stop</code> events — Slice A's rule fires on Stop, previously unreachable; added test_parse_accepts_stop_event_R13_C1 and toolless-event support. (C-2) GE-11/12/13 moved from Slice A's coverage cell to Slice I where the tail-check executor is the correct construct; GE-12 dispatch-emit portion marked ✓ shipped by P2-C08. (C-3) Added Slice A2 (<code>audit</code> subcommand of observability/cli.py) so GE-26's user-facing query interface has a named slice. (C-4) Added GE-N13 to coverage-audit.md NFR section (now 13/13 = 46/46 total), added TC-GE-N13-01/02 to test-cases.md, marked ✓ shipped via P3-C04b. (C-5) Added <code>write_end_of_run_summary</code> API boundary contract to observability §5.4. (C-6) Split the conflated <code>observability.cli.status</code> row into <code>observability.status.main</code> (P6-C05) + <code>observability.cli.status_handler</code> (P6-C06-min). (C-7) §6 P4 predicate library row replaced with a one-line redirect to §2.2 Slices B–H. (C-8) Slice Z intra-slice build order pinned (P5-C08 → {C05, C07} → {C04, C06}) + per-slice success criterion added. (C-9) P6-C05 exit-code contract upgraded to all three conditions per observability ADR-OB-004 §4.2. (C-10) <code>write_end_of_run_summary</code> call site named: end of stage 6, gated by <code>event.kind == "Stop"</code>. Important fixes: I-1 Slice Z trigger simplified to single ordinal; I-3 GE-N1 + Stop latency tests added to Slice A success criterion; I-4 <code>--since DUR</code> grammar named (`<int>(s\</td>
+          <td>m\</td>
+          <td>h\</td>
+          <td>d)<code>); I-5 absent tail-check sections emit zero-count rows; I-6 P5-C03 forward-note dispatch-core gaps re-targeted to Slice B (Must-level concerns matched to a near-term slice instead of a Could deferral); I-7 iter_records consumer list corrected (removed unsupported Slice E claim); I-8 </code>validate_cli.main<code> corrected to </code>observability.cli.validate_handler<code> (was an undeclared module path); I-9 Slice I assertion module pinned to P7-C07 </code>content_shape<code>. Minor fixes: M-2 test-cases header count refreshed (46 reqs); M-3/M-4 observability/</code>summary.py` added to cross-cutting + observability module layouts; M-8 AuditRecord row names first consumer (summary.py); M-10 P7-C02 demand made non-self-referential; M-11 verify_tail prose-ified per HG7 (removed real Python call expressions). 437 tests passing after the C-1 code fix (was 436; +2 new Stop tests, -1 obsolete reject-Stop test).</td>
+          <td>The design-review pipeline did exactly what it's built to do: caught 10 Criticals on a plan that <em>looked</em> coherent and would have shipped Slice A into a runtime that couldn't process its event type. The pattern (review surfaces gap, immediate fix closes it, audit trail preserved) is the same one that closed P4-C01b's <code>context.args</code> gap during P4-C01. Per shared rule 28 the user owned triage; the skill recommended Fix All; the user agreed.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+    (function () {
+      const toc = document.getElementById('toc');
+      const headings = document.querySelectorAll('h2[id], h3[id]');
+      const links = [];
+
+      headings.forEach(function (h) {
+        const a = document.createElement('a');
+        a.href = '#' + h.id;
+        a.textContent = h.textContent;
+        if (h.tagName === 'H3') a.classList.add('toc-h3');
+        toc.appendChild(a);
+        links.push({ el: a, target: h });
+      });
+
+      function onScroll() {
+        let current = links[0];
+        for (let i = 0; i < links.length; i++) {
+          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+        }
+        links.forEach(function (l) { l.el.classList.remove('active'); });
+        if (current) {
+          current.el.classList.add('active');
+          const tocEl = document.getElementById('toc');
+          const elTop = current.el.offsetTop - tocEl.offsetTop;
+          const elBot = elTop + current.el.offsetHeight;
+          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
+            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
+          }
+        }
+      }
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+  </script>
+</body>
+</html>
+

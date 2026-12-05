@@ -1,0 +1,58 @@
+*-review-findings*.html
+.DS_Store
+reviews/
+code-review/
+doc-review/
+design-review/
+working/
+
+# Project build artefacts produced by GVM pipeline runs — not part of the plugin/skill code.
+# Exception: gate-enforcement/ is a real project built WITH GVM, not a GVM tool,
+# so its full audit trail (build/, specs/, requirements/, test-cases/, reviews/)
+# is committed for traceability between prompts, handovers, and the spec rows they cite.
+build/
+requirements/
+specs/
+test-cases/
+test/
+risks/
+impact-map/
+walking-skeleton/
+exploratory-tests/
+presentations/
+STUBS.md
+__pycache__/
+!gate-enforcement/build/
+!gate-enforcement/build/**
+!gate-enforcement/specs/
+!gate-enforcement/specs/**
+!gate-enforcement/requirements/
+!gate-enforcement/requirements/**
+!gate-enforcement/test-cases/
+!gate-enforcement/test-cases/**
+!gate-enforcement/reviews/
+!gate-enforcement/reviews/**
+!gate-enforcement/code-review/
+!gate-enforcement/code-review/**
+!gate-enforcement/walking-skeleton/
+!gate-enforcement/walking-skeleton/**
+!gate-enforcement/design-review/
+!gate-enforcement/design-review/**
+!gate-enforcement/doc-review/
+!gate-enforcement/doc-review/**
+
+# Local tooling caches and per-user editor state.
+.hypothesis/
+.pytest_cache/
+.ruff_cache/
+.claude/
+
+# Coverage tooling output (regenerated per run).
+.coverage
+coverage.json
+coverage.xml
+htmlcov/
+
+# book PDF build
+book/html-to-pdf/.venv/
+book/html-to-pdf/gvm-book.pdf

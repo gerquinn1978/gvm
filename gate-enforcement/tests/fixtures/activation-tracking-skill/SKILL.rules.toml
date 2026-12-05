@@ -1,0 +1,20 @@
+schema_version = 1
+# Skill ID is derived from the skill's directory name (ADR-CC-008) and
+# passed to `load_manifest` — it is NOT a top-level manifest key.
+
+[[rules]]
+name = "log-expert-after-shared-rules"
+event = "Stop"
+failure_mode = "attribution-loss"
+gated_artefact_or_tool = "log-expert.py"
+enforcement = "warn"
+on_error = "continue"
+
+[rules.predicate]
+type = "tool-sequence"
+[rules.predicate.config]
+after_tool = "Read"
+after_arg_match = { path_regex = "shared-rules\\.md$" }
+within_next_n_calls = 10
+expected_tool = "Bash"
+expected_command_match = { command_regex = "log-expert\\.py" }

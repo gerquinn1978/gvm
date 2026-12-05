@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Code Review 015 — Phase 41 / Slice K</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
+
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 640px;
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 640px;
+    }
+
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
+
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
+
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
+
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
+
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+    }
+
+    /* ── Sidenotes (Right Margin) ── */
+    .sidenote {
+      float: right;
+      clear: right;
+      width: 220px;
+      margin-right: -260px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #666;
+      padding-left: 1rem;
+      border-left: 2px solid #e0e0e0;
+    }
+
+    /* ── Tables (Few's principles) ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+    }
+
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      color: #111;
+    }
+
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
+
+    /* ── Requirement Blocks ── */
+    .req {
+      background: #f7f7f0;
+      border-left: 3px solid #999;
+      padding: 0.8rem 1rem;
+      margin: 1rem 0 1.2rem;
+      max-width: 640px;
+    }
+
+    .req-id {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.2rem;
+    }
+
+    .req p { margin-bottom: 0.3rem; }
+
+    /* ── Inline Code ── */
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
+
+    /* ── GVM Attribution (per shared rule 24) ── */
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
+
+    /* ── Review Components ── */
+    .verdict {
+      border: 2px solid #333;
+      padding: 1.2rem 1.5rem;
+      margin: 2rem 0;
+      max-width: 640px;
+    }
+
+    .verdict-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 0.3rem;
+    }
+
+    .verdict-text {
+      font-size: 1.3rem;
+      color: #111;
+      margin-bottom: 0.4rem;
+    }
+
+    .verdict-basis {
+      font-size: 0.88rem;
+      color: #555;
+      max-width: 640px;
+    }
+
+    .verdict.caveats {
+      border-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .verdict.caveats .verdict-text {
+      color: #e67e22;
+    }
+
+    .score-card {
+      background: #f7f7f0;
+      border: 2px solid #333;
+      padding: 1.5rem 2rem;
+      margin: 2rem 0;
+      max-width: 640px;
+      text-align: center;
+    }
+
+    .overall-score {
+      font-size: 2.4rem;
+      color: #111;
+      margin-bottom: 0.8rem;
+    }
+
+    .score-breakdown {
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .score-item {
+      font-size: 0.88rem;
+      color: #555;
+    }
+
+    .issue {
+      border-left: 3px solid;
+      padding: 0.8rem 1rem;
+      margin: 0.8rem 0;
+      max-width: 760px;
+    }
+
+    .issue.important {
+      border-left-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .issue.minor {
+      border-left-color: #7f8c8d;
+      background: #f7f7f4;
+    }
+
+    .issue.suggestion {
+      border-left-color: #2980b9;
+      background: #f0f6fb;
+    }
+
+    .issue-title {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-detail {
+      font-size: 0.92rem;
+      color: #555;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-location {
+      font-size: 0.78rem;
+      color: #999;
+      font-style: italic;
+    }
+
+    .statusopen {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #e67e22;
+      border: 1px solid #e67e22;
+      border-radius: 3px;
+      padding: 0 0.35rem;
+      margin-left: 0.5rem;
+      text-transform: uppercase;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+      .sidenote {
+        float: none;
+        width: 100%;
+        margin: 0.8rem 0;
+        padding: 0.6rem 0 0.6rem 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">2026-05-31 — R27 DUAL-TRACK</p>
+    <h1>Code Review 015 — Phase 41 / Slice K</h1>
+    <p class="subtitle">Global Cross-Cutting Rules Manifest · Round 27 (code, DUAL-track) · ADR-RT-018 / GE-35 · branch <code>dogfood/P41-C01-global-rules</code> · range <code>01b4484..HEAD</code> · 2026-05-31</p>
+
+    <div class="verdict caveats">
+      <div class="verdict-label">Verdict</div>
+      <div class="verdict-text">Merge with caveats</div>
+      <div class="verdict-basis">0 Critical. 3 Important findings — all in author-time tooling, diagnostic quality, or spec text, none on the runtime enforcement path (compose → dispatch → absent-audit is sound and well-tested: 1816 tests pass, EBT lint 0, Panel E 0 stubs). The Important findings should be addressed before merge but do not break the live feature. Findings are user-owned triage — disposition is the practitioner's call.</div>
+    </div>
+
+    <div class="score-card">
+      <div class="overall-score">7.25 / 10</div>
+      <div class="score-breakdown">
+        <div class="score-item">Coverage 7/10</div>
+        <div class="score-item">Contracts 7/10</div>
+        <div class="score-item">Structure 8/10</div>
+        <div class="score-item">Implementability 7/10</div>
+      </div>
+    </div>
+
+    <h2 id="scope-method">Scope &amp; Method</h2>
+    <p><strong>Scope:</strong> 27 files changed (+3343 / −561) across chunks P41-C01–C04. 9 production modules: <code>_global_rules.py</code> (new), <code>__main__.py</code>, <code>_audit_record.py</code>, <code>_paths.py</code>, <code>audit/outcomes.py</code>, <code>observability/cli.py</code>, <code>observability/status.py</code>, <code>registry.py</code>, <code>runtime.py</code>; 8 test files; <code>SKILL.rules.toml</code>; spec edits.</p>
+    <p><strong>Method:</strong> dual-track per shared rule 16 (round 3+). Calibrated panels A (References), B (Contracts), C (Logic), D (Naming) + Panel E (stub detection, honesty-triad active) + blind panels A/B/C/D (no calibration). Strict criterion (R27, calibration present) — Finding Quality Gate applied. Capture-recapture is R1-only; not computed at R27.</p>
+    <p><strong>Mechanical checks:</strong> EBT contract lint (Panel B consumer mandate) — 0 violations across 10 changed test files. Panel E — 0 stubs (only registered stub <code>stubs/sessions_registry.py</code> untouched; expiry 2026-08-31).</p>
+
+    <h2 id="summary-table">Summary Table</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Severity</th>
+          <th>Location</th>
+          <th>Issue</th>
+          <th>Source Panels</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>I-1</td>
+          <td>Important</td>
+          <td><code>observability/cli.py:747–758, 773–784, 726–729</code></td>
+          <td><code>validate_handler</code> skips global-manifest validation on opt-out/no-manifest early-returns, prints per-skill "OK" to stdout before the global check, and docstring omits global-tier contract</td>
+          <td>cal-B, cal-C, blind-B (4-panel)</td>
+        </tr>
+        <tr>
+          <td>I-2</td>
+          <td>Important</td>
+          <td><code>_global_rules.py:66–94</code></td>
+          <td><code>load_global_rules</code> McConnell-barricade does not cover the <code>open()</code> call itself; non-FileNotFoundError OSError escapes raw, bypassing structured fail-closed path</td>
+          <td>blind-C (mechanism corrected in synthesis)</td>
+        </tr>
+        <tr>
+          <td>I-3</td>
+          <td>Important</td>
+          <td><code>specs/runtime-substrate.md:798</code>; <code>specs/implementation-guide.md:417, 463</code></td>
+          <td>Spec names the wrong bootstrap command; existing <code>init</code> scaffolds per-skill manifest only; operator needs <code>init-global</code></td>
+          <td>cal-D</td>
+        </tr>
+        <tr>
+          <td>M-1</td>
+          <td>Minor</td>
+          <td><code>runtime.py</code> <code>_maybe_audit_global_absent</code></td>
+          <td><code>global-manifest-absent</code> record omits <code>context.rule_source="global"</code>; audit consumers filtering on rule_source miss absent-manifest events</td>
+          <td>cal-B</td>
+        </tr>
+        <tr>
+          <td>M-2</td>
+          <td>Minor</td>
+          <td><code>runtime.py</code> ~540–574</td>
+          <td>Global promotion-guard stale-registry tolerance undocumented and has no global-tier history test</td>
+          <td>blind-C</td>
+        </tr>
+        <tr>
+          <td>M-3</td>
+          <td>Minor</td>
+          <td>tests (4 sub-gaps)</td>
+          <td>Test-completeness: (a) absent record test misses sibling record; (b) second-fire CLI test uses cumulative count not delta; (c) no OSError-path test for <code>load_global_rules</code>; (d) no fault-containment test for <code>_maybe_audit_global_absent</code></td>
+          <td>cal-C, blind-C</td>
+        </tr>
+        <tr>
+          <td>S-1</td>
+          <td>Suggestion</td>
+          <td><code>runtime.py:1106</code></td>
+          <td><code>_maybe_audit_global_absent</code> name understates two-surface contract (warns AND audits); breaks symmetry with sibling</td>
+          <td>blind-D</td>
+        </tr>
+        <tr>
+          <td>S-2</td>
+          <td>Suggestion</td>
+          <td><code>tests/integration/test_global_rules_dispatch.py</code></td>
+          <td>Test comment overstates record ordering guarantee (membership-checked, not order-checked)</td>
+          <td>blind-C</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="findings-detail">Findings (Detail)</h2>
+
+    <div class="issue important">
+      <div class="issue-title">I-1 — <code>validate_handler</code> global-manifest validation is incomplete and emits contradictory signals <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p>Three facets on the same function (added in P41-C03). (a) The opt-out branch (<code>cli.py:747–750</code>) returns 0 and the no-manifest branch (<code>752–758</code>) returns 1 WITHOUT calling <code>_validate_global_manifest()</code> — but ADR-RT-018 §6 says validate reports the global manifest "in addition to" the per-skill one (unconditional). An opted-out skill with a malformed global manifest gets a false author-time all-clear. (b) The per-skill <code>OK: {skill} validated</code> line is written to stdout (<code>774–777</code>) BEFORE <code>global_code = _validate_global_manifest()</code> is computed (<code>783</code>); when the global manifest is malformed, the process exits 1 with an "OK: validated" line already on stdout — a CI script parsing stdout and one checking the exit code receive contradictory signals. (c) The docstring (<code>726–729</code>) documents only per-skill return semantics and never mentions that a malformed global manifest also yields exit 1. Experts: Fagan (every path defined), Keeling (contract clarity), Clements, McConnell. Fix: call <code>_validate_global_manifest()</code> unconditionally (before the opt-out/no-manifest returns) and print the per-skill OK only after the global tier is known clean; update the docstring return table.</p>
+      </div>
+      <div class="issue-location">observability/cli.py:747–758, 773–784, 726–729</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-2 — <code>load_global_rules</code> error barricade does not cover <code>open()</code> <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p>The function's comment (<code>_global_rules.py:75–80</code>) states the McConnell barricade converts "an I/O failure (<code>OSError</code>, e.g. permission denied)" into <code>ManifestError</code> so the dispatch caller's <code>except ManifestError</code> gives the structured fail-closed path with the manifest path. But that conversion (<code>except (TimeoutError, OSError)</code> at lines 89–92) wraps only the lock-acquire + <code>load_manifest</code> block (81–92). The <code>open(path, "rb")</code> at line 67 catches only <code>FileNotFoundError</code> (68); a <code>PermissionError</code> or other <code>OSError</code> raised by <code>open()</code> itself (PermissionError is NOT a FileNotFoundError) propagates raw, past the structured path, into dispatch's generic catch-all — losing the manifest-path diagnostic the prior review round (I-/M-1, ADR-RT-005) established as a contract. NOTE: the blind panel's original mechanism (an <code>UnboundLocalError</code> in a shared <code>finally</code>) is incorrect — the <code>finally: handle.close()</code> at line 93 belongs to the inner try at 81, not the <code>open()</code> at 67 — but the underlying barricade gap is real and verified. Fix: add <code>except OSError as exc: raise ManifestError(f"{path}: could not open global rules manifest: {exc}") from exc</code> to the <code>open()</code> try, after the FileNotFoundError branch.</p>
+      </div>
+      <div class="issue-location">_global_rules.py:66–94</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-3 — spec names the wrong bootstrap command <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p><code>specs/runtime-substrate.md:798</code> ("The framework ships a default global manifest written at <code>gvm-hooks init</code> / bootstrap") and <code>specs/implementation-guide.md:417, 463</code> all name <code>gvm-hooks init</code> / bootstrap as the command that writes the default <code>global.rules.toml</code>. The implementation ships a SEPARATE <code>init-global</code> subcommand; the existing <code>init</code> (<code>runtime-substrate.md:330</code>) only "scaffolds an empty [per-skill] manifest". An operator reading the spec to install the global manifest runs <code>gvm-hooks init &lt;skill_path&gt;</code>, gets no global manifest written, and then sees <code>global-manifest-absent</code> records with no spec-sourced remedy. Expert: Brooks (conceptual integrity — one name per concept, across spec and code). Fix: correct the spec text to <code>gvm-hooks init-global</code> in runtime-substrate.md §1 and the impl-guide P41-C03 rows; add a Changelog row in runtime-substrate.md; regenerate the runtime-substrate.html companion (impl-guide.html is already documented as deferred-stale).</p>
+      </div>
+      <div class="issue-location">specs/runtime-substrate.md:798; specs/implementation-guide.md:417, 463</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-1 — <code>global-manifest-absent</code> record omits <code>rule_source</code> provenance <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p><code>_maybe_audit_global_absent</code> builds the <code>global-manifest-absent</code> record without <code>context.rule_source="global"</code>. Audit consumers (e.g. <code>gvm-hooks status --json</code>, query tooling) that filter <code>context.rule_source == "global"</code> to enumerate all global-tier activity silently miss absent-manifest events (once per cwd-root). Arguably correct as-is — it is a manifest-level event, not a rule evaluation — so this is surfaced for the practitioner's call. Expert: Percival &amp; Gregory (producer/consumer alignment). Fix (if accepted): pass <code>rule_source="global"</code> to <code>build_full_audit_record</code>.</p>
+      </div>
+      <div class="issue-location">runtime.py <code>_maybe_audit_global_absent</code></div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-2 — global promotion-guard stale-registry path undocumented and untested <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p>On a global hash-drift fire, <code>register_skill(&lt;global&gt;)</code> rewrites the registry to disk, but the in-memory frozen <code>registry</code> (loaded earlier) is reused by <code>check_promotion_guard</code> for the global tier — the same accepted TOCTOU tolerance as the per-skill path (no production regression; only a sub-millisecond concurrent-process window). But the tolerance is undocumented for the global tier and there is no test that pre-seeds <code>&lt;global&gt;</code> enforcement history and fires a hash-drift dispatch. Expert: Beck, McConnell. Fix: add a clarifying comment beside the global guard and a global-tier promotion-history test.</p>
+      </div>
+      <div class="issue-location">runtime.py ~540–574</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-3 — test-completeness gaps (4) <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p>(a) <code>test_absent_global_manifest_is_audited_not_silent</code> asserts the <code>global-manifest-absent</code> count but not the sibling <code>registered-no-match</code> record emitted by the same dispatch — a future short-circuit would go uncaught. (b) The second-fire CLI silence test asserts a cumulative count (<code>len(absent2)==1</code>) rather than a delta (no NEW record after the second fire) — passes vacuously if the first record were lost. (c) No test exercises the <code>OSError</code>→<code>ManifestError</code> barricade path of <code>load_global_rules</code> (directly relevant to I-2). (d) No fault-containment test for <code>_maybe_audit_global_absent</code> when <code>mark_global_absent</code> raises (corrupt/unwritable registry) — verifying dispatch still exits 0 with per-skill records intact. Expert: Beck (a test that can't fail isn't a test). Fix: add the four assertions/tests.</p>
+      </div>
+      <div class="issue-location">tests/integration/test_global_rules_dispatch.py, test_global_rules_cli.py; tests/unit/test_global_rules.py</div>
+    </div>
+
+    <div class="issue suggestion">
+      <div class="issue-title">S-1 — <code>_maybe_audit_global_absent</code> name understates its contract <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p>The helper warns to stderr AND writes an audit record, mirroring the existing <code>maybe_warn_first_seen</code>, but its name leads with "audit" and omits the warn surface and the first-seen guard. Private helper, no external consumer — hence a Suggestion — but renaming to e.g. <code>_maybe_warn_global_absent</code> would restore symmetry with the documented sibling and reduce the chance a maintainer reasons "audit is covered elsewhere" and drops the stderr warning. Expert: Brooks, Fowler.</p>
+      </div>
+      <div class="issue-location">runtime.py:1106</div>
+    </div>
+
+    <div class="issue suggestion">
+      <div class="issue-title">S-2 — test comment overstates ordering guarantee <span class="statusopen">open</span></div>
+      <div class="issue-detail">
+        <p><code>test_absent_global_manifest_is_audited_not_silent</code>'s comment implies a record-ordering guarantee the test only checks by membership. Trivial; tighten the comment.</p>
+      </div>
+      <div class="issue-location">tests/integration/test_global_rules_dispatch.py</div>
+    </div>
+
+    <h2 id="reconciliation">Dual-Review Reconciliation</h2>
+    <ul>
+      <li><strong>Blind Panel A:</strong> 0 findings — matches calibrated Panel A (0).</li>
+      <li><strong>Blind Panel B:</strong> independently rediscovered the <code>validate_handler</code> cluster (I-1), confirming calibrated B + C — high confidence, 4-panel theme.</li>
+      <li><strong>Blind Panel C:</strong> surfaced I-2 (loader barricade) NEW — a genuine fresh-eyes catch not in the calibrated set; plus the M-2/M-3 test gaps.</li>
+      <li><strong>Blind Panel D:</strong> surfaced S-1 (naming) NEW — downgraded to Suggestion under the strict Finding Quality Gate (private helper, no consumer impact).</li>
+      <li><strong>Cross-panel themes:</strong> T1 — validate_handler global-check incompleteness (4-panel, strongest signal); T2 — loader error-path completeness (I-2 + M-3c).</li>
+    </ul>
+
+    <h2 id="triage-note">Triage Note</h2>
+    <p>Per shared rule 28 (Review Finding Triage Is User-Owned): all findings above are presented OPEN. No disposition has been recorded. Recommendations per finding (practitioner decides): I-1 fix before merge (sharp contradictory-signal facet); I-2 fix before merge (small, restores a prior-round contract); I-3 fix (spec edit + HTML regen); M-1 practitioner's call (debatable); M-2/M-3 fix (cheap test/comment additions); S-1/S-2 optional.</p>
+
+    <p class="gvm-attribution">Generated 2026-05-31 · /gvm-code-review R27 · findings status: open (written before triage/fix per audit-trail discipline)</p>
+  </main>
+
+  <script>
+    (function () {
+      const toc = document.getElementById('toc');
+      const headings = document.querySelectorAll('h2[id], h3[id]');
+      const links = [];
+
+      headings.forEach(function (h) {
+        const a = document.createElement('a');
+        a.href = '#' + h.id;
+        a.textContent = h.textContent;
+        if (h.tagName === 'H3') a.classList.add('toc-h3');
+        toc.appendChild(a);
+        links.push({ el: a, target: h });
+      });
+
+      function onScroll() {
+        let current = links[0];
+        for (let i = 0; i < links.length; i++) {
+          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+        }
+        links.forEach(function (l) { l.el.classList.remove('active'); });
+        if (current) {
+          current.el.classList.add('active');
+          const tocEl = document.getElementById('toc');
+          const elTop = current.el.offsetTop - tocEl.offsetTop;
+          const elBot = elTop + current.el.offsetHeight;
+          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
+            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
+          }
+        }
+      }
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Observability Specification — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <p style="font-size: 0.9rem; color: #888; margin-bottom: 1rem;"><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14 · <strong>Cross-cutting reference:</strong> <code>specs/cross-cutting.md</code> · <strong>Producer:</strong> <code>specs/runtime-substrate.md</code></p>
+
+  <h1>Observability Specification — Gate Enforcement Framework</h1>
+  <p>The audit-log schema, query API, drift-signal computation, and the operator-facing CLI that surfaces enforcement state.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>Expert Panel</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Expert</th>
+        <th>Work</th>
+        <th>Role in this document</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Bass, Clements, Kazman</td>
+        <td><em>Software Architecture in Practice</em> (4th ed., 2021)</td>
+        <td>Observability as a quality attribute; measurable response</td>
+      </tr>
+      <tr>
+        <td>Steve McConnell</td>
+        <td><em>Code Complete</em> (2nd ed., 2004)</td>
+        <td>Log records as defensive artefacts; fail-loud surfaces</td>
+      </tr>
+      <tr>
+        <td>Robert C. Martin</td>
+        <td><em>Clean Code</em> (2008)</td>
+        <td>Intention-revealing record fields; no swallowed signal</td>
+      </tr>
+      <tr>
+        <td>Luciano Ramalho</td>
+        <td><em>Fluent Python</em> (2nd ed., 2022)</td>
+        <td>Streaming JSONL iteration; no whole-file loads</td>
+      </tr>
+      <tr>
+        <td>Andrew Hunt &amp; David Thomas</td>
+        <td><em>Pragmatic Programmer</em> (Addison-Wesley 2019)</td>
+        <td>One source of truth (the audit log); CLI as the surface</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>1. Purpose</h2>
+  <p>Specifies the audit log file format, the streaming query API consumed by Stop-hook predicates, the drift-signal heuristics for GE-27, and the <code>gvm-hooks</code> CLI surface (<code>audit</code>, <code>status</code>, <code>drift</code>). The audit log is the single source of truth for post-hoc analysis; every other observability feature reads from it.</p>
+  <p>Requirements addressed: GE-11, GE-12, GE-13, GE-24, GE-25, GE-26, GE-27, GE-N7, GE-N8, GE-N9.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>2. Architecturally Significant Requirements</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ASR</th>
+        <th>Source</th>
+        <th>Architectural impact</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ASR-OB-1 One-record-per-rule-evaluation</td>
+        <td>ADR-RT-011 (runtime)</td>
+        <td>Every audit record carries enough context for Stop-hook predicates AND drift detection AND status reporting — no separate logs. P4-C06c amendment: a multi-rule fire produces one record per matching rule, all sharing the same <code>session_id</code> / <code>event</code> for correlation.</td>
+      </tr>
+      <tr>
+        <td>ASR-OB-2 Streaming reads</td>
+        <td>GE-N1, GE-13</td>
+        <td>Predicates query via streaming iterator; no whole-file loads; the file may grow to ≥100 MB</td>
+      </tr>
+      <tr>
+        <td>ASR-OB-3 Schema evolution</td>
+        <td>GE-15 (manifest version applies here too)</td>
+        <td>Audit record schema is versioned (<code>v</code> field); readers tolerate unknown fields; writers never remove fields</td>
+      </tr>
+      <tr>
+        <td>ASR-OB-4 Drift signals defined</td>
+        <td>GE-27</td>
+        <td>Numeric thresholds: 5-run cadence with 3 zero-firing → <code>stopped-firing</code>; 1.5× rate change over 5+5 windows with ≥10 evaluations → <code>degrading</code></td>
+      </tr>
+      <tr>
+        <td>ASR-OB-5 Active surfacing</td>
+        <td>ADR-RT-012</td>
+        <td><code>gvm-hooks status --exit-on-error</code> exits non-zero so CI fails on degradation</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>3. Design Decisions (ADRs)</h2>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ob-001-audit-record-schema">ADR-OB-001 — Audit record schema</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Decision:</strong> One JSON object per line, terminated by <code>\n</code>. Fields:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Type</th>
+          <th>Required</th>
+          <th>Meaning</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>v</code></td>
+          <td>int</td>
+          <td>yes</td>
+          <td>Record schema version. Currently <code>1</code>.</td>
+        </tr>
+        <tr>
+          <td><code>ts</code></td>
+          <td>string (ISO-8601 UTC, ms precision)</td>
+          <td>yes</td>
+          <td>Wall-clock at append. Used by humans only.</td>
+        </tr>
+        <tr>
+          <td><code>monotonic_ns</code></td>
+          <td>int</td>
+          <td>yes</td>
+          <td>Per-process monotonic ns at record creation. Used for ordering within a session.</td>
+        </tr>
+        <tr>
+          <td><code>session_id</code></td>
+          <td>string</td>
+          <td>yes</td>
+          <td>Opaque from host adapter; correlates pre/post for one tool call. Empty string for events with no session.</td>
+        </tr>
+        <tr>
+          <td><code>skill_id</code></td>
+          <td>string | null</td>
+          <td>yes</td>
+          <td>Resolved skill (null for <code>outside-enabled-roots</code>).</td>
+        </tr>
+        <tr>
+          <td><code>rule_name</code></td>
+          <td>string | null</td>
+          <td>yes</td>
+          <td>Rule that fired (null for outcomes with no rule context).</td>
+        </tr>
+        <tr>
+          <td><code>event</code></td>
+          <td>string</td>
+          <td>yes</td>
+          <td>Canonical event string from manifest (<code>PreToolUse:Read</code>, <code>Stop</code>, etc.). For runtime-emitted records that fail before stage 1, the value is the <code>&lt;runtime-pre-stage-1&gt;</code> placeholder.</td>
+        </tr>
+        <tr>
+          <td><code>outcome</code></td>
+          <td>string</td>
+          <td>yes</td>
+          <td>One of the values in <code>KNOWN_OUTCOMES</code> (<strong>cross-cutting.md §4.4 — the canonical and complete source; consult that section for the current enumeration</strong>). R11 MP-R11-1 fix: previously this row carried an inline 11-value list that drifted when R10 added <code>visibility-emitted</code> + <code>visibility-empty</code>; the inline list has been removed to prevent recurrence.</td>
+        </tr>
+        <tr>
+          <td><code>reason</code></td>
+          <td>string</td>
+          <td>yes</td>
+          <td>Human-readable reason. May be empty for <code>pass</code>.</td>
+        </tr>
+        <tr>
+          <td><code>context</code></td>
+          <td>object</td>
+          <td>yes</td>
+          <td>Event-derived structured data: tool name, args summary, predicate-config snapshot. <strong>Per-field cap (P9-C05 — 2026-05-22):</strong> string-valued fields enumerated in <code>_PAYLOAD_FIELD_CAPS</code> (currently <code>content</code>, <code>old_string</code>, <code>new_string</code>, <code>stdout</code>, <code>stderr</code>) are individually bounded to <code>_FIRE_ARG_PAYLOAD_CAP_BYTES = 4096</code> (4 KB) of UTF-8. When the byte-length exceeds the cap, the field value is replaced with the tamper-evident sentinel <code>{"_truncated": true, "_size_bytes": &lt;N&gt;, "_sha256": "&lt;64-hex&gt;"}</code> — original size + content fingerprint are preserved; the bulk is discarded. Fields not in the table are not capped (the cap is opt-in per field, matching the tool_input shapes that have produced oversize records in the field). Distinct from the optional <code>predicate_context</code> field which carries predicate-derived data.</td>
+        </tr>
+        <tr>
+          <td><code>latency_ms</code></td>
+          <td>int | null</td>
+          <td>yes (always emitted)</td>
+          <td>End-to-end runtime latency for this fire. Always emitted (key present) for stable JSON shape; populated as a non-null integer for <code>pass</code>/<code>block</code>/<code>warn</code>/<code>error</code>; emitted as JSON <code>null</code> for <code>outside-enabled-roots</code> (the runtime exits before stage 6's timing point). Consumers parsing raw JSON MUST check for <code>null</code>, not key absence. <strong>Producer contract:</strong> the <code>dispatch()</code> entry function records <code>monotonic_ns_start = time.monotonic_ns()</code> and stores it on the <code>DispatchPlan</code> (runtime-substrate §4.2). Stage 6 reads <code>plan.monotonic_ns_start</code> and computes <code>latency_ms = (time.monotonic_ns() - plan.monotonic_ns_start) // 1_000_000</code> just before invoking <code>audit.writer.append(record)</code>. For the <code>outside-enabled-roots</code> short-circuit path, stage 6 is not reached and the field is serialised as <code>null</code>.</td>
+        </tr>
+        <tr>
+          <td><code>predicate_context</code></td>
+          <td>object</td>
+          <td>no</td>
+          <td>Predicate-derived data, keyed-by-<code>rule_name</code>. Shape: <code>{rule_name: dict, rule_name: dict, ...}</code> — NOT a flat dict (see runtime-substrate §4.2 collapse rule). For single-rule fires this is <code>{&lt;sole rule name&gt;: &lt;PredicateResult.context dict&gt;}</code>. For multi-rule fires the field carries one entry per rule whose predicate produced a non-empty context. Empty / <code>null</code> if no rule contributed. Consumers parsing this field MUST treat the top-level dict keys as rule names, not as data keys. <strong>Whole-object cap with collapse rule (P9-C06 — 2026-05-22):</strong> bounded to <code>_FIRE_ARG_PAYLOAD_CAP_BYTES = 4096</code> (4 KB) of canonical JSON. Enforcement is a four-step cap-and-collapse algorithm specified in runtime-substrate §4.4: (1) measure; (2) per-entry list-field truncation (reuses the P9-C05 sentinel shape for over-cap string fields, plus a list-tail marker for over-cap list fields); (3) drop low-priority rule entries (vacuous-pass first, then active-pass, then fail-context kept longest); (4) whole-object fallback sentinel if a single retained failure entry still exceeds the cap. The 4 KB ceiling on both <code>context</code> and <code>predicate_context</code> keeps the per-record JSON size below ~10 KB and composes with P9-C04's window-independent <code>verify_tail</code>.</td>
+        </tr>
+        <tr>
+          <td><code>runtime_version</code></td>
+          <td>string</td>
+          <td>yes</td>
+          <td><code>gvm-hooks</code> package version (e.g. <code>"0.1.0"</code>). Used for cross-version analysis.</td>
+        </tr>
+        <tr>
+          <td><code>failure_mode</code></td>
+          <td>string</td>
+          <td>yes</td>
+          <td>Carried from <code>Rule.failure_mode</code> (rule-authoring ADR-RA-001) so the audit trail self-describes which methodology failure mode this rule guards against. Enumerated values match the rule-authoring set. For runtime-emitted records (no rule context) the value is <code>"protocol-drift"</code> (the catch-all for runtime errors). DR6-C2 / GE-15.</td>
+        </tr>
+        <tr>
+          <td><code>pass_kind</code></td>
+          <td>string | null</td>
+          <td>yes</td>
+          <td>Carried from <code>PredicateResult.pass_kind</code> (cross-cutting §4.3) for the GE-25 partition. Enum <code>{active, vacuous}</code> when <code>outcome=pass</code>; <code>null</code> for non-pass outcomes. Powers <code>summary.py</code>'s active-pass vs pass-through split (ADR-OB-004 step 4 — DR7-PD7-C01 fix). For runtime-emitted records the value is <code>null</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>Consequences:</strong> Records are denormalised — every line carries enough context to interpret it in isolation. No joins. Adding a field requires a <code>v</code> bump only if the field's absence changes existing reader behaviour. Removing a field is forbidden in v1 → v2 transitions; deprecate by stopping writes, keep readers tolerant of historical presence.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ob-002-streaming-query-api">ADR-OB-002 — Streaming query API</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Decision:</strong> <code>gvm_hooks.audit.query.iter_records(audit_path, **filters)</code> returns a generator. Filters are applied in-stream (no buffer-then-filter). The exact signature lives in <code>gvm_hooks/audit/query.py</code>; the contract here describes the accepted filters:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Filter (keyword-only)</th>
+          <th>Type</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>since_ts</code></td>
+          <td>datetime, optional</td>
+          <td>Wall-clock lower bound, applied in-stream (string comparison). See tail-seek note below.</td>
+        </tr>
+        <tr>
+          <td><code>since_monotonic_ns</code></td>
+          <td>int, optional</td>
+          <td>Preferred tail-window seek hint when within a single session.</td>
+        </tr>
+        <tr>
+          <td><code>session_id</code></td>
+          <td>str, optional</td>
+          <td>Restrict to one session.</td>
+        </tr>
+        <tr>
+          <td><code>skill_id</code></td>
+          <td>str, optional</td>
+          <td>Restrict to one resolved skill.</td>
+        </tr>
+        <tr>
+          <td><code>rule_name</code></td>
+          <td>str, optional</td>
+          <td>Restrict to one rule.</td>
+        </tr>
+        <tr>
+          <td><code>event_filter</code></td>
+          <td>str, optional</td>
+          <td>Restrict by event string. Renamed from <code>event</code> per DR3-I10 to avoid shadowing the <code>AuditRecord.event</code> field.</td>
+        </tr>
+        <tr>
+          <td><code>outcome</code></td>
+          <td>str, optional</td>
+          <td>Restrict by outcome value.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Return value: an iterator of <code>AuditRecord</code> (§5.1). Implementation: open file, read line-by-line, parse each as JSON, yield matching <code>AuditRecord</code>. Malformed JSON lines are logged to stderr and skipped (this is read-time; integrity is enforced at write-time by GE-N8 — a malformed line here means the file was corrupted by something other than the writer; surface it but don't crash the query).</p>
+    <p><strong>Locking (DR6-C11):</strong> callers from the dispatch hot path (consumer-block polling at stage 3, Stop-event predicates at stage 5) MUST pass <code>acquire_lock=True</code>; <code>iter_records</code> then acquires a shared flock (<code>LOCK_SH</code>) on the audit-log file for the duration of iteration. This synchronises with the audit writer's exclusive lock + rotation rename (ADR-RT-006 step 3 / ADR-OB-005 rotation), preventing the silent-empty-read pathology where a poll mid-rotation observes zero records and the consumer-block proceeds with first-run tolerance against an artefact that actually has prior tail-check records. Operator-CLI callers (<code>gvm-hooks audit tail</code>, <code>status</code>, <code>drift</code>) where stale-by-one-record reads are acceptable pass <code>acquire_lock=False</code> (the default) for zero contention with the writer. The lock-ordering invariant (runtime-substrate ADR-RT-006) requires this read-lock to be released before any subsequent registry or audit-write lock acquisition.</p>
+    <p><strong>Tail-window optimisation (DR3-I16):</strong> wall-clock <code>ts</code> is NOT monotonically increasing across concurrent writers (two processes can interleave appends with skewed clocks). The tail-seek uses <code>since_monotonic_ns</code> for the seek hint AND filters by <code>ts</code> in-stream:</p>
+    <ul>
+      <li>Caller passes <code>since_monotonic_ns</code> when they have a session-scoped reference point (e.g., Stop-hook predicates pass the session's start <code>monotonic_ns</code>).</li>
+      <li>Reader seeks to end-of-file, then scans backward in fixed-size blocks (the same 64 KB window used by <code>verify_tail</code> — runtime-substrate ADR-RT-006 step 2 — defined as a named constant in the implementation module). For each block: split on <code>\n</code>, treat the first segment as a possible split record that is held in a continuation buffer and prepended to the next block read, parse each complete line as JSON, and locate the first record whose <code>monotonic_ns</code> is below the seek anchor. Termination: either the seek-anchor record is found, or the file's start is reached (full scan). DR7-D-02 — algorithm contract; implementation lives in <code>audit/query.py</code>.</li>
+      <li><code>since_ts</code> (wall-clock) is then applied as an in-stream filter on top — a record with <code>monotonic_ns ≥ since_monotonic_ns</code> is yielded only if its <code>ts</code> also passes the wall-clock predicate.</li>
+      <li>For callers with only <code>since_ts</code> and no monotonic reference (e.g., the <code>status</code> CLI's <code>--since 1h</code>), the seek falls back to a binary search over wall-clock that tolerates up to 60 seconds of skew (the reader pages backward an extra 60s margin to absorb out-of-order writes). Budget: ≤20ms for <code>since_ts=now-1h</code> on a 100 MB log (the wall-clock fallback is slower than the monotonic_ns path).</li>
+    </ul>
+    <p><strong>Consequences:</strong> No file-size limit on the audit log for query correctness; only a performance ceiling. Stop-hook predicates can query large historical windows without GE-N1 budget impact (Stop fires once per Claude Code session, not per tool call).</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ob-003-drift-signals">ADR-OB-003 — Drift signals</h3></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-27 fit criterion)</p>
+    <p><strong>Context:</strong> GE-27 requires the framework to detect rules that have stopped firing or whose pass/fail rates have shifted. The requirements doc fixed numeric thresholds; this ADR specifies the algorithm.</p>
+    <p><strong>Decision:</strong> Two signals, computed per <code>(skill_id, rule_name)</code> pair from the audit log:</p>
+    <p><strong>Session-grouping rule (applies to both signals).</strong> Records are grouped by <code>session_id</code> for partitioning. When <code>session_id</code> is empty (allowed by ADR-OB-001 — e.g., for Stop events or runtime-emitted records without a host session context), records fall back to grouping by <code>date(ts)</code> (UTC calendar day). This ensures the drift partition is total even for the degenerate-key case.</p>
+    <p><strong>Signal 1 — <code>stopped-firing</code>:</strong></p>
+    <ul>
+      <li>Cadence window: 5 most recent sessions (per the grouping rule) where the rule's <code>event</code> fired at all (any outcome).</li>
+      <li>Trigger: 3 consecutive sessions in that window where the rule had zero evaluations (no <code>pass</code>/<code>block</code>/<code>warn</code>/<code>error</code> record with <code>rule_name=&lt;rule&gt;</code>).</li>
+      <li>The trailing-zero pattern means the rule was once active and has gone quiet — a regression candidate.</li>
+    </ul>
+    <p><strong>Signal 2 — <code>degrading</code>:</strong></p>
+    <ul>
+      <li>Rate windows: split the last <code>2N</code> evaluations of the rule into <code>N</code> recent + <code>N</code> baseline, where <code>N = max(5, floor(total_evaluations / 4))</code> and the rule has ≥10 total evaluations.</li>
+      <li>Trigger: <code>block_rate(recent) / block_rate(baseline) &gt; 1.5</code> AND <code>recent</code> window has ≥2 blocks (avoid false positives from zero-baseline jumps).</li>
+      <li><strong>Zero-baseline guard (DR3-C17):</strong> if <code>block_rate(baseline) == 0</code>, the ratio is undefined. The signal is treated as triggered iff <code>recent</code> has ≥2 blocks (semantically: a rule that wasn't blocking but now is, is "degrading"). Any implementation MUST short-circuit on the zero-baseline case before dividing, so no division by zero is ever evaluated. Module reference: the aggregation lives in <code>gvm_hooks/observability/drift.py</code>; the threshold constants are read from <code>[drift]</code> (below).</li>
+      <li>Symmetric trigger: same ratio applied to <code>pass_rate(recent) / pass_rate(baseline)</code> going DOWN (<code>&lt; 0.667</code>). Same zero-baseline guard: if <code>pass_rate(baseline) == 0</code>, no trigger (can't degrade pass-rate from zero).</li>
+    </ul>
+    <p><strong>Both signals are heuristics, not guarantees.</strong> They surface candidates for review, not definitive failures. Output via <code>gvm-hooks drift</code> lists each signal with the data window that triggered it.</p>
+    <p><strong>Consequences:</strong> Drift detection is implemented as a pure function over <code>iter_records</code> output — no separate state. Re-running drift produces the same answer given the same audit log (determinism).</p>
+    <p><strong>v1 configurability (GE-27a, fix per DR5-C7):</strong> all four threshold constants are readable from <code>~/.claude/gvm/config.toml</code> under a <code>[drift]</code> table:</p>
+    <pre><code>[drift]
+stopped_firing_cadence_window = 5      # default 5 — sessions in the cadence window
+stopped_firing_zero_runs      = 3      # default 3 — consecutive zero-firing sessions to trigger `stopped-firing`
+degrading_rate_ratio          = 1.5    # default 1.5 — recent/baseline block-rate ratio to trigger `degrading`
+degrading_min_evaluations     = 10     # default 10 — minimum total evaluations before degrading applies</code></pre>
+    <p><code>config.py</code> reads <code>[drift]</code> keys via <code>tomllib.load(...)["drift"]</code> with <code>.get(key, default)</code> for each; missing keys fall back to the v1 default. Unknown keys under <code>[drift]</code> are rejected at config load (same <code>schema_version</code> posture as the rest of <code>config.toml</code>). Drift authors can now tune false-positive rate without code changes.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ob-004-cli-surface-and-automatic-end-of-run-summary">ADR-OB-004 — CLI surface AND automatic end-of-run summary</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Automatic end-of-run summary (DR5-C6 — closes GE-24 gap):</strong> On <code>event.kind == "Stop"</code>, after all Stop-event rules and tail-checks have evaluated and stage 6 has emitted the dispatch decision, the runtime writes a structured end-of-run summary to <strong>stderr</strong> (visible in Claude Code's output to the practitioner — not buried in a log). Construction is performed by <code>gvm_hooks/observability/summary.py</code> from the session's audit records, in numbered steps:</p>
+    <ol>
+      <li>Filter audit records for the session by <code>session_id</code>.</li>
+      <li>Emit a header line naming <code>skill_id</code> and <code>session_id</code>.</li>
+      <li>Count rules evaluated, then count outcomes: <code>pass</code>, <code>warn</code>, <code>block</code>, <code>error</code>.</li>
+      <li>Within <code>pass</code>, partition into <code>pass-through</code> and <code>active-pass</code> per the GE-25 distinction by reading the audit record's top-level <code>pass_kind</code> field (populated by stage 6 from <code>PredicateResult.pass_kind</code> per the runtime-substrate §4.2 propagation rule; DR7-PD7-C01). <code>pass_kind="vacuous"</code> → pass-through bucket; <code>pass_kind="active"</code> → active-pass bucket. Records with <code>pass_kind=null</code> are non-pass and not included in this partition.</li>
+      <li>Count tail-check outcomes (<code>tail-check-pass</code>, <code>tail-check-fail</code>, <code>tail-check-not-yet-run</code>).</li>
+      <li>Count exit-assertion outcomes (pass / fail).</li>
+      <li>Sum <code>latency_ms</code> across the session to produce a duration line.</li>
+      <li>Write the assembled multi-line summary to stderr before exit.</li>
+    </ol>
+    <p>The summary is written verbatim to stderr by stage 6 BEFORE exit. Claude Code's hook integration surfaces stderr to the practitioner inline at skill completion — satisfying GE-24's "shown inline at skill completion, not buried in a log file." A practitioner who wants historical analysis still uses the <code>status</code> CLI (below); the summary is the at-fire visibility surface.</p>
+    <p><strong>CLI subcommands:</strong> <code>python -m gvm_hooks &lt;subcommand&gt;</code> (or installed entry point <code>gvm-hooks &lt;subcommand&gt;</code>):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Subcommand</th>
+          <th>Purpose</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>dispatch</code></td>
+          <td>Hook entry point. Reads stdin payload.</td>
+          <td>Wired into Claude Code's <code>~/.claude/settings.json</code> hooks block.</td>
+        </tr>
+        <tr>
+          <td><code>validate &lt;skill_path&gt;</code></td>
+          <td>Author-time manifest validation.</td>
+          <td>Runs stages 1.5–4 without firing. Exit 0 iff clean. (ADR-RT-010)</td>
+        </tr>
+        <tr>
+          <td><code>init &lt;skill_path&gt;</code></td>
+          <td>Scaffold <code>SKILL.rules.toml</code> stub.</td>
+          <td>(ADR-RT-008b, ADR-RA-002)</td>
+        </tr>
+        <tr>
+          <td><code>opt-out &lt;skill_path&gt;</code></td>
+          <td>Create <code>SKILL.no-rules</code> marker.</td>
+          <td>(ADR-RT-008b)</td>
+        </tr>
+        <tr>
+          <td><code>register &lt;skill_path&gt;</code></td>
+          <td>Force-register a skill without firing.</td>
+          <td>Operator convenience; auto-register is the default path.</td>
+        </tr>
+        <tr>
+          <td><code>unregister &lt;skill_id&gt;</code></td>
+          <td>Remove a registry entry.</td>
+          <td>Intentional skill removal.</td>
+        </tr>
+        <tr>
+          <td><code>enable &lt;path&gt;</code></td>
+          <td>Add a path to <code>enabled_roots</code>.</td>
+          <td>Edits <code>~/.claude/gvm/config.toml</code>.</td>
+        </tr>
+        <tr>
+          <td><code>repair-config</code></td>
+          <td>Remove broken <code>enabled_roots</code> entries with confirmation.</td>
+          <td>(ADR-RT-008c)</td>
+        </tr>
+        <tr>
+          <td><code>audit tail [--lines N] [--outcome X] [--rule R] [--skill S] [--since DUR]</code></td>
+          <td>Stream the audit log with filters.</td>
+          <td>Default: last 50 lines.</td>
+        </tr>
+        <tr>
+          <td><code>audit grep &lt;pattern&gt;</code></td>
+          <td>Substring search across audit <code>reason</code> and <code>context</code> fields.</td>
+          <td>Streaming.</td>
+        </tr>
+        <tr>
+          <td><code>status [--since DUR] [--exit-on-error]</code></td>
+          <td>Summary report.</td>
+          <td>Non-zero exit on any of: (a) error outcome in window, (b) BLOCKED-state skill, (c) missing enabled_roots entry. (ADR-RT-012, matches GE-N11 verbatim)</td>
+        </tr>
+        <tr>
+          <td><code>drift [--skill S] [--since DUR]</code></td>
+          <td>Run drift signals and report.</td>
+          <td>(ADR-OB-003)</td>
+        </tr>
+        <tr>
+          <td><code>audit archives list</code></td>
+          <td>List rotated archive files with size + time range.</td>
+          <td>(ADR-OB-005)</td>
+        </tr>
+        <tr>
+          <td><code>audit archives delete &lt;archive&gt;</code></td>
+          <td>Remove one archive (confirms unless <code>--force</code>).</td>
+          <td>(ADR-OB-005)</td>
+        </tr>
+        <tr>
+          <td><code>audit archives delete-older-than &lt;dur&gt;</code></td>
+          <td>Bulk delete archives older than duration.</td>
+          <td>(ADR-OB-005)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>Consequences:</strong> No flag is mandatory except where called out. Output formats default to human-readable; <code>--json</code> flag on every read subcommand emits one JSON object per record for piping.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ob-005-automatic-log-rotation-at-100-mb-with-async-gzip-archive">ADR-OB-005 — Automatic log rotation at 100 MB with async gzip archive</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Context:</strong> Deferring rotation to the operator violates the fail-loud posture — practitioners forget, the log grows silently, disk pressure eventually surfaces as an audit-write error. Better to handle rotation inside the runtime where it can be made invisible.</p>
+    <p><strong>Decision:</strong> Three components.</p>
+    <p><em>(1) Trigger.</em> On every audit append, inside the existing <code>flock</code> window (ADR-RT-006), the writer calls <code>os.stat(audit_path).st_size</code>. If ≥ 100 MB (<code>AUDIT_ROTATE_THRESHOLD_BYTES = 100 * 1024 * 1024</code>), rotate before the write.</p>
+    <p><em>(2) Synchronous rotation step.</em> Within the lock window:</p>
+    <pre><code>1. ts = now-as-YYYYMMDD-HHMMSS
+2. os.rename(audit_path, audit_path.parent / f"hook-audit-{ts}.jsonl")
+3. open audit_path with O_WRONLY|O_CREAT|O_EXCL, mode 0600  # fresh empty file
+4. release lock at the end of the normal write flow</code></pre>
+    <p>The rename + create are inode-level atomic operations on the same filesystem. They complete in microseconds — no measurable impact on the GE-N1 200ms budget. The next concurrent writer (waiting on flock) sees the new empty file.</p>
+    <p><em>(3) Asynchronous compression.</em> Immediately after rotation (before the writer releases the lock), the writer spawns a detached background subprocess via <code>_platform.spawn_detached</code> (POSIX: <code>start_new_session=True</code>; Windows: <code>CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS</code>). The spawn is wrapped in a <code>try/except OSError</code>: if it raises (resource limits, restricted environment, Python interpreter not on PATH), the writer logs a single-line warning to stderr (<code>gvm-hooks: rotation completed but background compress failed: &lt;error&gt;; archive &lt;path&gt; remains uncompressed</code>) and continues normally. The rotation itself (rename + create) has already succeeded; compression is best-effort. The exception is caught at the writer boundary and does NOT propagate to <code>audit.writer.append</code>'s declared raises (<code>AuditCorruptError</code>, <code>AuditLockError</code>). The lock is released normally by the writer's existing <code>try/finally</code> block.</p>
+    <pre><code>python -m gvm_hooks.audit._compress &lt;archive_path&gt;</code></pre>
+    <p>This process: reads <code>hook-audit-&lt;ts&gt;.jsonl</code>, writes <code>hook-audit-&lt;ts&gt;.jsonl.gz</code> via <code>gzip.open(..., 'wb', compresslevel=6)</code>, fsync, then <code>os.unlink</code> the uncompressed file. If it crashes, the operator finds an uncompressed <code>.jsonl</code> archive next time they run <code>gvm-hooks audit archives</code> — no data loss, runtime unaffected.</p>
+    <p><em>(4) Archive format.</em> <code>.jsonl.gz</code> — single-file gzip, stdlib only. Streaming-readable via <code>gzip.open(path, 'rt')</code> with the same line iterator as plain JSONL. Standard logrotate convention; operators who want a zip container can re-package manually. Stdlib <code>zipfile</code> would require a different read code path; rejected for that reason.</p>
+    <p><em>(5) Read across archives.</em> <code>iter_records(..., include_archives: bool = False)</code> extends the query API. When True, the reader iterates <code>hook-audit*.jsonl*</code> in chronological order (sort by filename), transparently decoding <code>.jsonl.gz</code> files. Defaults differ by caller:</p>
+    <ul>
+      <li>Stop-hook predicates: <code>False</code> (current log only — historical archives are out of scope for runtime decisions).</li>
+      <li><code>gvm-hooks audit grep</code>, <code>status --since</code> with long durations, <code>drift</code>: <code>True</code>.</li>
+    </ul>
+    <p><em>(6) Archive management CLI.</em> <code>gvm-hooks audit archives</code> subcommand:</p>
+    <ul>
+      <li><code>list</code> — list archives with size and time range.</li>
+      <li><code>delete &lt;archive&gt;</code> — remove a specific archive (with confirmation prompt unless <code>--force</code>).</li>
+      <li><code>delete-older-than &lt;duration&gt;</code> — bulk delete (with confirmation).</li>
+    </ul>
+    <p>Default retention: none. The framework does not auto-delete archives; operators decide.</p>
+    <p><strong>Consequences:</strong></p>
+    <ul>
+      <li>New module: <code>gvm_hooks/audit/rotate.py</code> (synchronous step) + <code>gvm_hooks/audit/_compress.py</code> (background entry point).</li>
+      <li>The 100 MB threshold is a constant in v1; configurable via <code>~/.claude/gvm/config.toml</code> if practitioners ask in v2.</li>
+      <li>A pathological case: multiple concurrent appends each see size ≥ 100 MB before rotation completes. Mitigation: the rename inside flock means only the first writer through the gate sees the over-threshold file; subsequent writers see the fresh empty file. No double-rotation possible.</li>
+      <li>Archives are git-ignored by default (the framework's own <code>.gitignore</code> template adds <code>hook-audit-*.jsonl*</code>).</li>
+      <li>Disk usage: at ~100 MB/archive uncompressed and ~10× compression typical for JSONL (gzip on small repeated-structure JSON), ~10 MB per archive at rest. A heavy user accumulating 50 archives = ~500 MB — reasonable.</li>
+    </ul>
+  </details>
+
+  <details class="adr" open>
+    <summary><h3 id="adr-ob-006-llm-actor-visibility-surface">ADR-OB-006 — LLM-actor visibility surface (UserPromptSubmit hook)</h3></summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p><strong>Context:</strong> GE-33 — the framework's existing observability surfaces (end-of-run summary, <code>status</code> CLI, <code>audit</code> CLI) serve the human practitioner (A-2/A-3). The LLM agent (A-1) is the actor that issues the gated tool calls; without a surface that injects recent <code>warn</code> / <code>block</code> / <code>error</code> outcomes into its turn, the agent cannot self-correct in real time. The P6-C06-audit dogfood discovery showed this concretely: the live triage-bypass rule fired <code>warn</code> correctly, but the LLM running the build only learned about the warn when the practitioner queried <code>gvm-hooks audit</code> and pointed it out. A gate the actor cannot see is structurally equivalent to no gate at all (the phantom-gate failure mode I-1). GE-34 additionally requires that no rule promote from <code>warn</code> to <code>block</code> until this surface is operational, because a <code>block</code> outcome stripped of methodological context cannot be acted on coherently.</p>
+    <p><strong>Options Considered:</strong></p>
+    <ol>
+      <li><strong>stderr from end-of-run summary (status quo).</strong> GE-24's summary writes to stderr at <code>Stop</code>. Claude Code surfaces stderr to the practitioner, but the next LLM turn starts with a fresh context — stderr from a prior Stop does not appear in the agent's prompt unless the agent explicitly reads it. Rejected: the visibility loop never closes for the LLM actor.</li>
+      <li><strong>Pre-tool-use injection (block-mode only).</strong> Block outcomes reach the LLM as tool errors. Sufficient for promoted rules, but does not address warn-mode rules whose entire purpose is to inform without blocking. Rejected: misses the most important case (the framework's standing dogfood policy ships every rule in warn first).</li>
+      <li><strong>Per-turn context injection via <code>UserPromptSubmit</code>.</strong> A hook bound to Claude Code's per-turn context-injection event reads the audit log for in-window adverse outcomes and emits them as a structured block via the host's documented <code>additionalContext</code> mechanism. The block appears in the LLM's next turn alongside the user's content but distinguishable from it (sentinel marker / channel separation). <strong>Accepted.</strong></li>
+    </ol>
+    <p><strong>Decision:</strong> The runtime ships a per-turn LLM-actor visibility hook bound to <code>UserPromptSubmit</code>. The hook's pure-data entry point is <code>gvm_hooks.observability.visibility.collect(now)</code>, which returns a <code>VisibilityPayload</code>. The CLI shim <code>gvm-hooks visibility emit</code> adapts the payload to the host adapter's per-turn context-injection contract. The host adapter (<code>gvm_hooks.host_adapter.claude_code.parse</code>) is extended to accept <code>UserPromptSubmit</code> per runtime-substrate ADR-RT-016. The lookback window and host-readiness gate live in <code>~/.claude/gvm/config.toml</code>'s <code>[visibility]</code> table per cross-cutting §4.1.</p>
+    <p><strong>Consequences:</strong></p>
+    <ul>
+      <li>New module: <code>gvm_hooks/observability/visibility.py</code>. Consumes <code>audit.query.iter_records</code> (via <code>since_ts</code> + <code>outcome</code> filters; same shared-lock semantics as <code>status</code>/<code>audit</code>).</li>
+      <li>The hook is read-only — no audit-log writes, no enforcement. A failure in the hook MUST fail open (ADR-RT-001 — don't break Claude Code): on <code>OSError</code> or <code>AuditLockError</code>, log a single-line stderr diagnostic and exit 0 with no <code>additionalContext</code>.</li>
+      <li>Empty windows MUST produce no <code>additionalContext</code> payload — no signal → no prompt bloat. The framework declines to compete for the LLM's attention when it has nothing to say.</li>
+      <li>Block content MUST be wrapped in a sentinel marker (named in §5.5 below) that is distinguishable from user-authored content. Per <code>feedback_no_silent_allows</code> and the spoofing defect class, the runtime MUST emit through the host's documented <code>additionalContext</code> channel — never by concatenating into the user message body.</li>
+      <li>GE-34's manifest-load <code>surface_ready</code> guard is enforced in <code>runtime-substrate.md</code> ADR-RT-017; the readiness flag MUST be set explicitly by the practitioner via <code>gvm-hooks visibility confirm-ready</code> (§5.5) and MUST NOT be auto-discovered (Bach & Bolton: silent-true is a defect class).</li>
+    </ul>
+  </details>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>4. Component Design</h2>
+
+  <h3>4.1 Module layout (extends <code>runtime-substrate.md</code> ADR-RT-013)</h3>
+  <pre><code>src/gvm_hooks/
+├── audit/
+│   ├── writer.py           # append (ADR-RT-006)
+│   ├── query.py            # iter_records, include_archives (ADR-OB-002, OB-005)
+│   ├── rotate.py           # 100 MB threshold + sync rename (ADR-OB-005)
+│   └── _compress.py        # background gzip entry point (ADR-OB-005)
+└── observability/
+    ├── __init__.py
+    ├── drift.py            # signal computation
+    ├── status.py           # status report + exit code logic
+    ├── summary.py          # end-of-run summary on Stop (ADR-OB-004 + §5.4) — R13 M-4 fix
+    ├── audit_query.py      # `audit` subcommand pure-data logic (P6-C06-audit)
+    ├── visibility.py       # LLM-actor visibility hook entry + confirm-ready CLI (ADR-OB-006, GE-33/34)
+    └── cli.py              # all `audit` / `status` / `drift` / `visibility` subcommand handlers</code></pre>
+  <p><code>cli.py</code> consumes only <code>audit.query.iter_records</code>, <code>registry.read</code>, and <code>config.read</code>. It does not import predicate modules. The <code>visibility.py</code> module is additionally consumed by the host-adapter's <code>UserPromptSubmit</code> event handler (runtime-substrate ADR-RT-016) and by the manifest-load <code>surface_ready</code> guard (runtime-substrate ADR-RT-017).</p>
+
+  <h3>4.2 Status report data flow</h3>
+  <pre><code>gvm-hooks status
+  ├─▶ audit.query.iter_records(since=24h)
+  ├─▶ registry.read()  →  skills + their states
+  ├─▶ config.read()    →  enabled_roots
+  ├─▶ aggregate by outcome
+  ├─▶ aggregate by skill_id (BLOCKED detection)
+  ├─▶ check enabled_roots paths exist on disk
+  └─▶ format report + exit code</code></pre>
+  <p>Cost: O(records in window). For a 24h window with ~10k records, ≤200ms — well under any interactive threshold.</p>
+
+  <h3>4.3 LLM-actor visibility data flow (ADR-OB-006)</h3>
+  <pre><code>host UserPromptSubmit event
+  ├─▶ host_adapter.claude_code.parse(stdin)   # ADR-RT-016 — extends _CANONICAL_KINDS
+  ├─▶ visibility.collect(now)
+  │     ├─▶ config.read()                    # [visibility].lookback_duration
+  │     ├─▶ audit.query.iter_records(
+  │     │     since_ts=now − lookback_duration,
+  │     │     outcome ∈ {warn, block, error})
+  │     ├─▶ project records → VisibilityRow tuple
+  │     └─▶ wrap in VisibilityPayload (with sentinel marker)
+  └─▶ host_adapter emit additionalContext       # via Claude Code hook output contract
+                                                # empty payload → no emission (no signal → no noise)</code></pre>
+  <p>Cost: O(records in window). The default <code>lookback_duration</code> is 1 hour; for ~100 records typical in an active session ≤50 ms — bounded below the GE-N1 200 ms ceiling. <code>acquire_lock=False</code> (operator-CLI default; the hook is read-only and tolerates one-record-stale reads).</p>
+  <p>The hook is <strong>fail-open</strong> (ADR-RT-001 — don't break Claude Code). A failure (audit corruption, lock unavailable, OSError) emits one line of stderr diagnostic and exits 0 with no <code>additionalContext</code> — degrading silently to the pre-visibility state, never blocking the practitioner's turn.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>5. API Boundary Contracts</h2>
+
+  <h3>5.1 <code>AuditRecord</code> schema</h3>
+  <p>The runtime constructs a frozen value object whose fields are below. The dataclass declaration lives in <code>gvm_hooks/audit/_record.py</code>; this section is the contract.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>v</code></td>
+        <td>int</td>
+        <td>no</td>
+        <td>Schema version (currently <code>1</code>). Matches ADR-OB-001 <code>v</code>.</td>
+      </tr>
+      <tr>
+        <td><code>ts</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Pre-serialised ISO-8601 UTC string with ms precision (e.g. <code>"2026-05-14T10:30:00.123Z"</code>). Stored as <code>str</code>, not <code>datetime</code>, so <code>json.dumps</code> never sees a <code>datetime</code> (DR3-C10). The writer formats wall-clock via the stdlib UTC formatter BEFORE constructing the record.</td>
+      </tr>
+      <tr>
+        <td><code>monotonic_ns</code></td>
+        <td>int</td>
+        <td>no</td>
+        <td>Per-process monotonic ns at record creation. Used for ordering within a session and as the tail-seek hint.</td>
+      </tr>
+      <tr>
+        <td><code>session_id</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Opaque from host adapter. Empty string for events with no session.</td>
+      </tr>
+      <tr>
+        <td><code>skill_id</code></td>
+        <td>str | None</td>
+        <td>no (nullable)</td>
+        <td>Resolved skill (<code>None</code> for <code>outside-enabled-roots</code>).</td>
+      </tr>
+      <tr>
+        <td><code>rule_name</code></td>
+        <td>str | None</td>
+        <td>no (nullable)</td>
+        <td>Rule that fired (<code>None</code> for outcomes with no rule context).</td>
+      </tr>
+      <tr>
+        <td><code>event</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Canonical event string (<code>HookKind</code> or <code>HookKind:Tool</code>). For runtime-emitted records that fail BEFORE stage 1 (parse failure, stage-0 config error), the value is the literal <code>&lt;runtime-pre-stage-1&gt;</code> placeholder; post-stage-1 records always carry the real event identity.</td>
+      </tr>
+      <tr>
+        <td><code>outcome</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>One of <code>KNOWN_OUTCOMES</code> (cross-cutting.md §4.4).</td>
+      </tr>
+      <tr>
+        <td><code>reason</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Human-readable reason; may be empty for <code>pass</code>.</td>
+      </tr>
+      <tr>
+        <td><code>context</code></td>
+        <td>Mapping[str, Any]</td>
+        <td>no</td>
+        <td>Event-derived structured data, bounded to 4 KB. Includes the rule's <code>gated_artefact_or_tool</code> value under key <code>context.gated_artefact_or_tool</code> (per cross-cutting §4.1 <code>Rule</code>; DR7-CF-8).</td>
+      </tr>
+      <tr>
+        <td><code>predicate_context</code></td>
+        <td>Mapping[str, Any] | None</td>
+        <td>no (nullable)</td>
+        <td>Predicate-derived data, keyed by <code>rule_name</code> (see ADR-OB-001). <code>None</code> when no rule contributed.</td>
+      </tr>
+      <tr>
+        <td><code>latency_ms</code></td>
+        <td>int | None</td>
+        <td>no (nullable)</td>
+        <td>End-to-end latency in ms. Always emitted; <code>None</code> only for the <code>outside-enabled-roots</code> short-circuit.</td>
+      </tr>
+      <tr>
+        <td><code>runtime_version</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td><code>gvm-hooks</code> package version.</td>
+      </tr>
+      <tr>
+        <td><code>failure_mode</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Carried from <code>Rule.failure_mode</code> (rule-authoring ADR-RA-001) — enumerated string. Runtime-emitted records use <code>"protocol-drift"</code>. DR6-C2.</td>
+      </tr>
+      <tr>
+        <td><code>pass_kind</code></td>
+        <td>str | None</td>
+        <td>no (nullable)</td>
+        <td>Carried from <code>PredicateResult.pass_kind</code>. <code>"active"</code> / <code>"vacuous"</code> for <code>outcome=pass</code>; <code>None</code> otherwise. Powers GE-25 summary partition (DR7-PD7-C01).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 <code>iter_records</code> return shape</h3>
+  <p>A generator of <code>AuditRecord</code>. Lazy; closes the underlying file when exhausted or when the consumer calls <code>.close()</code>. Safe to interrupt mid-iteration.</p>
+
+  <h3>5.1b <code>audit.writer.append</code> contract</h3>
+  <p>Defined in <code>gvm_hooks/audit/writer.py</code>. Contract:</p>
+  <ol>
+    <li><strong>Input.</strong> A fully-built <code>AuditRecord</code> value (§5.1). No dict, no kwargs.</li>
+    <li><strong>Effect.</strong> Atomic JSONL append under <code>flock</code> (ADR-RT-006). Within the same lock window, the writer delegates to <code>audit.rotate.maybe_rotate</code> when the file size meets the rotation threshold (ADR-OB-005).</li>
+    <li><strong>Return.</strong> None.</li>
+    <li><strong>Raises.</strong> <code>AuditCorruptError</code> (tail-verification detected an invalid last line); <code>AuditLockError</code> (lock acquisition failed after the configured retries).</li>
+    <li><strong>Serialisation.</strong> Record fields are converted to a plain mapping and emitted as one line of JSON terminated by <code>\n</code>. The <code>ts</code> field is already an ISO-8601 string, so the JSON encoder never sees a <code>datetime</code>.</li>
+  </ol>
+  <p>Producer is <code>runtime.dispatch</code> stage 6.</p>
+
+  <h3>5.3 <code>status</code> output JSON (when <code>--json</code> is passed)</h3>
+  <p>Top-level object. Field shapes (not a fixture — values shown as JSON types):</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>since</code></td>
+        <td>string</td>
+        <td>Echo of the <code>--since</code> duration argument.</td>
+      </tr>
+      <tr>
+        <td><code>totals</code></td>
+        <td>object</td>
+        <td>Counts keyed by outcome name. Keys are the values of <code>KNOWN_OUTCOMES</code> (cross-cutting.md §4.4) with hyphens transliterated to underscores for JSON identifier hygiene. Each value is a non-negative integer.</td>
+      </tr>
+      <tr>
+        <td><code>blocked_skills</code></td>
+        <td>array of object</td>
+        <td>One entry per skill currently in BLOCKED state. Each entry has <code>skill_id</code> (string), <code>path</code> (string), <code>last_seen</code> (ISO-8601 string).</td>
+      </tr>
+      <tr>
+        <td><code>enabled_roots_missing</code></td>
+        <td>array of string</td>
+        <td><code>enabled_roots</code> entries that no longer resolve on disk.</td>
+      </tr>
+      <tr>
+        <td><code>hash_drift_skills</code></td>
+        <td>array of string</td>
+        <td>Skill IDs whose recorded manifest hash no longer matches.</td>
+      </tr>
+      <tr>
+        <td><code>exit_code</code></td>
+        <td>int</td>
+        <td>Mirrors the process exit code, for callers that capture stdout.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>Serialiser: <code>gvm_hooks/observability/status.py</code>.</p>
+
+  <h3>5.4 <code>write_end_of_run_summary</code> contract (R13 C-5 fix)</h3>
+  <p>The end-of-run summary's API boundary, named here so the wiring matrix in <code>specs/implementation-guide.md</code> §3 has a declared signature to point at (Hard Gate 6).</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Property</th>
+        <th>Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Module</td>
+        <td><code>gvm_hooks/observability/summary.py</code></td>
+      </tr>
+      <tr>
+        <td>Public callable</td>
+        <td><code>write_end_of_run_summary(session_id: str) -> None</code></td>
+      </tr>
+      <tr>
+        <td>Inputs</td>
+        <td><code>session_id</code> from the dispatching <code>CanonicalEvent.session_id</code></td>
+      </tr>
+      <tr>
+        <td>Side effect</td>
+        <td>Writes one human-readable structured summary block to <code>sys.stderr</code></td>
+      </tr>
+      <tr>
+        <td>Reads</td>
+        <td><code>audit.query.iter_records(audit_path, session_id=session_id)</code> over the just-closed session's records</td>
+      </tr>
+      <tr>
+        <td>Raises</td>
+        <td>Best-effort fail-open — catches <code>OSError</code> (filesystem-edge), logs single-line stderr diagnostic, returns. Per ADR-RT-001 (don't break Claude Code)</td>
+      </tr>
+      <tr>
+        <td>Call site</td>
+        <td><code>runtime.dispatch</code> end of stage 6, gated by <code>if event.kind == "Stop"</code>. Invoked AFTER <code>audit.writer.append(record)</code> (so the Stop record is visible to the summary's own <code>iter_records</code> call) and BEFORE <code>sys.exit</code> (so the operator sees the summary in the Claude Code stop output)</td>
+      </tr>
+      <tr>
+        <td><code>pass_kind</code> partition</td>
+        <td>Reads each record's top-level <code>pass_kind</code> field (cross-cutting §4.3) and partitions: <code>pass_kind == "active"</code> → active-pass bucket; <code>pass_kind == "vacuous"</code> → pass-through bucket; null + outcome=pass on a runtime-emitted record → pass-through</td>
+      </tr>
+      <tr>
+        <td>Absent tail-checks</td>
+        <td>When the session has no tail-check records (Slice A — pre-P7-C09), summary steps 5 and 6 emit section headers with zero counts. Section headers are always present per TC-GE-24-01. R13 I-5 fix</td>
+      </tr>
+      <tr>
+        <td>Wire-shape interim</td>
+        <td>Reads <code>iter_records</code> as <code>dict[str, Any]</code> (its v1 return shape per §5.2). When P6-C07 ships the <code>AuditRecord</code> dataclass refactor, this module switches to reading the typed surface (P6-C07 is demand-driven; first consumer is this module per impl-guide §3 wiring matrix)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>5.5 LLM-actor visibility contracts (ADR-OB-006)</h3>
+  <p><strong><code>visibility.collect(now)</code> — pure-data entry point.</strong> Lives in <code>gvm_hooks/observability/visibility.py</code>. Reads config + audit log; returns a frozen <code>VisibilityPayload</code>. Side-effect-free.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Property</th>
+        <th>Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Module</td>
+        <td><code>gvm_hooks/observability/visibility.py</code></td>
+      </tr>
+      <tr>
+        <td>Public callable</td>
+        <td><code>visibility.collect(now: datetime) -> VisibilityPayload</code></td>
+      </tr>
+      <tr>
+        <td>Inputs</td>
+        <td><code>now</code> — timezone-aware UTC datetime (testability hook; defaults to wall clock when None)</td>
+      </tr>
+      <tr>
+        <td>Reads</td>
+        <td><code>config.read()</code> (for <code>[visibility].lookback_duration</code>), <code>audit.query.iter_records</code> (with <code>since_ts</code>, <code>outcome ∈ {warn, block, error}</code>, <code>acquire_lock=False</code>)</td>
+      </tr>
+      <tr>
+        <td>Returns</td>
+        <td>A <code>VisibilityPayload</code> (see below)</td>
+      </tr>
+      <tr>
+        <td>Raises</td>
+        <td>Best-effort fail-open — <code>OSError</code> and <code>AuditLockError</code> caught, logged one-line to stderr, function returns an empty <code>VisibilityPayload</code> (per ADR-RT-001)</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong><code>VisibilityPayload</code> contract.</strong> Frozen dataclass declared in <code>gvm_hooks/observability/visibility.py</code>; this section is the contract.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>lookback_duration</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Echo of the configured duration (e.g. <code>"1h"</code>, <code>"24h"</code>); the canonical duration grammar lives in <strong>cross-cutting §4.5</strong> (R10 MP-3 fix — prior reference to "observability §5.3" was a dangling pointer; §5.3 is the <code>status --json</code> output shape, not a grammar definition).</td>
+      </tr>
+      <tr>
+        <td><code>rows</code></td>
+        <td>tuple of <code>VisibilityRow</code></td>
+        <td>no</td>
+        <td>One per surfaced record. Empty tuple when no in-window adverse outcomes — signals the hook to emit no <code>additionalContext</code> payload.</td>
+      </tr>
+      <tr>
+        <td><code>truncated</code></td>
+        <td>bool</td>
+        <td>no</td>
+        <td>True iff the in-window count exceeded an internal cap (default 50 rows) — same <code>truncated</code> semantics as <code>AuditQueryReport</code> (§5 audit_query).</td>
+      </tr>
+      <tr>
+        <td><code>total_matched</code></td>
+        <td>int</td>
+        <td>no</td>
+        <td>Count before the cap is applied. Always ≥ <code>len(rows)</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong><code>VisibilityRow</code> shape.</strong> Projection of <code>AuditRecord</code> to the fields the LLM actor needs to act on. Drops fields that bloat the prompt without informing decisions (<code>latency_ms</code>, <code>runtime_version</code>, <code>context</code>, <code>predicate_context</code>, <code>monotonic_ns</code>).</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>ts</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>ISO-8601 UTC string (wire format from §5.1).</td>
+      </tr>
+      <tr>
+        <td><code>session_id</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Session that produced the record. The LLM uses this to discriminate its own session from prior sessions.</td>
+      </tr>
+      <tr>
+        <td><code>skill_id</code></td>
+        <td>str | None</td>
+        <td>no (nullable)</td>
+        <td>Resolved skill or <code>None</code> for <code>outside-enabled-roots</code>.</td>
+      </tr>
+      <tr>
+        <td><code>rule_name</code></td>
+        <td>str | None</td>
+        <td>no (nullable)</td>
+        <td>Rule that fired.</td>
+      </tr>
+      <tr>
+        <td><code>outcome</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>Values are a subset of <code>KNOWN_OUTCOMES</code> (cross-cutting §4.4): specifically <code>{warn, block, error}</code> — the filter applied in <code>visibility.collect</code> guarantees only these three values appear in production rows. Consumers building synthetic test fixtures MUST restrict <code>outcome</code> to this set (R10 Panel B Minor fix).</td>
+      </tr>
+      <tr>
+        <td><code>reason</code></td>
+        <td>str</td>
+        <td>no</td>
+        <td>The audit record's <code>reason</code> field verbatim.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong><code>gvm-hooks visibility</code> CLI subcommand surface (extends ADR-OB-004 §4.4).</strong> Two sub-subcommands; per cross-cutting §4.4 <code>KNOWN_OUTCOMES</code>-style closure, the set is fixed at the spec level — adding a third is a spec change.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Sub-subcommand</th>
+        <th>Effect</th>
+        <th>Exit codes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>gvm-hooks visibility emit</code></td>
+        <td>Read <code>VisibilityPayload</code> via <code>visibility.collect</code>; format the sentinel-wrapped payload body (see "Sentinel marker" below); print to stdout a single JSON object matching the <strong>Claude Code <code>UserPromptSubmit</code> hook output contract</strong>: <code>{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "&lt;sentinel-wrapped payload string&gt;"}}</code> (R10 MP-1 fix — 3-panel-confirmed Critical: prior text "see runtime-substrate ADR-RT-016" did not bottom out in an envelope contract). The <code>additionalContext</code> value is the sentinel-wrapped block as a single string. Empty payload → exit 0 with no stdout (no <code>additionalContext</code> payload at all; the host injects nothing).</td>
+        <td>0 always (fail-open per ADR-RT-001).</td>
+      </tr>
+      <tr>
+        <td><code>gvm-hooks visibility confirm-ready</code></td>
+        <td>Set <code>[visibility].surface_ready = true</code> in <code>~/.claude/gvm/config.toml</code> via the <code>config.write_config_keys</code> API (cross-cutting §4.5 <code>config.write</code> contract — uses <code>_atomic.atomic_write_bytes</code>, no <code>tomli-w</code> runtime dep). Prompts the practitioner to confirm the visibility hook is wired and the <code>UserPromptSubmit</code> event is reaching the runtime (e.g. by checking that one prior session has emitted a <code>visibility.emit</code> audit record). The only sanctioned way to set the flag — explicit practitioner action, never auto-discovery (GE-34 / Bach & Bolton: silent-true is a defect class). <strong>Idempotency note (R11 SP-R11-B4 fix — separates argparse from already-set):</strong> callers implementing idempotent setup scripts (e.g. CI bootstrap) should treat exit codes 0 AND 3 (already-set) as success; exit 1 indicates a filesystem failure (actionable); exit 2 indicates a CLI usage error (argparse-level — e.g. typo'd flag) and should NOT be silently treated as success even by idempotent callers (R11 SP-R11-B4 fix: previously exit 2 was double-purposed for both argparse-error AND already-set, which made idempotent scripts inadvertently tolerant of their own misconfiguration).</td>
+        <td>0 on successful write; 2 on argparse / CLI-usage error (caller has a bug); 3 on already-set (idempotent no-op); 1 on filesystem write failure.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p><strong>Sentinel marker.</strong> The <code>visibility emit</code> block sent to the host MUST be wrapped in a documented sentinel form that distinguishes it from user-authored content. The framework's convention is the literal opening tag <code>&lt;gvm-hooks-visibility&gt;</code> and closing tag <code>&lt;/gvm-hooks-visibility&gt;</code> around the payload body — chosen because Claude Code's <code>additionalContext</code> channel is itself the structural separator (per Claude Code hook contract); the sentinel tags are a defensive secondary marker for any consumer that flattens channels. The tag form is the same canonical convention as cross-cutting §4.6 (sentinel-marker discipline).</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>6. Integration Points</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>With</th>
+        <th>Direction</th>
+        <th>Contract</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>runtime-substrate.md</code> (writer)</td>
+        <td>inbound</td>
+        <td>JSONL append per record schema</td>
+      </tr>
+      <tr>
+        <td>Stop-hook predicates</td>
+        <td>inbound (read)</td>
+        <td><code>audit.query.iter_records</code></td>
+      </tr>
+      <tr>
+        <td><code>rule-authoring.md</code> (citation-extraction, etc.)</td>
+        <td>inbound (read)</td>
+        <td>Same query API</td>
+      </tr>
+      <tr>
+        <td>Operator (human via CLI)</td>
+        <td>inbound</td>
+        <td><code>gvm-hooks audit | status | drift</code></td>
+      </tr>
+      <tr>
+        <td>CI (<code>status --exit-on-error</code>)</td>
+        <td>inbound</td>
+        <td>Exit code</td>
+      </tr>
+      <tr>
+        <td>LLM agent (A-1)</td>
+        <td>outbound (read)</td>
+        <td><code>gvm-hooks visibility emit</code> → host <code>additionalContext</code> channel (ADR-OB-006 / runtime-substrate ADR-RT-016)</td>
+      </tr>
+      <tr>
+        <td>Manifest-load path</td>
+        <td>inbound (read)</td>
+        <td><code>[visibility].surface_ready</code> flag read by ADR-RT-017's promotion guard</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>7. Error Handling &amp; Edge Cases</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Scenario</th>
+        <th>Behaviour</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Audit log missing</td>
+        <td>Read returns empty iterator; <code>status</code> reports no records and exits 0 (no error to surface)</td>
+      </tr>
+      <tr>
+        <td>Audit log has malformed line mid-stream</td>
+        <td>Stderr warning, skip that line, continue iteration</td>
+      </tr>
+      <tr>
+        <td><code>since_ts</code> later than every record</td>
+        <td>Empty iterator; <code>status</code> exits 0</td>
+      </tr>
+      <tr>
+        <td>Drift requested for a rule with &lt;10 evaluations</td>
+        <td>Drift output: "insufficient data for &lt;rule&gt;; need ≥10 evaluations" — not an error</td>
+      </tr>
+      <tr>
+        <td><code>status --exit-on-error</code> with zero errors</td>
+        <td>Exit 0</td>
+      </tr>
+      <tr>
+        <td><code>status --exit-on-error</code> with N error outcomes</td>
+        <td>Exit 1; output names the error records</td>
+      </tr>
+      <tr>
+        <td><code>enabled_roots</code> entry no longer exists</td>
+        <td><code>status</code> lists it under <code>enabled_roots_missing</code>; exit 1 with <code>--exit-on-error</code></td>
+      </tr>
+      <tr>
+        <td><code>visibility emit</code> with audit log missing</td>
+        <td><code>visibility.collect</code> returns empty <code>VisibilityPayload</code>; CLI emits no <code>additionalContext</code> and exits 0 (fail-open per ADR-RT-001)</td>
+      </tr>
+      <tr>
+        <td><code>visibility emit</code> with audit lock unavailable</td>
+        <td>One-line stderr diagnostic; CLI emits no <code>additionalContext</code> and exits 0 (fail-open)</td>
+      </tr>
+      <tr>
+        <td><code>visibility emit</code> with empty in-window match set</td>
+        <td>CLI exits 0 with no stdout (no signal → no noise; ADR-OB-006)</td>
+      </tr>
+      <tr>
+        <td><code>visibility confirm-ready</code> invoked when flag already true</td>
+        <td>Exit 3 (R11 SP-R11-B4 fix — separated from argparse exit 2) with stderr noting the flag is already set; no-op on the config file</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>8. Testing Strategy</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Concern</th>
+        <th>Tests</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Record schema round-trip (write then read)</td>
+        <td>TC-GE-12-*</td>
+      </tr>
+      <tr>
+        <td>Streaming reader handles large file without OOM</td>
+        <td>TC-GE-11-*</td>
+      </tr>
+      <tr>
+        <td>Rotation fires at 100 MB threshold</td>
+        <td>TC-GE-26-*</td>
+      </tr>
+      <tr>
+        <td>Concurrent writes during rotation produce no torn lines</td>
+        <td>TC-GE-N9-*</td>
+      </tr>
+      <tr>
+        <td>Read across <code>.jsonl</code> + <code>.jsonl.gz</code> archives</td>
+        <td>TC-GE-11-*</td>
+      </tr>
+      <tr>
+        <td>Background gzip crash recovery (uncompressed archive readable)</td>
+        <td>TC-GE-N8-*</td>
+      </tr>
+      <tr>
+        <td><code>since_ts</code> tail-window optimisation</td>
+        <td>TC-GE-N1-* (perf)</td>
+      </tr>
+      <tr>
+        <td>Malformed line skipped, others read</td>
+        <td>TC-GE-N8-*</td>
+      </tr>
+      <tr>
+        <td>Drift <code>stopped-firing</code> threshold</td>
+        <td>TC-GE-27-*</td>
+      </tr>
+      <tr>
+        <td>Drift <code>degrading</code> threshold</td>
+        <td>TC-GE-27-*</td>
+      </tr>
+      <tr>
+        <td><code>status --exit-on-error</code> on clean log</td>
+        <td>TC-GE-24-*</td>
+      </tr>
+      <tr>
+        <td><code>status --exit-on-error</code> on log with errors</td>
+        <td>TC-GE-24-*</td>
+      </tr>
+      <tr>
+        <td>BLOCKED-skill detection in status</td>
+        <td>TC-GE-25-*</td>
+      </tr>
+      <tr>
+        <td>LLM-actor visibility hook emits structured block on UserPromptSubmit</td>
+        <td>TC-GE-33-01</td>
+      </tr>
+      <tr>
+        <td>Empty in-window match produces no <code>additionalContext</code> payload</td>
+        <td>TC-GE-33-02</td>
+      </tr>
+      <tr>
+        <td>Sentinel marker / <code>additionalContext</code> channel distinguishes hook block from user content</td>
+        <td>TC-GE-33-03</td>
+      </tr>
+      <tr>
+        <td><code>visibility confirm-ready</code> is the only sanctioned path to <code>surface_ready = true</code></td>
+        <td>TC-GE-34-03</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>Changelog</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Change</th>
+        <th>Rationale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>R11 confirmation re-review fixes applied (2 Important + 1 Minor).</strong> (1) MP-R11-1 (multi-panel B+C confirmed): §5.1 <code>outcome</code> field row inline 11-value enumeration removed — it had drifted from cross-cutting §4.4 when R10 added <code>visibility-emitted</code>/<code>visibility-empty</code>; row now points exclusively at the canonical source. Same fix applied at runtime-substrate.md §4.2 ADR-RT-006 step 7. (2) SP-R11-B4 (Minor): <code>confirm-ready</code> exit-code 2 conflation split — exit 2 now means CLI usage / argparse error (do NOT swallow); exit 3 is the new "already-set" idempotent no-op; CI scripts treating "0 + 2 as success" was a footgun. §7 error-handling table row updated. Paired HTML sibling updated.</td>
+        <td>R11 confirmation re-review (2026-05-24): R10 fix-propagation gaps. MP-R11-1 was 2-panel-confirmed (Panels B + C) and is the exact BC-1 fix-propagation pattern named as a promotion candidate in R10's calibration entry — recurrence motivates BC-4 promotion.</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>R10 design-review fixes applied to ADR-OB-006 / §5.5.</strong> (1) <code>gvm-hooks visibility emit</code> row in §5.5 CLI table extended with the full Claude Code <code>UserPromptSubmit</code> hook output envelope: <code>{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "&lt;sentinel-wrapped payload&gt;"}}</code> — closes R10 MP-1 (3-panel-confirmed Critical: stdout JSON envelope was undeclared; prior text deferred to ADR-RT-016 which deferred back to §5.5). (2) <code>gvm-hooks visibility confirm-ready</code> row points at cross-cutting §4.5's <code>config.write</code> contract for the write path; adds idempotency note (exit 0 + 2 are both success for setup-script callers — closes R10 Panel B Minor). (3) <code>VisibilityPayload.lookback_duration</code> and <code>VisibilityRow.outcome</code> field rows now cite cross-cutting §4.5 (canonical duration grammar) and §4.4 (<code>KNOWN_OUTCOMES</code>) — closes R10 MP-3 + Panel B Minor. Paired HTML sibling updated.</td>
+        <td>R10 design review 2026-05-24: 2 Critical + 11 Important + 14 Minor across 4 panels; user disposition "Fix all".</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>Added ADR-OB-006 (LLM-actor visibility surface) + §4.3 data flow + §5.5 contracts (<code>visibility.collect</code>, <code>VisibilityPayload</code>, <code>VisibilityRow</code>, <code>gvm-hooks visibility emit|confirm-ready</code> CLI surface) + integration row for LLM agent (A-1) + error-handling rows + testing-strategy rows for TC-GE-33-* and TC-GE-34-03. Module layout (§4.1) extended with <code>visibility.py</code> and <code>audit_query.py</code>. Paired HTML sibling updated.</strong></td>
+        <td>GE-33 + GE-34 promoted to <code>requirements.md</code> on 2026-05-24 in response to the P6-C06-audit dogfood discovery (the live triage-bypass rule was firing <code>warn</code> correctly but invisibly to the LLM actor — the framework was reproducing the phantom-gate failure mode it exists to prevent). The visibility surface closes the LLM-as-actor feedback loop; GE-34's safety guard prevents block-mode promotion before the loop is operational. Manifest-load enforcement of GE-34 lives in runtime-substrate ADR-RT-017 (this spec defines the read side of the flag; the runtime defines the gate side).</td>
+      </tr>
+      <tr>
+        <td>2026-05-22</td>
+        <td><strong>§5.1 <code>predicate_context</code> row tightened — points at runtime-substrate §4.4 cap-and-collapse algorithm (P9-C06).</strong> Original prose described a 4 KB bound and collapse rule but had no enforcement chunk. New wording names the four-step algorithm explicitly and lists the sentinel variants. Paired HTML sibling updated in the same row.</td>
+        <td>P9-C05 R1 M-2 audit found two predicates with unbounded list shapes; the bound cannot remain advisory. Decision captured in runtime-substrate ADR-RT-014.</td>
+      </tr>
+      <tr>
+        <td>2026-05-22</td>
+        <td><strong>§5.1 <code>context</code> row updated — per-field cap via <code>_PAYLOAD_FIELD_CAPS</code> (P9-C05).</strong> Original prose said "Bounded to 4 KB (truncated with marker if longer)" without specifying the design. New wording names the table, the constant, the sentinel shape, and the opt-in-per-field contract. Paired HTML sibling updated.</td>
+        <td>BC-1b concept-grep parallel-site sweep during P9-C05 caught the spec/code drift; fixed at point of discovery rather than parked.</td>
+      </tr>
+      <tr>
+        <td>2026-05-14</td>
+        <td>Initial draft</td>
+        <td>Defines audit record v=1 schema, streaming query API, drift heuristics, CLI surface</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+</body>
+</html>

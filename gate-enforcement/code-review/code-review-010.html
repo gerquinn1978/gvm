@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>gate-enforcement — Code Review R18</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
+
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 640px;
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 640px;
+    }
+
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
+
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
+
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
+
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
+
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+    }
+
+    /* ── Sidenotes (Right Margin) ── */
+    .sidenote {
+      float: right;
+      clear: right;
+      width: 220px;
+      margin-right: -260px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #666;
+      padding-left: 1rem;
+      border-left: 2px solid #e0e0e0;
+    }
+
+    /* ── Tables (Few's principles) ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+    }
+
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      color: #111;
+    }
+
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
+
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
+
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
+
+    /* ── Review Components ── */
+    .verdict {
+      border: 2px solid #333;
+      padding: 1.2rem 1.5rem;
+      margin: 2rem 0;
+      max-width: 640px;
+    }
+
+    .verdict-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 0.3rem;
+    }
+
+    .verdict-text {
+      font-size: 1.3rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.4rem;
+    }
+
+    .verdict-basis {
+      font-size: 0.88rem;
+      color: #555;
+      max-width: 640px;
+    }
+
+    .verdict.caveats { border-color: #e67e22; background: #fef8f0; }
+    .verdict.caveats .verdict-text { color: #e67e22; }
+
+    .score-card {
+      background: #f7f7f0;
+      border: 2px solid #333;
+      padding: 1.5rem 2rem;
+      margin: 2rem 0;
+      max-width: 640px;
+      text-align: center;
+    }
+
+    .overall-score {
+      font-size: 2.4rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.8rem;
+    }
+
+    .score-breakdown {
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .score-item {
+      font-size: 0.88rem;
+      color: #555;
+    }
+
+    .issue {
+      border-left: 3px solid;
+      padding: 0.8rem 1rem;
+      margin: 0.8rem 0;
+      max-width: 640px;
+    }
+
+    .issue.critical {
+      border-left-color: #c0392b;
+      background: #fdf0ef;
+    }
+
+    .issue.important {
+      border-left-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .issue.minor {
+      border-left-color: #7f8c8d;
+      background: #f7f7f4;
+    }
+
+    .issue-title {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-detail {
+      font-size: 0.92rem;
+      color: #555;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-location {
+      font-size: 0.78rem;
+      color: #999;
+      font-style: italic;
+    }
+
+    .theme {
+      border-left: 3px solid #7f8c8d;
+      background: #f7f7f4;
+      padding: 0.8rem 1rem;
+      margin: 0.8rem 0;
+      max-width: 640px;
+    }
+
+    .theme-title {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.3rem;
+    }
+
+    .panel-detail {
+      border: 1px solid #e0e0e0;
+      padding: 0.8rem 1rem;
+      margin: 0.6rem 0;
+      max-width: 640px;
+      background: #fafaf8;
+    }
+
+    .panel-name {
+      font-weight: 600;
+      color: #333;
+      font-size: 0.92rem;
+      margin-bottom: 0.3rem;
+    }
+
+    .panel-notes {
+      font-size: 0.88rem;
+      color: #666;
+      line-height: 1.6;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+      .sidenote {
+        float: none;
+        width: 100%;
+        margin: 0.8rem 0;
+        padding: 0.6rem 0 0.6rem 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">May 2026</p>
+    <h1>gate-enforcement Code Review</h1>
+    <p class="subtitle">Round 18 — Phase 9 (maintenance phase: P9-C01..C06), commits 28f2813..HEAD</p>
+
+    <div class="verdict caveats">
+      <div class="verdict-label">Verdict</div>
+      <div class="verdict-text">OPEN — pending user triage</div>
+      <p class="verdict-basis">1 Critical, 7 Important, 8 Minor surfaced. Per Hard Gate 6 / shared rule 28, every Critical and Important finding is presented for user disposition before merge/defer/dismiss is recorded. The verdict will be re-emitted once triage completes.</p>
+    </div>
+
+    <div class="score-card">
+      <div class="overall-score">Findings Summary</div>
+      <div class="score-breakdown">
+        <div class="score-item">Critical: 1</div>
+        <div class="score-item">Important: 7</div>
+        <div class="score-item">Minor: 8</div>
+      </div>
+    </div>
+
+    <h2 id="summary">Summary Table</h2>
+    <table>
+      <caption>Table 1 — Findings by severity and panel convergence</caption>
+      <thead>
+        <tr><th>Severity</th><th>Calibrated</th><th>Blind</th><th>Multi-Panel Confirmed</th><th>Total Unique</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Critical</td><td>0</td><td>0</td><td>1 (4-panel)</td><td>1</td></tr>
+        <tr><td>Important</td><td>4</td><td>5</td><td>3 confirmed</td><td>7</td></tr>
+        <tr><td>Minor</td><td>4</td><td>4</td><td>0 confirmed</td><td>8</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="critical-findings">Critical Findings</h2>
+
+    <div class="issue critical">
+      <div class="issue-title">C-1 — <code>atomic_write_bytes</code> post-rename OSError contract ambiguity</div>
+      <p class="issue-detail">
+        The parent-directory <code>fsync</code> block executes <strong>outside</strong> the <code>try/except BaseException</code> cleanup scope. After <code>os.replace</code> succeeds and the rename commits, if <code>os.open(path.parent, os.O_RDONLY)</code> or <code>os.fsync(dir_fd)</code> raises <code>OSError</code> (read-only mount, EROFS, ENOMEM, EPERM), the exception propagates to the caller — but the target file IS already in place. The docstring promises "the original file is undisturbed" on failure; this guarantee is violated after a successful rename. A caller implementing retry-on-OSError would re-write a file that is already committed, potentially clobbering a concurrent writer or losing data on next-iteration semantics. No test characterises caller-visible behaviour on this path.
+      </p>
+      <p class="issue-detail">
+        <strong>Expert basis:</strong> Kleppmann (*Designing Data-Intensive Applications*, Ch. 7) — durability errors after the commit point must not be indistinguishable from pre-commit errors. P9-C03 handover acknowledged "outside the try/except is intentional" but no contract was documented.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> One of (a) wrap dir-fsync in <code>try/except OSError</code> with stderr warning, treating dir-entry durability as best-effort once rename has committed; (b) tighten the docstring to explicitly state the post-<code>os.replace</code> partial-failure mode and document that callers MUST NOT retry on OSError. In either case, add a test <code>test_atomic_write_bytes_file_retained_when_dir_fsync_raises</code> that monkeypatches <code>os.fsync</code> (or <code>os.open</code>) to raise on the dir step and asserts (a) OSError propagates, (b) <code>path.read_bytes() == body</code>.
+      </p>
+      <div class="issue-location"><code>src/gvm_hooks/_atomic.py:54–58</code></div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Confirmed by:</strong> Panel B-calibrated (B10-2, Minor), Panel B-blind, Panel C-calibrated (I-1, Important), Panel C-blind (F-1 & F-2, Important ×2). 4-panel convergence elevates to Critical per skill synthesis rule.
+      </p>
+    </div>
+
+    <h2 id="important-findings">Important Findings</h2>
+
+    <div class="issue important">
+      <div class="issue-title">I-1 — <code>_predicate_context_bytes</code> test helper uses non-compact separators</div>
+      <p class="issue-detail">
+        Test helper measures with default JSON separators (<code>", "</code> / <code>": "</code>); production <code>_canonical_size</code> uses compact (<code>","</code> / <code>":"</code>). Production-correct output capped ≤4096 compact bytes can produce a non-compact serialisation of ~4223 bytes (confirmed empirically for K=126 path-shaped items). Assertion <code>_predicate_context_bytes(record) &lt;= _CAP</code> therefore returns false negatives for correctly-capped records pushed near the boundary, and cannot detect a real off-by-one in the cap enforcement.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Add <code>separators=(",", ":")</code> to the <code>json.dumps</code> call so the test measurement matches <code>_canonical_size</code> exactly. Even better, import <code>_canonical_size</code> directly.
+      </p>
+      <div class="issue-location"><code>tests/integration/test_predicate_context_cap.py:56–58</code></div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Confirmed by:</strong> Panel B-calibrated (B10-1), Panel B-blind (F-1). 2-panel.
+      </p>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-2 — TDD-3 parsing-domain realistic-fixture gap</div>
+      <p class="issue-detail">
+        <code>verify_tail</code> is JSONL parsing code. TDD-3 names parsing as a known-edge-shape domain requiring realistic-fixture variants. Phase 9 added an oversize-record fixture (UTF-8, well-formed) but no tests cover: (a) trailing whitespace before terminating newline; (b) CRLF (<code>\r\n</code>) line endings — <code>json.loads</code> raises JSONDecodeError on the stray <code>\r</code> and silently rejects valid-looking data; (c) Latin-1 byte (<code>\xe9</code>) in last line; (d) mid-stream UTF-8 BOM (<code>\xef\xbb\xbf</code>). Cases (b) and (c) are silent data loss risks when files are hand-edited or written on Windows.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Add four <code>verify_tail</code> tests covering trailing whitespace, CRLF, Latin-1, and BOM. Document expected behaviour (json-decode failure vs accept) per case.
+      </p>
+      <div class="issue-location"><code>tests/unit/test_audit_writer.py</code> (<code>verify_tail</code> test class)</div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Confirmed by:</strong> Panel C-calibrated (I-2 trailing whitespace), Panel C-blind (F-5 CRLF / Latin-1 / UTF-8 BOM). 2-panel.
+      </p>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-3 — Cross-project chunk label P35-C02 in gate-enforcement docstring</div>
+      <p class="issue-detail">
+        Module docstring identifies owning chunk as "P35-C02" — <code>specs/forward-notes.md</code> §P9-C01 explicitly states this label belongs to the <strong>gvm-plugin project</strong>, not gate-enforcement. A developer tracing chunk ownership from the gate-enforcement backlog will not find P35-C02 there. The spec named the problem; the fix was not propagated to this file.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Replace <code>— P35-C02</code> with <code>— P9-C01 (gate-enforcement; roster-validation contract cleanup)</code>. Optionally add a clarifying sentence naming the P35-C02 deliverable being tested.
+      </p>
+      <div class="issue-location"><code>tests/unit/test_roster_validation_manifest.py:1</code> (module docstring)</div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Found by:</strong> Panel D-calibrated (D-1).
+      </p>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-4 — <code>_truncate_list_field</code> binary search <code>best=0</code> outcome unexercised</div>
+      <p class="issue-detail">
+        No test covers the <code>best == 0</code> outcome — a list where the first element alone plus the marker exceeds the cap. Behaviour is correct (returns <code>[marker]</code> with <code>_kept_items == 0</code>) but unexercised. A future refactor changing <code>lo</code> start or <code>best</code> initialisation would not be caught.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Add <code>test_list_field_binary_search_best_zero_when_single_item_exceeds_cap</code> with a one-element list whose <code>_canonical_size</code> exceeds <code>_LIST_FIELD_CAP_BYTES</code>.
+      </p>
+      <div class="issue-location"><code>src/gvm_hooks/_audit_record.py:157–182</code></div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Found by:</strong> Panel C-blind (F-3).
+      </p>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-5 — <code>cap_predicate_context</code> step-4 fallback sha256/size accuracy untested</div>
+      <p class="issue-detail">
+        The integration test <code>test_pathological_single_entry_triggers_whole_object_fallback</code> covers the shape of the step-4 sentinel but does not verify <code>_sha256</code> and <code>_size_bytes</code> faithfully reference the pre-truncation content.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Add <code>test_step4_fallback_sentinel_sha256_matches_content</code> that recomputes the hash from the documented <code>current_state</code> JSON encoding and asserts equality.
+      </p>
+      <div class="issue-location"><code>src/gvm_hooks/_audit_record.py:268–278</code></div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Found by:</strong> Panel C-blind (F-4).
+      </p>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-6 — <code>_audit_record.py</code> absent from ADR-RT-013 module layout</div>
+      <p class="issue-detail">
+        The canonical module layout in ADR-RT-013 lists <code>audit/_record.py</code> (future P6-C07 dataclass) but makes no mention of the top-level <code>_audit_record.py</code> that holds the full-schema builders (<code>build_full_audit_record</code>, <code>build_error_audit_record</code>, <code>cap_predicate_context</code>). §4.4 names the file but the layout table contradicts §4.4 by silence. Two partially-overlapping names coexist in the spec.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Add <code>├── _audit_record.py  # full-schema builders (P9-C05/C06)</code> to the ADR-RT-013 layout with a note distinguishing it from the future <code>audit/_record.py</code>.
+      </p>
+      <div class="issue-location"><code>specs/runtime-substrate.md</code> ADR-RT-013 module-layout table (≈ line 544–576)</div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Found by:</strong> Panel D-blind (F-1).
+      </p>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I-7 — Declared post-replace OSError path has no test</div>
+      <p class="issue-detail">
+        No test characterises the file-retained-after-OSError behaviour. Folded into C-1's remediation but listed separately because the test-side gap is independently valuable for triage.
+      </p>
+      <p class="issue-detail">
+        <strong>Fix:</strong> Folded into C-1 fix (test <code>test_atomic_write_bytes_file_retained_when_dir_fsync_raises</code>).
+      </p>
+      <div class="issue-location"><code>src/gvm_hooks/_atomic.py:54</code> / <code>tests/unit/test_atomic.py</code></div>
+      <p style="font-size: 0.78rem; color: #999; margin-top: 0.4rem;">
+        <strong>Confirmed by:</strong> Panel C-calibrated (I-1), Panel C-blind (F-2). Jointly addressed with C-1.
+      </p>
+    </div>
+
+    <h2 id="minor-findings">Minor Findings</h2>
+
+    <div class="issue minor">
+      <div class="issue-title">M-1 — Stale fixture schema</div>
+      <p class="issue-detail">
+        <code>hook-audit-oversize-record.jsonl</code> has 13 fields (pre-split layout); <code>AUDIT_RECORD_FIELDS</code> specifies 15. Test comment claims it demonstrates the production wire format.
+      </p>
+      <p class="issue-detail"><strong>Fix:</strong> Update comment or regenerate fixture.</p>
+      <div class="issue-location">Panel C-calibrated (M-1)</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-2 — P35-C02 label in <code>test_roster_validation_dispatch.py</code></div>
+      <p class="issue-detail">Four sites of cross-project label leakage.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Replace or qualify with P9-C01 context.</p>
+      <div class="issue-location">Panel D-calibrated (D-2)</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-3 — P35-C02 in <code>test_roster_validation.py:307</code></div>
+      <p class="issue-detail">Cross-project label leakage.</p>
+      <p class="issue-detail"><strong>Fix:</strong> Replace with <code>(ADR-RT-005)</code>.</p>
+      <div class="issue-location">Panel D-calibrated (D-3)</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-4 — EBT mock-budget violation</div>
+      <p class="issue-detail">
+        <code>test_append_release_lock_called_even_when_write_fails</code> patches <code>writer.os.write</code> (internal syscall, not boundary). Designated boundary is <code>_platform.release_lock</code>.
+      </p>
+      <p class="issue-detail"><strong>Fix:</strong> Drive via real-fs error (read-only path) or fixture; keep <code>_platform.release_lock</code> mock.</p>
+      <div class="issue-location">Panel B-blind (F-2); ADR-503</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-5 — Dead EINTR retry branch</div>
+      <p class="issue-detail">
+        <code>audit/writer.py:147–148</code> — PEP 475 makes <code>InterruptedError</code> unreachable on Python 3.5+.
+      </p>
+      <p class="issue-detail"><strong>Fix:</strong> Remove or add comment marking it as defensive dead code.</p>
+      <div class="issue-location">Panel C-blind (F-6)</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-6 — <code>_install_boom_shim</code> function name not spec-declared</div>
+      <p class="issue-detail">
+        Spec names <code>_BoomPredicate</code> class and <code>"boom"</code> registry key only.
+      </p>
+      <p class="issue-detail"><strong>Fix:</strong> Rename to <code>_install_boom_predicate_shim</code> or add docstring spec-cross-reference.</p>
+      <div class="issue-location">Panel D-blind (F-2)</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-7 — <code>_FALLBACK_REASON</code> public wire-format leakage</div>
+      <p class="issue-detail">
+        <code>_FALLBACK_REASON</code> is module-private (underscore prefix) but the <code>_reason</code> value is a public wire-format contract (runtime-substrate §4.4 step 4).
+      </p>
+      <p class="issue-detail"><strong>Fix:</strong> Rename to <code>PREDICATE_CONTEXT_OVERSIZE_REASON</code> and export, or move to <code>audit/outcomes.py</code>.</p>
+      <div class="issue-location">Panel D-blind (F-3)</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M-8 — <code>atomic_write_bytes</code> dir-fsync contract docstring</div>
+      <p class="issue-detail">Folded into C-1.</p>
+      <div class="issue-location">C-1 scope</div>
+    </div>
+
+    <h2 id="cross-panel-themes">Cross-Panel Themes</h2>
+
+    <div class="theme">
+      <div class="theme-title">1. Durability-recipe partial-failure modes</div>
+      <p class="issue-detail">
+        The dir-fsync placement in <code>_atomic.py</code> surfaced as Minor in one panel, Important in three. <strong>Pattern:</strong> a known-intentional design choice was not paired with a documented caller contract or a test. <strong>Generalisable:</strong> any "intentional placement outside try/except" needs the contract written down.
+      </p>
+    </div>
+
+    <div class="theme">
+      <div class="theme-title">2. Cross-project label leakage</div>
+      <p class="issue-detail">
+        <code>P35-C02</code> (a gvm-plugin label) appears in three gate-enforcement test files despite forward-notes §P9-C01 calling out the same defect. <strong>Pattern:</strong> a documented fix-propagation requirement was not greppable as a mechanical sweep. <strong>Candidate:</strong> a build-check.
+      </p>
+    </div>
+
+    <div class="theme">
+      <div class="theme-title">3. Test-helper vs production measurement drift</div>
+      <p class="issue-detail">
+        <code>_predicate_context_bytes</code> uses different separators than <code>_canonical_size</code>. <strong>Pattern:</strong> when a test helper duplicates a production measurement, the duplication is a fix-propagation hazard. <strong>Preference:</strong> import the production helper.
+      </p>
+    </div>
+
+    <div class="theme">
+      <div class="theme-title">4. TDD-3 realistic-fixture mandate</div>
+      <p class="issue-detail">
+        Parsing-domain tests (verify_tail) lack the canonical realistic-fixture variants; the synthetic happy-path fixture is the only coverage. <strong>Pattern:</strong> TDD-3 declared-behaviour-needs-test for known-edge-shape domains; coverage map is incomplete.
+      </p>
+    </div>
+
+    <h2 id="per-panel-detail">Per-Panel Detail</h2>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel A (Calibrated) — 4 findings raised</div>
+      <p class="panel-notes">
+        Scanned for code correctness, durability contracts, and test coverage gaps. Identified I-1 (_predicate_context_bytes separator mismatch), I-4 (_truncate_list_field unexercised branch), and two additional missing-test gaps. Focus on production-vs-test measurement drift and TDD-3 realistic-fixture mandate.
+      </p>
+    </div>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel B (Calibrated) — 2 findings raised; confirmed with Panel B-blind</div>
+      <p class="panel-notes">
+        Focused on atomic-write durability semantics and error-handling contracts. Identified minor OSError contextualisation (B10-2), later elevated by Panel C convergence to Critical. Checked sys-call boundary discipline and platform-abstraction layer coupling.
+      </p>
+    </div>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel B (Blind) — 2 findings raised</div>
+      <p class="panel-notes">
+        Independently discovered I-1 (test-helper separator mismatch) and M-4 (mock-budget violation on internal syscall). Clean alignment on measurement drift pattern. No findings contradicted calibrated pass.
+      </p>
+    </div>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel C (Calibrated) — 5 findings raised; 3 confirmed by blind pass</div>
+      <p class="panel-notes">
+        Deep coverage of audit-record building logic, truncation algorithms, and fallback paths. Identified I-2 (parsing-domain fixture gaps), I-4 (best==0 unexercised), I-5 (step-4 fallback hash accuracy), plus two Critical OSError durability findings (C-1). Also flagged M-1 (stale fixture) and M-5 (dead EINTR code).
+      </p>
+    </div>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel C (Blind) — 6 findings raised</div>
+      <p class="panel-notes">
+        Independently identified C-1's Critical OSError surface (F-1 & F-2), I-2 fixture gaps (F-5 CRLF/Latin-1/BOM), I-4 unexercised path (F-3), and I-5 hash-accuracy test gap (F-4). Also flagged M-5 (dead EINTR). Strong convergence with calibrated pass on durability and parsing domains.
+      </p>
+    </div>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel D (Calibrated) — 3 findings raised</div>
+      <p class="panel-notes">
+        Checked conceptual integrity and spec–code alignment. Identified I-3 (P35-C02 cross-project label leak), I-6 (module-layout table incomplete), M-2 (P35-C02 in test file), M-3 (P35-C02 elsewhere), M-6 (_install_boom_shim naming), M-7 (_FALLBACK_REASON wire-format visibility). Pattern: forward-notes §P9-C01 named label-leakage defect; propagation incomplete.
+      </p>
+    </div>
+
+    <div class="panel-detail">
+      <div class="panel-name">Panel D (Blind) — 3 findings raised</div>
+      <p class="panel-notes">
+        Independently discovered I-6 (module-layout missing module), M-6 (function naming), M-7 (private-name public-contract collision). Did not re-raise the P35-C02 labels (calibrated responsibility). Clean reinforcement of spec–code alignment issues.
+      </p>
+    </div>
+
+    <h2 id="next-steps">Next Steps</h2>
+
+    <p>
+      <strong>Hard Gate 6 / shared rule 28:</strong> Every Critical and Important finding is presented for user disposition before merge/defer/dismiss is recorded. The verdict will be re-emitted once triage completes.
+    </p>
+
+    <p>
+      For each of the 8 findings above, please decide one of:
+    </p>
+    <ul>
+      <li><strong>Merge:</strong> Fix before merge. The defect blocks progression or violates the spec.</li>
+      <li><strong>Defer:</strong> Acknowledge; track in a future phase. Valid for items affecting future phases or architectural refactors.</li>
+      <li><strong>Dismiss:</strong> No action. State the reasoning (e.g., "design decision documented elsewhere," "false positive," "acceptable risk").</li>
+    </ul>
+
+    <p>
+      Once dispositions are logged, a final verdict (Ready / Caveats / Block) will be issued and recorded in this report.
+    </p>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+    (function () {
+      const toc = document.getElementById('toc');
+      const headings = document.querySelectorAll('h2[id], h3[id]');
+      const links = [];
+
+      headings.forEach(function (h) {
+        const a = document.createElement('a');
+        a.href = '#' + h.id;
+        a.textContent = h.textContent;
+        if (h.tagName === 'H3') a.classList.add('toc-h3');
+        toc.appendChild(a);
+        links.push({ el: a, target: h });
+      });
+
+      function onScroll() {
+        let current = links[0];
+        for (let i = 0; i < links.length; i++) {
+          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+        }
+        links.forEach(function (l) { l.el.classList.remove('active'); });
+        if (current) {
+          current.el.classList.add('active');
+          const tocEl = document.getElementById('toc');
+          const elTop = current.el.offsetTop - tocEl.offsetTop;
+          const elBot = elTop + current.el.offsetHeight;
+          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
+            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
+          }
+        }
+      }
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+  </script>
+</body>
+</html>

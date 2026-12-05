@@ -1,0 +1,424 @@
+schema_version = 1
+description = "Attestation rules for /gvm-build (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — prompt files, handover files, a cleared design-review report, template sections present. It does not judge TDD ordering, mock-budget correctness, wiring-matrix completeness, MVP-1 sequencing, or review-finding quality; those stay with the LLM and the panels that already own them (self-review loop, /gvm-code-review, /gvm-test). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# --- Hard Gates ------------------------------------------------------------
+# The Hard Gates section names 10 gates; only three leave a checkable
+# file-system trace (a smoke exit code, a wiring-matrix grep, and MVP-1/TDD-1
+# ordering are semantic and stay judgement-only within this same section —
+# one rule per section is enough to clear GE-22, these three are the ones
+# that genuinely have a trace to check).
+
+[[rules]]
+name = "gvm-build-prompt-file-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/prompts/P{X}-C{XX}.md (exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 2 attestation: at Stop, at least one build/prompts/P*-C*.md must exist. Verifies the prompt-file step ran; does not judge prompt content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/prompts/P*-C*.md"
+must_exist = true
+
+[[rules]]
+name = "gvm-build-handover-file-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md (exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: at Stop, at least one build/handovers/P*-C*.md must exist. Verifies the handover-file step ran; does not judge handover content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/handovers/P*-C*.md"
+must_exist = true
+
+[[rules]]
+name = "gvm-build-design-review-report-exists"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "design-review/design-review-*.html (exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 10 (DR-1) attestation: a design-review/design-review-*.html report must exist before a build proceeds. Verifies the must-run precondition's report was produced; does not judge its verdict or whether Critical findings were actually resolved."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "design-review/design-review-*.html"
+must_exist = true
+
+# --- Prerequisites -----------------------------------------------------
+
+[[rules]]
+name = "gvm-build-prereq-implementation-guide-exists"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/implementation-guide.md (exists)"
+source_section = "Prerequisites"
+description = "Prerequisite 1 attestation: specs/implementation-guide.md must exist. Verifies the precondition the skill refuses to proceed without; does not judge the guide's content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "specs/implementation-guide.md"
+must_exist = true
+
+[[rules]]
+name = "gvm-build-prereq-design-review-cleared"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "design-review/design-review-*.html (exists)"
+source_section = "Prerequisites"
+description = "Prerequisite 6 attestation: a design-review/design-review-*.html report must exist. Verifies the report was produced before build work starts; does not judge its verdict (that is Hard Gate 10's refusal logic)."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "design-review/design-review-*.html"
+must_exist = true
+
+# --- During the build (rules 8-17) -----------------------------------------
+# Rule 13 ("no implementation guide, no build") is the one rule in this
+# group with a fixed file-existence trace; rules 8-12 and 14-17 (never
+# overwrite prompts/handovers, git-strategy choice, context-loading
+# discipline, commit-message discipline, never auto-rollback, requirement
+# promotion, backward-fix routing) are process/semantic and are not
+# separately re-attested here.
+
+[[rules]]
+name = "gvm-build-rule13-implementation-guide-required"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "specs/implementation-guide.md (exists)"
+source_section = "During the build (rules 8–17)"
+description = "Rule 13 attestation: specs/implementation-guide.md must exist. Verifies the 'no implementation guide, no build' precondition; does not judge the guide's content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "specs/implementation-guide.md"
+must_exist = true
+
+# --- Before you build (rules 1-7) -------------------------------------------
+# Rule 7 ("one prompt, one handover") is the pairing this group's mechanical
+# trace can attest; rules 1-6 (spec-is-contract, strict TDD ordering,
+# review-before-slow-tests, lint-before-commit, chunk/phase test tiering,
+# dependency-tests-first) are process/ordering judgement.
+
+[[rules]]
+name = "gvm-build-rule7-prompt-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/prompts/P{X}-C{XX}.md (exists)"
+source_section = "Before you build (rules 1–7)"
+description = "Rule 7 attestation (prompt half): at least one build/prompts/P*-C*.md must exist. Verifies the pre-build prompt was produced; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/prompts/P*-C*.md"
+must_exist = true
+
+[[rules]]
+name = "gvm-build-rule7-handover-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md (exists)"
+source_section = "Before you build (rules 1–7)"
+description = "Rule 7 attestation (handover half): at least one build/handovers/P*-C*.md must exist. Verifies the post-build handover was produced; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/handovers/P*-C*.md"
+must_exist = true
+
+# --- Code Review Findings (Handover Format template section) ---------------
+
+[[rules]]
+name = "gvm-build-handover-records-review-passes"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md 'Review passes:'"
+source_section = "Code Review Findings"
+description = "Handover-template attestation: a build/handovers/P*-C*.md that exists must contain the literal 'Review passes:' field. Verifies the convergence-loop record was written; does not judge whether the pass_log actually converged to zero or whether findings were fixed correctly."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/handovers/P*-C*.md"
+must_contain = "Review passes:"
+
+# --- TDD Approach (Prompt Format template section) --------------------------
+
+[[rules]]
+name = "gvm-build-prompt-includes-tdd-approach"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/prompts/P{X}-C{XX}.md '## TDD Approach'"
+source_section = "TDD Approach"
+description = "Prompt-template attestation: a build/prompts/P*-C*.md that exists must contain a '## TDD Approach' section. Verifies the prompt-generation step included the TDD-1/TDD-3 ordering instructions; does not judge whether the ordering was actually followed during execution."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/prompts/P*-C*.md"
+must_contain = "## TDD Approach"
+
+# --- Hard Gate 8 (chunk-acceptance smoke - GATE-1) (Handover Format template)
+
+[[rules]]
+name = "gvm-build-handover-records-smoke-gate"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md 'Smoke command:'"
+source_section = "Hard Gate 8 (chunk-acceptance smoke — GATE-1)"
+description = "Hard Gate 8 template attestation: a build/handovers/P*-C*.md that exists must contain the literal 'Smoke command:' field. Verifies the smoke-gate section was recorded (command run, or an exemption in its place is a separate literal marker); does not judge the smoke's exit code or structural assertions."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/handovers/P*-C*.md"
+must_contain = "Smoke command:"
+
+# --- Surfaced Requirements (Handover Format template section) --------------
+
+[[rules]]
+name = "gvm-build-handover-records-surfaced-requirements"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md 'Surfaced Requirements'"
+source_section = "Surfaced Requirements"
+description = "Handover-template attestation: a build/handovers/P*-C*.md that exists must contain a 'Surfaced Requirements' section. Verifies the staging-ground field was included; does not judge triage status or whether promotion to requirements/requirements.md actually happened."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/handovers/P*-C*.md"
+must_contain = "Surfaced Requirements"
+
+# --- Framework Reference (Prompt Format template section) ------------------
+
+[[rules]]
+name = "gvm-build-prompt-includes-framework-reference"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/prompts/P{X}-C{XX}.md '## Framework Reference'"
+source_section = "Framework Reference"
+description = "Prompt-template attestation: a build/prompts/P*-C*.md that exists must contain a '## Framework Reference' section. Verifies procedural grounding was included in the prompt per Key Rule 23; does not judge whether the loaded documentation was accurate or sufficient."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/prompts/P*-C*.md"
+must_contain = "## Framework Reference"
+
+# --- Review Criteria (for Self-Review Loop - not construction) -------------
+
+[[rules]]
+name = "gvm-build-prompt-includes-review-criteria"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/prompts/P{X}-C{XX}.md '## Review Criteria'"
+source_section = "Review Criteria (for Self-Review Loop — not construction)"
+description = "Prompt-template attestation: a build/prompts/P*-C*.md that exists must contain a '## Review Criteria' section. Verifies declarative quality grounding was included per Key Rule 23; does not judge which experts were loaded or whether the self-review loop actually applied them."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/prompts/P*-C*.md"
+must_contain = "## Review Criteria"
+
+# --- Handover Format ---------------------------------------------------
+
+[[rules]]
+name = "gvm-build-handover-file-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md (exists)"
+source_section = "Handover Format"
+description = "Handover Format attestation: at least one build/handovers/P*-C*.md must exist, matching the section's own contract ('Post-build handovers are written after execution to build/handovers/P{X}-C{XX}.md'). Verifies the artefact was produced; does not judge whether its fields were filled in truthfully."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/handovers/P*-C*.md"
+must_exist = true
+
+# --- Diff Summary (Handover Format template section) -----------------------
+
+[[rules]]
+name = "gvm-build-handover-records-diff-budget"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md 'Diff budget delta:'"
+source_section = "Diff Summary"
+description = "NFR-2 template attestation: a build/handovers/P*-C*.md that exists must contain the literal 'Diff budget delta:' field. Verifies the per-chunk diff-budget line was recorded for build-summary aggregation; does not judge whether the recorded integer is accurate."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "build/handovers/P*-C*.md"
+must_contain = "Diff budget delta:"
+
+# --- Parallel Dispatch ---------------------------------------------------
+# gvm-build's Parallel Dispatch flow explicitly dispatches N chunks to N
+# subagents via the Agent tool (git worktrees, one subagent each) — the
+# same >=2-concurrent-Agent-calls shape the code-review Hard Gate 1 rule
+# attests. Mirrors that proven rule; scoped here to the build skill's own
+# parallel-dispatch section.
+
+[[rules]]
+name = "gvm-build-parallel-dispatch-concurrent"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "Agent (parallel chunk dispatch)"
+source_section = "Parallel Dispatch"
+description = "Parallel Dispatch attestation: when chunks are dispatched to subagents, every PreToolUse:Agent must observe >= 2 concurrent Agent dispatches in the same batch. Verifies parallel dispatch actually happened when chosen; does not judge worktree merge strategy or per-chunk correctness."
+
+[rules.predicate]
+type = "parallel-dispatch"
+
+[rules.predicate.config]
+min_concurrent_agents = 2
+within_n_calls = 50
+
+# --- After the build (rule 18) ----------------------------------------------
+
+[[rules]]
+name = "gvm-build-summary-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/build-summary.md (exists)"
+source_section = "After the build (rule 18)"
+description = "Rule 18 attestation: build/build-summary.md must exist. Verifies the mandatory after-final-phase build summary (step 8b) was written before hand-off to /gvm-code-review; does not judge the hand-off message's content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "build/build-summary.md"
+must_exist = true
+
+# --- Process Flow ------------------------------------------------------
+# Process Flow narrates the entire chunk loop (~450 lines); most of it is
+# ordering/process (TDD steps, WS-5 skeleton gate, lint/credential/static
+# tooling, the independent review convergence loop, HS-1 stub gate) with
+# no single-file trace distinct from what is already attested elsewhere.
+# The three artefacts its own named steps literally produce — GENERATE
+# PROMPT (step 4), WRITE HANDOVER (step 6), BUILD SUMMARY (step 8) — are
+# re-attested here so the section clears on its own steps' contracts,
+# not by borrowing unrelated coverage.
+
+[[rules]]
+name = "gvm-build-process-flow-prompt-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/prompts/P{X}-C{XX}.md (exists)"
+source_section = "Process Flow"
+description = "Process Flow step 4 (GENERATE PROMPT) attestation: at least one build/prompts/P*-C*.md must exist. Verifies the WRITE sub-step ran; does not judge the loaded grounding material or spec resolution."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/prompts/P*-C*.md"
+must_exist = true
+
+[[rules]]
+name = "gvm-build-process-flow-handover-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/handovers/P{X}-C{XX}.md (exists)"
+source_section = "Process Flow"
+description = "Process Flow step 6 (WRITE HANDOVER) attestation: at least one build/handovers/P*-C*.md must exist. Verifies the handover-write sub-step ran; does not judge the HS-1 stub-registry check or project-memory update."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "build/handovers/P*-C*.md"
+must_exist = true
+
+[[rules]]
+name = "gvm-build-process-flow-summary-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "build/build-summary.md (exists)"
+source_section = "Process Flow"
+description = "Process Flow step 8b (BUILD SUMMARY, mandatory after final phase) attestation: build/build-summary.md must exist. Verifies the summary was written; does not judge the NFR-2 diff-budget aggregation or surfaced-requirements triage content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "build/build-summary.md"
+must_exist = true

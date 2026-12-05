@@ -1,0 +1,252 @@
+# Project-specific semgrep rules for gate-enforcement.
+#
+# These encode invariants drawn from the specs. They're meant to catch the
+# class of defect that bandit/mypy/ruff don't see because the rule is
+# project-specific (not language-generic).
+#
+# Source-of-truth for each rule named in the message field.
+
+rules:
+
+  # ----- GE-N5: host_adapter is the ONLY Claude-Code-aware module ----
+  #
+  # rule-authoring ADR-RA-003 + GE-N5: the recognised Claude-Code stdin
+  # field names (`hook_event_name`, `tool_name`, `tool_input`, `tool_response`)
+  # MUST appear only in `src/gvm_hooks/host_adapter/`. Predicates and
+  # downstream stages consume the canonical event, never raw Claude-Code
+  # field names. This rule catches accidental leakage of the wire format
+  # into other modules.
+
+  - id: ge-n5-claude-code-name-leakage
+    message: >
+      GE-N5 violation: the Claude-Code stdin field name appears outside
+      `host_adapter/`. Per spec rule-authoring ADR-RA-003 + GE-N5, only
+      `gvm_hooks.host_adapter.claude_code` may know these names.
+      Consume the canonical `CanonicalEvent` from `_types.py` instead.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "**/src/gvm_hooks/**/*.py"
+      exclude:
+        - "**/src/gvm_hooks/host_adapter/**"
+    pattern-either:
+      - pattern: |
+          "hook_event_name"
+      - pattern: |
+          "tool_input"
+      - pattern: |
+          "tool_response"
+
+  # ----- No shell injection in subprocess -----------------------------
+  #
+  # The runtime fires hooks and may dispatch tooling subprocesses. Any
+  # `shell=True` is a code-injection vector, especially when the
+  # commandline string is built from manifest config (which comes from
+  # disk and is intended to be hand-edited).
+
+  - id: no-subprocess-shell-true
+    message: >
+      `subprocess.*(shell=True)` is a shell-injection vector. Pass an
+      argv list instead. If the call must use a shell, justify it inline
+      and add `# nosec` with a one-line rationale.
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+      - pattern: os.system(...)
+
+  # ----- No eval / exec / compile in the runtime tree -----------------
+  #
+  # Predicates evaluate against canonical events using stdlib operations
+  # only. Manifest config is data, not code. Any `eval` / `exec` /
+  # `compile` in the runtime tree is a sandbox escape vector.
+
+  - id: no-dynamic-code-execution
+    message: >
+      Dynamic code execution (`eval` / `exec` / `compile`) is forbidden
+      in the runtime tree. Manifest config is data; predicates evaluate
+      against `CanonicalEvent` using stdlib operations only.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "**/src/gvm_hooks/**/*.py"
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: compile(...)
+
+  # ----- No bare except ----------------------------------------------
+  #
+  # Bare except swallows BaseException including KeyboardInterrupt and
+  # SystemExit. Per ADR-CC (cross-cutting error-handling conventions),
+  # all except clauses name a specific exception class.
+
+  - id: no-bare-except
+    message: >
+      Bare `except:` swallows BaseException (KeyboardInterrupt,
+      SystemExit) and hides defects. Name the specific exception class.
+    severity: ERROR
+    languages: [python]
+    pattern: |
+      try:
+        ...
+      except:
+        ...
+
+  # ----- Unsafe deserialisation --------------------------------------
+  #
+  # `pickle.loads` / `marshal.loads` execute arbitrary code at load
+  # time. Manifest config uses TOML (data only). YAML must use
+  # `safe_load`. JSON is safe.
+
+  - id: no-unsafe-deserialisation
+    message: >
+      `pickle` / `marshal` / `yaml.load` deserialise arbitrary code.
+      Use `tomllib` (config), `json.loads` (events), or
+      `yaml.safe_load` (last resort).
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: marshal.load(...)
+      - pattern: marshal.loads(...)
+      - pattern: yaml.load($X)
+      - pattern: yaml.load($X, Loader=yaml.Loader)
+      - pattern: yaml.load($X, Loader=yaml.UnsafeLoader)
+
+  # ----- tempfile race condition --------------------------------------
+  #
+  # `tempfile.mktemp` is a documented race-condition vector. Use
+  # `NamedTemporaryFile` or `mkstemp` (returns an open fd) instead.
+
+  - id: no-tempfile-mktemp
+    message: >
+      `tempfile.mktemp` has a race condition between path generation
+      and file creation. Use `tempfile.NamedTemporaryFile` or
+      `tempfile.mkstemp`.
+    severity: ERROR
+    languages: [python]
+    pattern: tempfile.mktemp(...)
+
+  # ----- assert is not a security check ------------------------------
+  #
+  # `python -O` strips assert statements. They are documentation, not
+  # enforcement. Security or invariant checks must `raise` explicitly.
+
+  - id: no-assert-for-runtime-invariants
+    message: >
+      `assert` is stripped by `python -O`. For runtime invariants
+      (input validation, security checks), raise an explicit exception.
+      Tests are exempt.
+    severity: WARNING
+    languages: [python]
+    paths:
+      include:
+        - "**/src/gvm_hooks/**/*.py"
+      exclude:
+        - "**/tests/**"
+    pattern: assert $X
+
+  # ----- STUB markers must name the replacement chunk -----------------
+  #
+  # Per Fowler Replace Algorithm pattern + the project's own STUB
+  # convention (P1-C03 host_adapter, P1-C04 manifest, P1-C05 audit
+  # writer, P1-C07 runtime spike): every STUB marker must name the
+  # chunk that wholesale-replaces it, in the form `STUB (P{X}-C{XX}):`.
+  # This catches stubs added without a replacement plan.
+
+  - id: stub-marker-must-name-replacement-chunk
+    message: >
+      STUB marker must name the replacement chunk in the form
+      `STUB (P{X}-C{XX}):`. Stubs without a named replacement chunk
+      become permanent shortcuts.
+    severity: WARNING
+    languages: [generic]
+    paths:
+      include:
+        - "**/src/gvm_hooks/**"
+    pattern-regex: '#\s*STUB(?!\s*\(P\d+-C\d{2}\):)'
+
+  # ----- audit/writer must call fsync --------------------------------
+  #
+  # Per runtime-substrate ADR-RT-006: the audit writer's append step
+  # must `os.fsync(fd)` before returning, so a crash mid-write does not
+  # silently lose the audit record. Catches the common omission.
+  # Limited to audit/writer.py to avoid noise; will fire from P3-C02
+  # onward when the locking/verifying writer lands.
+
+  - id: audit-writer-must-fsync
+    message: >
+      audit/writer.py write paths MUST call `os.fsync(fd)` before
+      close per runtime-substrate ADR-RT-006. Without fsync, a crash
+      mid-write loses the audit record.
+    severity: WARNING
+    languages: [python]
+    paths:
+      include:
+        - "**/src/gvm_hooks/audit/writer.py"
+    pattern-either:
+      - pattern: |
+          $F.write(...)
+          ...
+          $F.close()
+      - pattern: |
+          with open(...) as $F:
+            ...
+            $F.write(...)
+    pattern-not-inside: |
+      ...
+      os.fsync(...)
+      ...
+
+  # ----- Dataclass redefinition outside _types.py --------------------
+  #
+  # Per Hunt & Thomas DRY + the impl-guide's wiring matrix: shared
+  # dataclasses (CanonicalEvent, Rule, RuleManifest, PredicateSpec,
+  # PredicateResult, RuleEvaluation, DispatchPlan, DispatchPlanBuilder)
+  # live ONLY in `src/gvm_hooks/_types.py`. Other modules import them.
+
+  - id: shared-dataclass-redefinition
+    message: >
+      Shared dataclass appears outside `_types.py`. Per Hunt & Thomas
+      DRY + the impl-guide wiring matrix, shared types live only in
+      `gvm_hooks/_types.py`. Import, do not redefine.
+    severity: ERROR
+    languages: [python]
+    paths:
+      include:
+        - "**/src/gvm_hooks/**/*.py"
+      exclude:
+        - "**/src/gvm_hooks/_types.py"
+    pattern-either:
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class CanonicalEvent: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class Rule: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class RuleManifest: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class PredicateSpec: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class PredicateResult: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class RuleEvaluation: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class DispatchPlan: ...
+      - pattern: |
+          @dataclasses.dataclass(...)
+          class DispatchPlanBuilder: ...

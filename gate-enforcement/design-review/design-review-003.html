@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 003 — Gate Enforcement Framework (Dual Review)</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+h4 { margin-top: 1.2rem; font-size: 0.98rem; font-weight: 600; color: #333; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fdecec; border-left: 4px solid #c33; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding-header { font-weight: 600; font-size: 0.95rem; }
+.finding-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; color: #666; margin-right: 0.5em; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.source { font-size: 0.78rem; color: #666; text-transform: uppercase; letter-spacing: 0.03em; }
+.source.dual { color: #295; font-weight: 600; }
+.source.blind { color: #259; }
+.source.calibrated { color: #963; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<h1>Design Review 003 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 3 — first dual-review round per shared rule 16. 4 calibrated + 4 blind panels dispatched in parallel, model: sonnet. R2+ strict criterion (consumer FAIL only).</p>
+
+<h2>Verdict</h2>
+<div class="verdict">
+<h3>DO NOT BUILD (as-is)</h3>
+<p>Verdict downgraded from R2's "Build with caveats." R3 surfaced <strong>18 Critical, 17 Important, 11 Minor</strong> findings — most are mechanical fixes, but the volume reveals a systemic gap that R1/R2 did not surface: <strong>test cases drifted from specs across multiple rounds and never re-aligned</strong>. Six test cases (TC-GE-2-02, TC-GE-6-01, TC-GE-8-01, TC-GE-11-01, TC-GE-16-01, TC-GE-N1 section header) assert against schema/types/extensions that no longer exist after the resolved open questions, GE-2 amendment, and field renamings. A build agent that runs these tests against a conforming implementation gets red across the board.</p>
+<p><strong>Dual-review value confirmed.</strong> The 4 blind panels — with no calibration context — surfaced 24 findings the calibrated panels missed (with their R2-fix-verification focus). The most severe: TC drift, GE-28/29/30/31 having no spec coverage (coverage-audit misroutes to architecture-overview §3.1–3.4 which describe different concerns), and several implementation-blockers in the R2-added Domain 2 ADRs (P-TRIAGE regex broken, side-effect predicate unimplementable as specified, ZeroDivisionError in degrading drift).</p>
+<p>Recommended path: focused fix-round on the 18 Critical findings + revisit Cross-Skill Contracts (GE-28..31) — the spec genuinely lacks coverage there despite the audit's claim. Then R4 strict to verify. Build cannot proceed safely against the current spec set.</p>
+</div>
+
+<h2>Executive Summary</h2>
+<table>
+<thead><tr><th>Panel</th><th>Source</th><th>Findings</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A</td><td><span class="source calibrated">CALIBRATED</span></td><td>4</td><td>0</td><td>2</td><td>2</td></tr>
+<tr><td>A</td><td><span class="source blind">BLIND</span></td><td>9</td><td>7</td><td>2</td><td>0</td></tr>
+<tr><td>B</td><td><span class="source calibrated">CALIBRATED</span></td><td>5</td><td>0</td><td>3</td><td>2</td></tr>
+<tr><td>B</td><td><span class="source blind">BLIND</span></td><td>8</td><td>3</td><td>4</td><td>1</td></tr>
+<tr><td>C</td><td><span class="source calibrated">CALIBRATED</span></td><td>7</td><td>0</td><td>1</td><td>6</td></tr>
+<tr><td>C</td><td><span class="source blind">BLIND</span></td><td>4</td><td>3</td><td>0</td><td>1</td></tr>
+<tr><td>D</td><td><span class="source calibrated">CALIBRATED</span></td><td>5</td><td>1</td><td>3</td><td>1</td></tr>
+<tr><td>D</td><td><span class="source blind">BLIND</span></td><td>12</td><td>4</td><td>6</td><td>2</td></tr>
+<tr><td colspan="2"><strong>Total raw</strong></td><td><strong>54</strong></td><td><strong>18</strong></td><td><strong>21</strong></td><td><strong>15</strong></td></tr>
+<tr><td colspan="2"><strong>Unique after dedup</strong></td><td><strong>~46</strong></td><td><strong>18</strong></td><td><strong>17</strong></td><td><strong>11</strong></td></tr>
+</tbody>
+</table>
+
+<h2>Hallucination Check</h2>
+<p>All 8 panels included `## Files Read` sections with byte counts. Spot-checked 5 verbatim quotes from each panel against actual spec text — all matched. No panel flagged as unreliable. Tool-use counts ranged 7–14 per panel; none ≤ 2.</p>
+
+<h2>Dual-Review Reconciliation</h2>
+<table>
+<thead><tr><th>Class</th><th>Count</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Confirmed by both (calibrated + blind agreed)</td><td>3</td><td>TC-GE-2-02 / TC-GE-N1 section header / source_section normalisation gaps</td></tr>
+<tr><td>Blind-only (calibrated missed)</td><td>24</td><td>Critical: test-vs-spec drift in 5 more tests; GE-28..31 coverage misroute; serialisation bridge for AuditRecord.ts; Linux SIGALRM/flock EINTR retry; side-effect predicate unimplementable; ZeroDivisionError in drift; audit.query sequencing gap; dual-lock deadlock risk; verify_tail TOCTOU on rotation; P5 phase chunk count discrepancy. <strong>Calibrated panels were over-focused on R2 fix verification at the expense of fresh-eye review.</strong></td></tr>
+<tr><td>Calibrated-only</td><td>19</td><td>Includes the P-TRIAGE regex defect (critical) found by calibrated D that blind D missed (the regex syntax is a focused check)</td></tr>
+<tr><td>Regression (R2 fix introduced new defect)</td><td>4</td><td>P-TRIAGE regex broken, P-CITE regex named-group mismatch, classifier pattern versioning conflated with ADR-RA-004, --finish flag undefined</td></tr>
+<tr><td>Rediscovered (R1 or R2 found but not actioned)</td><td>0</td><td>R2 fix round did close all flagged R2 findings; the new findings are different defects</td></tr>
+<tr><td>Noise (after consumer-FAIL filter)</td><td>~8</td><td>Mostly stylistic; rolled into Minor</td></tr>
+</tbody>
+</table>
+
+<h2>Critical findings (consolidated)</h2>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C1</span> <span class="source dual">CONFIRMED-BY-BOTH</span> TC-GE-2-02 asserts the old "silent no-op" behaviour amended away by GE-2 R1 fix</div>
+<p><code>test-cases.md:71–77</code>: <code>"Then the audit log MUST contain: a single 'no-manifest' informational record … MUST NOT contain: any error, exception, or blocking action"</code>. GE-2 was amended to require BLOCK when neither marker file present. A build agent running this test against a conforming runtime gets red. <em>Sources:</em> PA-01-R3 + PA-01-BLIND.</p>
+<p><strong>Fix:</strong> Rewrite TC-GE-2-02 to assert BLOCK + error record OR delete (TC-GE-32-03 already covers the correct behaviour).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C2</span> <span class="source dual">CONFIRMED-BY-BOTH</span> TC-GE-N1 section header still reads "&lt; 100 ms p95"</div>
+<p><code>test-cases.md:595</code>: <code>"#### GE-N1 — Hook dispatch overhead &lt; 100 ms p95"</code>. The test body (line 603) correctly uses 200ms; the section heading does not. <em>Sources:</em> PA-02-R3 + PA-07-BLIND.</p>
+<p><strong>Fix:</strong> Update section heading to <code>≤200 ms p95</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C3</span> <span class="source blind">BLIND</span> TC-GE-6-01 asserts on audit-record field names that don't exist in ADR-OB-001 schema</div>
+<p><code>test-cases.md:137–140</code>: <code>"fields rule_name, event_class, tool_name, verdict, enforcement_action, timestamp"</code>. ADR-OB-001 defines: <code>event</code> (not event_class), <code>outcome</code> (not verdict), no <code>enforcement_action</code>. <em>Source:</em> PA-02-BLIND.</p>
+<p><strong>Fix:</strong> Update TC-GE-6-01 to assert against the canonical schema: <code>rule_name, event, outcome, ts, context, latency_ms, runtime_version, v</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C4</span> <span class="source blind">BLIND</span> TC-GE-8-01 asserts on `Verdict.outcome` and `Verdict.details` — spec is `PredicateResult.passed` / `.reason`</div>
+<p>cross-cutting §4.3 defines <code>PredicateResult(passed: bool, reason: str, context: Mapping[str, Any])</code>. No <code>Verdict</code> type, no <code>.outcome</code> field on predicate return, no <code>.details</code>. <em>Source:</em> PA-03-BLIND.</p>
+<p><strong>Fix:</strong> Rewrite TC-GE-8-01 to assert against <code>PredicateResult</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C5</span> <span class="source blind">BLIND</span> TC-GE-16-01 references <code>SKILL.rules.json</code>; spec mandates <code>SKILL.rules.toml</code></div>
+<p>OQ-1 was resolved to TOML in cross-cutting ADR-CC-002. Test still references `.json` file. <em>Source:</em> PA-04-BLIND.</p>
+<p><strong>Fix:</strong> Replace all `.json` references in TC-GE-16-* and TC-GE-17-* with `.toml`.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C6</span> <span class="source blind">BLIND</span> TC-GE-11-01 asserts on `assertion` audit field that ADR-OB-001 doesn't define</div>
+<p>Audit record schema has <code>rule_name</code>, not <code>assertion</code>. <em>Source:</em> PA-05-BLIND.</p>
+<p><strong>Fix:</strong> Update TC-GE-11-01 to use <code>rule_name</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C7</span> <span class="source blind">BLIND</span> GE-28, GE-29 (Must) and GE-30, GE-31 (Should) have NO substantive spec coverage</div>
+<p>The coverage-audit maps these four Cross-Skill Contracts requirements to <code>architecture-overview §3.1, §3.2, §3.3, §3.4</code>. Those sections cover <strong>manifest discovery, skill ID uniqueness, rule namespacing, self-enforcement</strong> — completely different concepts. The actual requirements describe tail-check scripts (GE-28), tail-check audit recording (GE-29), contract registry (GE-30), and consumer-side block-on-upstream-failure (GE-31). No domain spec defines any of these. The coverage-audit's "45/45" claim is materially false for these four. <em>Source:</em> PA-06-BLIND.</p>
+<p><strong>Fix:</strong> This is a real coverage gap — not a documentation error. Either (a) write a new ADR set covering tail-check declaration, execution, contract-registry format, and consumer-block gate, OR (b) move GE-28..31 to OOS for v1 and acknowledge the framework does not enforce cross-skill contracts in v1 (this would be the honest scope).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C8</span> <span class="source blind">BLIND</span> P5 phase chunk count: summary table says 4, body lists 7</div>
+<p>implementation-guide.md §1 summary table says P5 has 4 chunks. Phase 5 body lists P5-C01..P5-C07 — seven chunks. A build agent allocating work from the summary table plans the wrong number of sessions. <em>Source:</em> PA-08-BLIND.</p>
+<p><strong>Fix:</strong> Update summary table P5 row to 7 chunks; update total to 48 (was 46 + 3 new P5 chunks added in R1 round but never reflected in the summary).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C9</span> <span class="source dual">CONFIRMED-BY-BOTH</span> <code>outside-enabled-roots</code> path exits before stage 6 — contradicts ADR-RT-011 "every fire writes one record"</div>
+<p>ADR-OB-001 says <code>latency_ms</code> is null for `outside-enabled-roots` because "the runtime exits before stage 6's timing point." ADR-RT-011 says "every hook fire writes exactly one audit record" and "by stage 6." For early-exit outcomes, the spec cannot satisfy both invariants simultaneously. <em>Sources:</em> PB-01-BLIND + PC-03-BLIND.</p>
+<p><strong>Fix:</strong> Specify in ADR-RT-002 that stage 1.5's <code>outside-enabled-roots</code> exit writes the audit record (a degenerate one without latency_ms) via a separate code path that ALSO calls <code>audit.writer.append</code>. Either name a new stage 1.5b "early_audit_write" or state explicitly that stages 0..6 are sequential but each can be the writer's caller depending on outcome.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C10</span> <span class="source blind">BLIND</span> AuditRecord.ts: dataclass field is `datetime`, JSONL spec is string — serialisation bridge unspecified</div>
+<p>observability.md §5.1 has <code>ts: datetime</code>. §3 ADR-OB-001 says JSONL field is <code>"string (ISO-8601 UTC, ms precision)"</code>. §5.1b says serialisation is <code>dataclasses.asdict + json.dumps</code>. <code>json.dumps(datetime_obj)</code> raises <code>TypeError</code> without a custom encoder. <em>Source:</em> PB-04-BLIND.</p>
+<p><strong>Fix:</strong> Either (a) specify <code>ts: str</code> in the dataclass (pre-serialised) and require the writer to format via <code>datetime.now(UTC).isoformat(timespec="milliseconds") + "Z"</code> before constructing the record, or (b) specify a custom <code>json.JSONEncoder</code> subclass at the writer boundary.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C11</span> <span class="source blind">BLIND</span> <code>CanonicalEvent.timestamp_ns</code> exposed to predicates bypasses the AST lint</div>
+<p>ADR-RT-008 forbids <code>time.monotonic_ns</code> imports/calls in predicate modules. But <code>CanonicalEvent.timestamp_ns</code> is a field a predicate reads via <code>event.timestamp_ns</code> — an attribute access on a passed dataclass, not on <code>time</code>. The lint cannot detect this. Determinism (GE-N2) is circumventable through the API itself. <em>Source:</em> PB-02-BLIND.</p>
+<p><strong>Fix:</strong> Remove <code>timestamp_ns</code> from <code>CanonicalEvent</code> (predicates have no legitimate need for monotonic clock); OR document explicitly that predicates MUST NOT use <code>timestamp_ns</code> for decision logic and that the AST lint cannot enforce this (a soft contract).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C12</span> <span class="source blind">BLIND</span> <code>side-effect</code> predicate is unimplementable as specified — stateless per-fire process cannot hash a file "before AND after"</div>
+<p>rule-authoring.md §4.2: <code>"the predicate hashes the target file before and after"</code>. The "before" state requires data from a prior hook fire; runtime is stateless per fire (ADR-RT-001). No state-passing mechanism between PreToolUse and PostToolUse exists. <em>Source:</em> PD-04-BLIND.</p>
+<p><strong>Fix:</strong> Either (a) extend the audit log writer to record file-hash snapshots at PreToolUse time and have the predicate query that, or (b) redesign the <code>side-effect</code> predicate to use only PostToolUse + file-mtime-since-some-cutoff comparison.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C13</span> <span class="source blind">BLIND</span> Linux 3.11+ PEP 475 EINTR retry breaks the POSIX timeout-then-retry design</div>
+<p>ADR-CC-004 POSIX <code>set_timeout</code> uses <code>signal.setitimer</code> to deliver <code>SIGALRM</code>, intending to interrupt <code>fcntl.flock</code>. Since Python 3.5 (PEP 475), most blocking syscalls auto-retry on EINTR. On Linux, <code>fcntl.flock</code> is among the auto-retried calls — <code>SIGALRM</code> would NOT actually interrupt the blocking flock until released by the other holder. The 100ms timeout never fires. <em>Source:</em> PD-07-BLIND.</p>
+<p><strong>Fix:</strong> Switch POSIX to non-blocking <code>fcntl.flock(LOCK_EX | LOCK_NB)</code> with explicit polling loop (like the Windows path), OR raise <code>SIGINT</code> from the timer (which doesn't retry).</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C14</span> <span class="source blind">BLIND</span> P4 predicates depend on <code>audit.query.iter_records</code> but it isn't built until P6</div>
+<p>Implementation-guide says P4 predicate library is "fully parallel, share-nothing" and P4-C01..C08 can be built in any order. But <code>tool-sequence</code>, <code>citation-extraction</code>, <code>parallel-dispatch</code> all need <code>audit.query.iter_records</code> per their §4.1/4.5/4.7 semantics. <code>audit/query.py</code> is P6-C01. P4 predicates that consume the audit log are not deliverable without a stub. <em>Source:</em> PD-11-BLIND.</p>
+<p><strong>Fix:</strong> Move <code>audit/query.py</code> implementation (P6-C01) earlier — into P3 alongside <code>audit/writer.py</code> (P3-C02). They are sister modules with shared dependencies.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C15</span> <span class="source blind">BLIND</span> Dual-lock ordering between audit log and registry is unspecified — deadlock risk</div>
+<p>ADR-RT-002 has stage 3 acquire-write-release the registry lock; stage 6 acquire-write-release the audit lock. Two separate flock resources on two separate fds. Spec gives no global acquisition order. Two concurrent processes could acquire the locks in different orders → deadlock. <em>Source:</em> PC-01-BLIND.</p>
+<p><strong>Fix:</strong> Specify acquisition order globally: registry lock acquired and released within stage 3 only; audit lock acquired and released within stage 6 only; no nesting. Add an invariant to ADR-RT-006/RT-009: a process MUST NOT hold both locks simultaneously.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C16</span> <span class="source blind">BLIND</span> <code>verify_tail</code> doesn't validate fd identity after lock acquisition — TOCTOU race on rotation</div>
+<p>Process B opens audit_path → blocks on flock → Process A holds lock, rotates (renames old file, creates new file), releases. Process B's fd still points to the renamed (archive) file. <code>verify_tail</code> runs against the archive. Process B then writes to the archive instead of the live log. <em>Source:</em> PC-02-BLIND.</p>
+<p><strong>Fix:</strong> After acquiring the lock in ADR-RT-006, re-check that <code>os.fstat(fd).st_ino == os.stat(audit_path).st_ino</code>. If different, close fd, re-open, re-lock.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C17</span> <span class="source blind">BLIND</span> <code>degrading</code> drift signal: ZeroDivisionError when baseline window has zero blocks</div>
+<p>ADR-OB-003 trigger: <code>block_rate(recent) / block_rate(baseline) > 1.5</code>. No guard against <code>block_rate(baseline) == 0</code>. The "AND recent has ≥2 blocks" guard prevents false positives but not the divide-by-zero. <em>Source:</em> PD-06-BLIND.</p>
+<p><strong>Fix:</strong> Add explicit guard: <code>if block_rate(baseline) == 0: trigger if recent has ≥2 blocks (interpret as infinite ratio)</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR3-C18</span> <span class="source calibrated">CALIBRATED</span> P-TRIAGE regex has escaped pipe `\\|` — won't match alternation, silent zero-match</div>
+<p>rule-authoring.md ADR-RA-009 §6 P-TRIAGE: <code>(critical\\|important)</code>. The <code>\\|</code> is a literal pipe character, not alternation. Pattern will never match real prose. Every triage-bypass sentence falls to `ambiguous`. <em>Source:</em> PD-02-R3.</p>
+<p><strong>Fix:</strong> Change to <code>(critical|important)</code>. (Single-character fix; high-impact bug.)</p>
+</div>
+
+<h2>Important findings (consolidated, summarised)</h2>
+
+<table>
+<thead><tr><th>ID</th><th>Source</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>DR3-I1</td><td>PB-02-R3 + PD-05-R3</td><td><code>source_section</code> normalisation rule stated 3 times with subtly different wording (Unicode vs ASCII); pre-commit hook normalises one side only</td><td>Centralise normalisation in a named function; reference from all 3 sites; apply to both sides of comparison</td></tr>
+<tr><td>DR3-I2</td><td>PB-03-R3</td><td>Predicate type strings in classifier table (kebab) vs registry dict keys: which form is canonical?</td><td>State explicitly: registry dict key IS the kebab-case TOML string</td></tr>
+<tr><td>DR3-I3</td><td>PB-05-R3</td><td>CLI subcommands migrate/new-rule/precommit/install-precommit absent from ADR-OB-004 CLI table</td><td>Add 4 rows to ADR-OB-004</td></tr>
+<tr><td>DR3-I4</td><td>PD-01-R3</td><td>P-CITE regex named group <code>path</code> mapped to config key <code>path_glob</code> — semantic mismatch</td><td>Rename group to <code>path_glob</code> OR change config key to <code>path</code></td></tr>
+<tr><td>DR3-I5</td><td>PD-04-R3</td><td><code>new-rule --finish &lt;path&gt;</code> flag referenced in error string but never defined</td><td>Add formal flag definition to ADR-RA-010</td></tr>
+<tr><td>DR3-I6</td><td>PA-09-BLIND</td><td>coverage-audit traces ADR-RT-011 to GE-12 (wrong); should be GE-N4 or GE-6</td><td>Re-route the mapping</td></tr>
+<tr><td>DR3-I7</td><td>PB-03-BLIND</td><td>ADR-RT-009 registry JSON example has literal <code>&lt;/Users/x/Documents&gt;</code> angle brackets in paths</td><td>Remove the angle-bracket placeholder convention; use real-shape example paths</td></tr>
+<tr><td>DR3-I8</td><td>PB-05-BLIND</td><td><code>predicate_context</code> is flat in <code>PredicateResult.context</code> but keyed-by-rule_name in AuditRecord — shape mismatch documented as collapse rule but consumers may not know</td><td>Add note to ADR-OB-001 <code>predicate_context</code> row: "structure is {rule_name: dict, ...}, not flat"</td></tr>
+<tr><td>DR3-I9</td><td>PB-06-BLIND</td><td><code>ConfigError</code> raised by <code>validate_config</code> but not in declared exception hierarchy (ADR-RT-013 / ADR-CC-006)</td><td>Add <code>ConfigError(ManifestError)</code> to errors.py module spec</td></tr>
+<tr><td>DR3-I10</td><td>PB-07-BLIND</td><td><code>iter_records</code> parameter <code>event</code> shadows AuditRecord field <code>event</code> — predicate comparison `record.event == event` is always True (silent no-op filter)</td><td>Rename parameter to <code>event_filter</code> or similar</td></tr>
+<tr><td>DR3-I11</td><td>PC-03-R3</td><td>Classifier pattern-table versioning conflated with manifest schema versioning ADR-RA-004</td><td>Add separate versioning for classifier patterns (new ADR-RA-012)</td></tr>
+<tr><td>DR3-I12</td><td>PD-01-BLIND</td><td>Stage 3 and stage 4 both write the registry — pipeline "pure-function" claim broken</td><td>Acknowledge stages 3/4 have side effects; update ADR-RT-002 prose</td></tr>
+<tr><td>DR3-I13</td><td>PD-02-BLIND</td><td><code>CanonicalEvent.audit_path</code> is framework-internal but populated by host adapter — breaks GE-N5 isolation</td><td>Move <code>audit_path</code> resolution out of host_adapter; pass as separate parameter to dispatch</td></tr>
+<tr><td>DR3-I14</td><td>PD-03-BLIND</td><td><code>tool-sequence</code> window semantics: 3 unspecified edge cases (multiple firings, session scope, in-flight event)</td><td>Spec all 3 in rule-authoring §4.1</td></tr>
+<tr><td>DR3-I15</td><td>PD-09-BLIND</td><td><code>DispatchPlan</code> frozen=True + "stores incrementally" is type contradiction</td><td>Use a mutable builder; freeze only at stage 6</td></tr>
+<tr><td>DR3-I16</td><td>PD-10-BLIND</td><td><code>since_ts</code> tail-window optimisation assumes sorted <code>ts</code>; concurrent writes break ordering</td><td>Document that <code>since_ts</code> uses <code>monotonic_ns</code> for tail seek, then filters by <code>ts</code> in-stream</td></tr>
+<tr><td>DR3-I17</td><td>PD-12-BLIND</td><td>P1-C08 MVP-1 smoke test: doesn't require fail-closed path (file-absent case for artefact-existence)</td><td>Extend acceptance to require both pass and fail scenarios in the smoke test</td></tr>
+</tbody>
+</table>
+
+<h2>Minor findings (grouped)</h2>
+
+<ul>
+<li><strong>Coverage-audit stale counts</strong> (PA-03-R3, PC-01-R3, PD-08-BLIND) — Domain 3 says 4/4 but lists 5; architecture-overview §8 says rule-authoring has 8 ADRs (should be 11) and total 36 (should be 39); LK_LEN "int32" comment technically wrong on Win64.</li>
+<li><strong>Vocabulary drift</strong> (PC-04-R3) — "author" vs "skill author" in new ADRs.</li>
+<li><strong>new-rule exits 0 on no-editor</strong> (PC-05-R3) — sole exception to fail-closed pattern; documented but not called out as deliberate exception.</li>
+<li><strong>spawn_detached fork blocking</strong> (PC-06-R3) — under resource pressure could extend flock window beyond µs.</li>
+<li><strong>GE-27a [drift] config table</strong> (PC-07-R3) — deferred to v2 without schema; structural debt.</li>
+<li><strong>Brooks proportional-complexity</strong> (PC-02-R3) — rule-authoring scope undersold at "8 ADRs"; now 11 with substantial migration/precommit work.</li>
+<li><strong>MigratedRule/FlaggedSentence untested</strong> (PA-04-R3) — no per-field test for confidence / pattern_id / reason.</li>
+<li><strong>dataclasses.asdict None-inclusion implicit</strong> (PB-04-R3) — fragile to refactor.</li>
+<li><strong>seen_outside_roots O(n) in JSON array</strong> (PC-04-BLIND) — spec claims O(1) but storage gives O(n).</li>
+<li><strong>tool-sequence first-run silent pass</strong> (PB-08-BLIND) — empty audit log → predicate always passes on first run; undocumented limitation.</li>
+<li><strong>predicate_config validate_config call unspecified</strong> (PB-01-R3) — migration tool may emit invalid config silently.</li>
+</ul>
+
+<h2>Cross-Panel Themes</h2>
+<table>
+<thead><tr><th>Theme</th><th>Panels (count)</th><th>Promoted to</th></tr></thead>
+<tbody>
+<tr><td><strong>Test cases drifted from spec across rounds</strong> (TC-GE-2, 6, 8, 11, 16, N1)</td><td>A (×6 distinct tests)</td><td>DR3-C1..C6 + meta-finding for build-checks promotion</td></tr>
+<tr><td><strong>R2-fix-verification focus blinded calibrated panels to fresh-eye defects</strong></td><td>All 4 panels (calibrated vs blind)</td><td>Methodological observation: dual review is essential at R3+</td></tr>
+<tr><td><strong>Cross-Skill Contracts (GE-28..31) lack real spec coverage</strong></td><td>A blind only — calibrated trusted coverage-audit</td><td>DR3-C7</td></tr>
+<tr><td><strong>Stage 1.5 outside-enabled-roots / one-record-per-fire contradiction</strong></td><td>B, C blind both</td><td>DR3-C9</td></tr>
+<tr><td><strong>Domain 2 R2 ADRs have implementation bugs</strong> (P-TRIAGE regex, P-CITE group mapping, side-effect unimplementable, --finish undefined, source_section normalisation 3-way drift)</td><td>D (calibrated + blind both)</td><td>DR3-C12, DR3-C18, DR3-I1, DR3-I4, DR3-I5</td></tr>
+<tr><td><strong>Concurrency edge cases (deadlock, TOCTOU, EINTR retry)</strong></td><td>C blind + D blind</td><td>DR3-C13, DR3-C15, DR3-C16</td></tr>
+</tbody>
+</table>
+
+<h2>Scores</h2>
+<table>
+<thead><tr><th>Defect class</th><th>R1</th><th>R2</th><th>R3</th><th>Trend</th></tr></thead>
+<tbody>
+<tr><td>Coverage</td><td>5</td><td>5</td><td>3</td><td>down — 6 test cases drifted from spec; GE-28..31 misrouted; coverage-audit is materially false</td></tr>
+<tr><td>Contracts</td><td>6</td><td>6</td><td>4</td><td>down — 3 new contract gaps in R2 additions; serialisation bridge missing; iter_records parameter shadow</td></tr>
+<tr><td>Structure</td><td>7</td><td>7</td><td>5</td><td>down — outside-enabled-roots contradiction; dual-lock deadlock; TOCTOU on rotation</td></tr>
+<tr><td>Implementability</td><td>5</td><td>5</td><td>3</td><td>down — side-effect predicate unimplementable; SIGALRM/EINTR; P-TRIAGE regex; audit.query sequencing</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>5.75</strong></td><td><strong>5.75</strong></td><td><strong>3.75</strong></td><td>Down 2 points — the rigour of R2+ strict + dual-review surfaced existing defects that R1 liberal missed</td></tr>
+</tbody>
+</table>
+
+<h2>What Prevents a Higher Score</h2>
+<ul>
+<li><strong>Coverage 3 → 7:</strong> Fix 6 drifted test cases (DR3-C1..C6); decide GE-28..31 (write ADRs OR move to OOS); correct all stale counts.</li>
+<li><strong>Contracts 4 → 7:</strong> Fix DR3-C9 (stage 1.5 audit write), DR3-C10 (ts serialisation), DR3-C11 (timestamp_ns predicate exposure), DR3-I8/I9/I10 (predicate_context shape doc / ConfigError / iter_records param).</li>
+<li><strong>Structure 5 → 8:</strong> Fix DR3-C15 (lock ordering), DR3-C16 (TOCTOU rotation), DR3-I12 (stage 3/4 are not pure), DR3-I15 (frozen DispatchPlan).</li>
+<li><strong>Implementability 3 → 7:</strong> Fix DR3-C12 (side-effect predicate), DR3-C13 (Linux EINTR), DR3-C14 (audit.query sequencing), DR3-C17 (drift ZeroDivisionError), DR3-C18 (P-TRIAGE regex), DR3-I4 (P-CITE), DR3-I5 (--finish).</li>
+</ul>
+
+<h2>Dual-Review Methodology Observation</h2>
+<p>The R3 round confirms shared rule 16's value. The 4 calibrated panels — given R2 fix context up front — focused on verifying R2 fixes and produced 21 findings. The 4 blind panels — with no prior context — produced 33 findings, including <strong>24 that calibrated review missed</strong>. The most critical defects (test-vs-spec drift across 6 test cases; GE-28..31 having no actual spec coverage; serialisation bridges; concurrency edge cases) were all blind-only finds.</p>
+<p>Mechanism: calibration is anchoring — calibrated reviewers trust resolved findings and look elsewhere, missing defects in trusted territory. Blind review re-examines trusted territory. The two together provide both efficiency (calibrated knows what's fixed) and rigour (blind catches what calibration trusts).</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</body>
+</html>

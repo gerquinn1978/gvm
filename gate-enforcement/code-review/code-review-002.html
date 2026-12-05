@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review #002 (R9)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #2c5e2c; background: #f0f7f0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-box.caveat { border-color: #b07c00; background: #fff8e7; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #2c5e2c; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  td.severity-min { color: #555; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  .src-tag { display: inline-block; padding: 0.05em 0.4em; border-radius: 2px; font-size: 0.78em; margin-left: 0.4em; }
+  .src-cal { background: #e0e8f0; color: #234; }
+  .src-blind { background: #f0e0e8; color: #432; }
+  .src-conf { background: #e8f0e0; color: #243; font-weight: 600; }
+  .resolved { color: #2c5e2c; font-weight: 500; }
+  .meta-finding { background: #fff8e7; border-left: 4px solid #b07c00; padding: 0.8em 1em; margin: 1em 0; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #002 (R9)</h1>
+<p class="subtitle">Second CODE review (R9 strict, dual-track). Verifying R8 fixes + fresh-eyes pass.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-15 &nbsp; | &nbsp; <strong>Type:</strong> code (DUAL) &nbsp; | &nbsp; <strong>Round:</strong> 9 &nbsp; | &nbsp; <strong>Scope:</strong> P1+P2 codebase post-R8 fixes</p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span> &nbsp; <strong>Merge</strong></p>
+  <p>All 22 actionable findings from R9 (6 Critical, 7 Important, 9 Minor) addressed in-session per user "fix all" triage. 3 findings acknowledged without action (multi-rule deferred via existing forward-note; TDD-3 trivial-tomllib tests now annotated as regression-doc; stale .pyc auto-regenerates). 338/338 tests pass; ruff clean. Paired HTML for `cross-cutting.md` + `observability.md` re-synced per shared rule 13.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Honest meta-finding:</strong> R8 verdict claimed "ADR-RT-005 matrix coverage 12/12" but it was actually 8/12. The 4 untested `+ continue` cells were missed. R8 also fixed C-6 OSError catch at the stage-6 inline path but missed the same defect at the parallel `_safe_audit_write` site. <strong>This is the BC-1 fix-propagation defect class recurring INSIDE the R8 fix-pass.</strong> R9 caught and closed both. The pattern: when fixing a defect at one site, grep for the same pattern at parallel sites.</p>
+</div>
+
+<h2>1. Summary</h2>
+
+<table>
+<tr><th>Severity</th><th>Emitted</th><th>Resolved in-session</th><th>Acknowledged</th></tr>
+<tr><td class="severity-crit">Critical</td><td>6</td><td class="resolved">6</td><td>0</td></tr>
+<tr><td class="severity-imp">Important</td><td>7</td><td class="resolved">7</td><td>0</td></tr>
+<tr><td class="severity-min">Minor</td><td>9</td><td class="resolved">9</td><td>0</td></tr>
+<tr><td>Acknowledged</td><td>3</td><td>—</td><td>3</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>25</strong></td><td class="resolved"><strong>22</strong></td><td><strong>3</strong></td></tr>
+</table>
+
+<h2>2. Critical findings (6) — all resolved</h2>
+
+<table>
+<tr><th>ID</th><th>Source</th><th>File</th><th>Issue</th><th>Resolution</th></tr>
+<tr><td>C-1</td><td><span class="src-tag src-conf">4-panel</span></td><td><code>runtime.py:_safe_audit_write</code></td><td>Caught only AuditCorruptError|AuditLockError; raw OSError from writer escaped to outer catch-all → second audit-write attempt (ADR-RT-011 violated). R8's fix at the stage-6 inline path didn't propagate to this helper.</td><td class="resolved">Widened except to (AuditCorruptError, AuditLockError, OSError, ValueError). Mirrors stage-6 fix.</td></tr>
+<tr><td>C-2</td><td><span class="src-tag src-conf">cal+blind C</span></td><td><code>test_dispatch_e2e.py</code></td><td>Matrix actually 8/12 cells, not 12/12 as R8 claimed. Untested: 4 `+ continue` cells.</td><td class="resolved">Added 4 e2e tests: block+continue+pass/fail, warn+continue+pass/fail. Now genuinely 12/12.</td></tr>
+<tr><td>C-3</td><td><span class="src-tag src-conf">3-panel</span></td><td><code>__main__.py _cmd_enable</code></td><td>Brand-new R8 subcommand: zero tests; silently dropped non-string elements (vs `repair-config` refusal); divergent BOM-stripping path.</td><td class="resolved">Added 10 e2e tests; non-string-array refusal mirrored from `repair-config`; extracted shared `_read_config_text()` helper used by both subcommands.</td></tr>
+<tr><td>C-4</td><td><span class="src-tag src-cal">cal B</span></td><td><code>_audit_record.py</code></td><td>Builders construct 15-field dict by hand; no module-level assertion against AUDIT_RECORD_FIELDS. Drift invisible until tests run.</td><td class="resolved">Added module-load `_self_check_audit_record_fields()` that calls the error builder against a sentinel and asserts key set equality with AUDIT_RECORD_FIELDS. Drift now caught at import time.</td></tr>
+<tr><td>C-5</td><td><span class="src-tag src-cal">cal C</span></td><td><code>runtime.py:_safe_audit_write</code></td><td>Same handler also didn't catch ValueError from new audit/writer outcome check → future bug producing novel outcome would re-trigger double-write.</td><td class="resolved">Folded into C-1 fix (ValueError added to except tuple).</td></tr>
+<tr><td>C-6</td><td><span class="src-tag src-blind">blind B</span></td><td><code>_audit_record.py</code> + test</td><td>`rule_name = "<runtime>"` for stage-0 fallback; observability §5.1 says rule_name is `string|None`, null for no-rule outcomes. Spec internal contradiction with ADR-RT-002.</td><td class="resolved">Expert panel consensus: observability §5.1 wins (consumer-facing wire-format spec). Code → None; test updated; observability HTML synced.</td></tr>
+</table>
+
+<h2>3. Important findings (7) — all resolved</h2>
+
+<table>
+<tr><th>ID</th><th>Source</th><th>File</th><th>Issue</th><th>Resolution</th></tr>
+<tr><td>I-1</td><td><span class="src-tag src-blind">blind A</span></td><td><code>__init__.py</code> vs <code>pyproject.toml</code></td><td>`__version__ = "0.1.0-dev"` vs pyproject `0.1.0` — two sources for `runtime_version` audit field.</td><td class="resolved">Single-sourced via `importlib.metadata.version("gvm-hooks")` with literal fallback `"0.1.0"` for source-only execution paths.</td></tr>
+<tr><td>I-2</td><td><span class="src-tag src-conf">cal+blind C</span></td><td><code>registry.py:_with_exclusive_lock</code></td><td>TOCTOU budget exhaustion fell through with stale fd; could overwrite registry with stale data; no signal.</td><td class="resolved">Now raises RegistryCorruptError on budget exhaustion; routes through dispatch's existing RegistryCorruptError catch.</td></tr>
+<tr><td>I-3</td><td><span class="src-tag src-blind">blind C</span></td><td>(test gap)</td><td>`_cmd_enable` parsing-domain TDD-3 mandate unmet.</td><td class="resolved">Folded into C-3 (10-test suite covers TDD-3 catalogue).</td></tr>
+<tr><td>I-4</td><td><span class="src-tag src-blind">blind D</span></td><td>P2-C01..C06 handovers</td><td>`TDD-1 exempted:` lines missing `(ADR-MH-04)` citation that every P1 chunk carries.</td><td class="resolved">Appended `(ADR-MH-04)` to 5 handovers via sed.</td></tr>
+<tr><td>I-5</td><td><span class="src-tag src-blind">blind D</span></td><td><code>P1-C08.md:96</code></td><td>`pass_log` recorded as inline prose, not standalone marker.</td><td class="resolved">Added `pass_log: [(1, 1), (2, 0)]` line.</td></tr>
+<tr><td>I-6</td><td><span class="src-tag src-cal">cal D</span></td><td>P1-C01/02/04 handovers</td><td>Missing `pass_log:` markers entirely.</td><td class="resolved">Added marker lines.</td></tr>
+<tr><td>I-7</td><td><span class="src-tag src-blind">blind D</span></td><td><code>test_dispatch.py</code></td><td>`test_exit_code_for_each_outcome` parametrise omits 3 of 11 KNOWN_OUTCOMES — exactly the 3 added in R8 I-1.</td><td class="resolved">Extended parametrize with tail-check-pass, tail-check-not-yet-run, proceeding-with-stale-upstream, tail-check-fail.</td></tr>
+</table>
+
+<h2>4. Minor findings (9) — all resolved</h2>
+
+<ul>
+<li><strong>M-1</strong> <code>host_adapter/claude_code.py</code> — `Mapping` from `typing` → `collections.abc.Mapping`.</li>
+<li><strong>M-2</strong> <code>__main__.py:142</code> — `load_registry` deferred import → hoisted to module top-level.</li>
+<li><strong>M-3</strong> <code>host_adapter/claude_code.py:76</code> — `default_audit_path` deferred import → hoisted.</li>
+<li><strong>M-4</strong> <code>audit/writer.py</code> — `outcome=None` bypassed guard. Now raises unconditionally if `outcome` key absent.</li>
+<li><strong>M-5</strong> ISO-8601 formatter duplicated in `runtime.py` and `_audit_record.py` → extracted `iso_now()` to <code>_paths.py</code>; both call sites import.</li>
+<li><strong>M-6</strong> `_exit_code_for` docstring contract → added assertion in `_emit_post_stage1_outcome` enforcing the invariant.</li>
+<li><strong>M-7</strong> <code>registry.py:_atomic_write</code> cleanup guard — replaced confusing `not write_succeeded or tmp_path.exists()` with simpler `tmp_path.unlink(missing_ok=True)`. Removed redundant `write_succeeded` flag and unused `contextlib.suppress` import.</li>
+<li><strong>M-8</strong> <code>tests/unit/test_config.py</code> `monkeypatch.setenv("HOME")` — added comment justifying as external-boundary-allowlisted (HOME is os.environ; the unit under test IS tilde expansion).</li>
+<li><strong>M-9</strong> <code>specs/forward-notes.md:75</code> consumed-by marker — text trimmed, internal Python dotted name removed.</li>
+</ul>
+
+<h2>5. Acknowledged (3, no action)</h2>
+
+<ul>
+<li><strong>Multi-rule fan-out</strong> (Blind B F3) — `DispatchPlanBuilder.evaluations` never populated. Already deferred to P5-C03 via R8 forward-note; this is the same finding rediscovered. Forward-note remains active.</li>
+<li><strong>TDD-3 trailing-whitespace tests are tomllib pass-through</strong> (Calibrated C Finding 4) — true; they're regression-documentation tests, not branch-coverage tests. Their value is "catch a future tomllib version that changes the behaviour", not "exercise gvm logic". Acceptable as documented; calibration row records the precision distinction.</li>
+<li><strong>Stale .pyc carries GVM_MANIFEST_PATH</strong> (Blind A F6) — auto-regenerated on next test run; not a defect.</li>
+</ul>
+
+<h2>6. HTML pairing (shared rule 13)</h2>
+
+<p>User flagged mid-session that R8's MD edits did not propagate to the paired HTML files. Fixed:</p>
+
+<ul>
+<li><code>specs/cross-cutting.html</code> — PredicateResult "3 fields" → "4 fields"; §4.2 AuditRecord table replaced with single-source pointer to observability §5.1; new ADR-CC-009 (methodology ADR namespace) added.</li>
+<li><code>specs/observability.html</code> — event field row updated to document `<runtime-pre-stage-1>` placeholder for stage-0 fallback (was incorrectly `<runtime>`).</li>
+<li><code>specs/forward-notes.md</code> — no HTML pair (operational/audit file, not user-facing); keeping MD-only is consistent with build/handovers/* practice.</li>
+</ul>
+
+<h2>7. Cross-cutting themes</h2>
+
+<ul>
+<li><strong>BC-1 fix-propagation IS THE DOMINANT META-DEFECT.</strong> R9 found 4 instances of R8 fixes that were applied at one site and missed at the parallel site (OSError catch, KNOWN_OUTCOMES test parametrize, AUDIT_RECORD_FIELDS enforcement, _cmd_enable BOM helper). The fix-pass discipline must include: <em>after applying a fix, grep for the same pattern at sibling sites and fix them too.</em></li>
+<li><strong>BC-5 single-source contracts continue to pay dividends.</strong> The R8 `_paths.py` extraction prevented any path-helper drift from re-surfacing in R9. The new `iso_now()` extraction (M-5) follows the same template. The `AUDIT_RECORD_FIELDS` extraction (R8 I-10) was structurally good but lacked the producer-side enforcement (R9 C-4 fixed).</li>
+<li><strong>BC-6 (handover marker drift) validated for promotion.</strong> R9 found 5 P2 handovers + 1 P1 handover with missing or mis-formatted markers. Mechanical detector justified.</li>
+<li><strong>Verdict accuracy is itself a quality dimension.</strong> R8's "12/12 matrix" claim was wrong by 33%. Reviews should verify counted assertions before publishing them.</li>
+</ul>
+
+<h2>8. Build-check status</h2>
+
+<ul>
+<li><strong>BC-1 (fix-propagation):</strong> 9 consecutive rounds. R9 instances: 4 R8 fixes leaked at parallel sites. Active.</li>
+<li><strong>BC-2 (test-vs-spec drift):</strong> R9 instance: spec internal contradiction on rule_name=&lt;runtime&gt; vs None (resolved this round). 7 consecutive rounds. Active.</li>
+<li><strong>BC-3 (executable-pseudocode):</strong> no R9 hits. Active.</li>
+<li><strong>BC-5 (single-source-contract drift):</strong> 4 R9 instances all in R8-fix-propagation territory. Active; mechanical detector justified at any time.</li>
+<li><strong>BC-6 (handover marker drift):</strong> 6 R9 instances. <strong>Promote to active.</strong></li>
+<li><strong>BC-7 (vapourware-pointer detector):</strong> zero R9 hits (R8's `enable` subcommand fix worked). Active candidate.</li>
+<li><strong>NEW: BC-8 candidate (verdict-counted-assertion drift):</strong> R8 claimed "12/12 matrix coverage"; was 8/12. R8 claimed "all 33 fixed"; structurally true but missed propagation gaps. Mechanical detector: any verdict prose containing "N/M" coverage claim must be cross-checked against actual test counts.</li>
+</ul>
+
+<h2>9. Test outcome</h2>
+
+<pre>338 passed in 2.67s
+ruff: All checks passed!</pre>
+
+<p>Coverage: 320 (R8 close) + 4 matrix-cell tests (C-2) + 10 enable subcommand tests (C-3) + 4 (test_audit_writer_stub.py — 2 updated, no new files) = 338. Of these, ~26 net-new tests in R9.</p>
+
+<p style="margin-top: 4em; padding-top: 1em; border-top: 1px solid #ccc; color: #666; font-size: 0.85em;">
+Generated by <code>/gvm-code-review</code>. Code-review #002 — second CODE review on gate-enforcement (round 9 overall).
+</p>
+
+</body>
+</html>

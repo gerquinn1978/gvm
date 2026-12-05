@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review #005 (R12)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  h3 { font-weight: 500; margin-top: 1.5em; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #2c5e2c; background: #f0f7f0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #2c5e2c; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  td.severity-min { color: #506050; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  .resolved { color: #2c5e2c; font-weight: 500; }
+  .meta-finding { background: #fff8e7; border-left: 4px solid #b07c00; padding: 0.8em 1em; margin: 1em 0; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #005 (R12)</h1>
+<p class="subtitle">Fifth CODE review. Dual-track (calibrated + blind) on Phase 3 — explicit verification of R11 fixes. All findings fixed in commit <code>f0e2538</code>.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-15 &nbsp; | &nbsp; <strong>Type:</strong> code (DUAL) &nbsp; | &nbsp; <strong>Round:</strong> 12 &nbsp; | &nbsp; <strong>Scope:</strong> Phase 3 — R11 fix surface + spec sibling-row drift check &nbsp; | &nbsp; <strong>Range:</strong> <code>0d328ee..c52239e</code></p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span> &nbsp; <strong>Merge</strong></p>
+  <p>All 16 findings fixed in commit <code>f0e2538</code>. 479 tests passing (was 478; +1 new R12-8 regression guard for the AuditLockError conversion). Dual-track produced 3-panel confirmation on R12-1 (archive-name-collision missing from spec enum) and 2-panel confirmation on R12-6 + R12-7 (test-design and docstring gaps). R12 demonstrates the dual-review value: 5 of 16 findings were sibling-spec or sibling-code drift from R11 fixes — the fix-propagation defect class is now in its 5th consecutive round.</p>
+</div>
+
+<h2>Summary</h2>
+
+<table>
+<thead><tr><th>Panel</th><th>Track</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A — References &amp; Dependencies</td><td>calibrated</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>A — References &amp; Dependencies</td><td>blind</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>B — Contracts &amp; Interfaces</td><td>calibrated</td><td>1</td><td>2</td><td>2</td></tr>
+<tr><td>B — Contracts &amp; Interfaces</td><td>blind</td><td>2</td><td>1</td><td>0</td></tr>
+<tr><td>C — Logic &amp; Completeness</td><td>calibrated</td><td>0</td><td>2</td><td>1</td></tr>
+<tr><td>C — Logic &amp; Completeness</td><td>blind</td><td>2</td><td>1</td><td>1</td></tr>
+<tr><td>D — Naming &amp; Spec Compliance</td><td>calibrated</td><td>1</td><td>0</td><td>1</td></tr>
+<tr><td>D — Naming &amp; Spec Compliance</td><td>blind</td><td>2</td><td>1</td><td>0</td></tr>
+<tr><td><strong>Total unique (post-dedup)</strong></td><td></td><td><strong>5</strong></td><td><strong>6</strong></td><td><strong>5</strong></td></tr>
+</tbody>
+</table>
+
+<h2>Cross-cutting themes</h2>
+
+<div class="meta-finding">
+<p><strong>Fix-propagation leak — 5th consecutive round.</strong> R8→R9→R10→R11→R12 all surfaced new defects in the PRIOR round's fixes. R12 found 5 such sibling instances (R12-1, R12-2, R12-3 = spec sibling-row drift from R11 D-1/D-2/D-3; R12-4 = R11 C-1 fix incomplete against release_lock raising; R12-7 = R11 C-5 fix didn't update the docstring). The methodology-layer mitigation (rule 26 parallel-site sweep) caught some; the rest leaked because R11's grep target was "code", not "code + spec text + docstring + test parametrize". Recommendation: rule 26 needs an explicit "include spec, docstring, test parametrize, and translation-table entries in the grep target" clause.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Dual-track value reaffirmed.</strong> Of 16 unique findings, 11 were surfaced by both tracks (Lincoln-Petersen estimator suggests near-total recall). 5 findings were surfaced by only ONE track — and the asymmetry is itself diagnostic: the blind track found the lock/fd lifecycle defects (R12-4, R12-5, R12-11) that the calibrated track skipped because R11 calibration framed those as "already fixed". The calibrated track found the EBT mock-budget violation (R12-6) that the blind track classified as "test gap" rather than "Metz violation" because the blind track wasn't primed on POODR Ch.9. Dual review is structurally working as the orthogonal-perspectives mechanism.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Lock/fd lifecycle still ships edge cases (R12-4, R12-5, R12-11).</strong> Three Windows-edge defects in the same code regions R11 patched. All three are now fixed with regression tests (R12-8) or rationale comments documenting why no fix is required (R12-5). The concentration of finding density in <code>audit/writer.py</code> + <code>audit/rotate.py</code> + <code>audit/query.py</code> remains the project's highest-risk surface.</p>
+</div>
+
+<h2>Critical findings (5 — all fixed)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Track</th><th>File:Line</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="severity-crit">R12-1</td><td>3-panel (cal-D + blind-D + blind-B)</td><td><code>specs/cross-cutting.md</code> ADR-CC-006</td><td>R11 fixed enum to 9 codes, same chunk added 10th (<code>archive-name-collision</code>) without updating spec. Consumer matching spec values misses every archive-name-collision event.</td><td class="resolved">✓ enum appended</td></tr>
+<tr><td class="severity-crit">R12-2</td><td>blind-D</td><td><code>specs/observability.md</code> §3 + §5.1</td><td><code>skill_id</code> sibling-field drift: spec says null for outside-enabled-roots; code (sibling of session_id D-3 fix) uses <code>&lt;unknown-pre-stage-1&gt;</code> for pre-stage-1. R11 fixed session_id but missed skill_id.</td><td class="resolved">✓ both tables synced</td></tr>
+<tr><td class="severity-crit">R12-3</td><td>cal-B</td><td><code>specs/cross-cutting.md</code> ADR-CC-006</td><td>Spec claims <code>AuditLockError</code> "Carries audit_path, retries_attempted" — class is bare <code>GvmError</code>. <code>exc.audit_path</code> → AttributeError. R11 D-2 sibling lie on the AuditLockError row.</td><td class="resolved">✓ spec corrected to describe message-embedded context</td></tr>
+<tr><td class="severity-crit">R12-4</td><td>blind-C</td><td><code>audit/writer.py:97-107</code></td><td>If <code>release_lock(fd)</code> raises during rotation pre-reopen cleanup, the <code>finally: os.close(fd)</code> runs, but <code>fd = -1</code> is never reached. <code>except BaseException</code> handler sees stale <code>fd &gt;= 0</code> and double-closes → OSError(EBADF) shadows diagnostic. R11 C-1 fix incomplete.</td><td class="resolved">✓ <code>old_fd</code> stash + sentinel cleared BEFORE try/finally</td></tr>
+<tr><td class="severity-crit">R12-5</td><td>blind-C</td><td><code>audit/query.py:143-148</code></td><td>Windows-edge concern: shared-lock TimeoutError → AuditLockError conversion. Verified the lock was never acquired so no release needed; rationale documented in code.</td><td class="resolved">✓ rationale comment added; no code change required</td></tr>
+</tbody>
+</table>
+
+<h2>Important findings (6 — all fixed)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Track</th><th>File:Line</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="severity-imp">R12-6</td><td>cal-B + blind-B (2)</td><td><code>tests/unit/test_audit_writer.py</code> (C-4 test)</td><td>R11 B-2 replaced 5-mock test with 2-mock test; still mocks 2 internal collaborators (Metz violation). R12 refined to real-fs rotation trigger (sparse file) with only 1 internal mock.</td><td class="resolved">✓ refactored to 1 internal mock + real rotation</td></tr>
+<tr><td class="severity-imp">R12-7</td><td>cal-B + blind-C (2)</td><td><code>audit/query.py</code> <code>iter_records</code> docstring</td><td>R11 C-5 introduced new AuditLockError raise; docstring not updated. Consumers reading the API contract don't know what to catch.</td><td class="resolved">✓ explicit Raises section added</td></tr>
+<tr><td class="severity-imp">R12-8</td><td>blind-C</td><td><code>tests/unit/test_query.py</code> (missing)</td><td>No test pinned the R11 C-5 TimeoutError→AuditLockError conversion. R12-5 Windows-edge concern invisible to suite.</td><td class="resolved">✓ new regression test added (Metz-compliant — mocks external platform boundary)</td></tr>
+<tr><td class="severity-imp">R12-9</td><td>blind-B</td><td><code>__main__.py:276, 389</code></td><td>R10 I-6 fix-propagation gap: <code>_read_config_text</code> raises ValueError on non-UTF-8; <code>_cmd_repair_config</code> and <code>_cmd_enable</code> don't catch → bare traceback to stderr instead of structured error.</td><td class="resolved">✓ ValueError caught at both call sites</td></tr>
+<tr><td class="severity-imp">R12-10</td><td>blind-D</td><td><code>specs/cross-cutting.md</code> ADR-CC-006</td><td>R11 C-6 added stderr surface for AuditLockError on fire path (exit-0); no spec text documented the asymmetric contract.</td><td class="resolved">✓ AuditLockError row updated with dispatch vs fire path contracts</td></tr>
+<tr><td class="severity-imp">R12-11</td><td>blind-C</td><td><code>audit/writer.py:240</code></td><td>R11 C-2 fix <code>except Exception: pass</code> doesn't catch BaseException — KeyboardInterrupt can leak with lock held on Windows.</td><td class="resolved">✓ narrowed to <code>except OSError</code></td></tr>
+</tbody>
+</table>
+
+<h2>Minor findings (5 — all fixed)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Track</th><th>File:Line</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="severity-min">R12-12</td><td>cal-D + blind-D (2)</td><td>3 test files</td><td>Comments still say <code>_REQUIRED_TAIL_FIELDS</code> post-R11-rename.</td><td class="resolved">✓ all 3 updated to <code>audit.outcomes.REQUIRED_TAIL_FIELDS</code></td></tr>
+<tr><td class="severity-min">R12-13</td><td>cal-B</td><td><code>errors.py:124</code></td><td><code>AuditCorruptError</code> docstring cites "runtime-substrate line 241" — fragile line number.</td><td class="resolved">✓ now cites ADR-RT-006 step 7</td></tr>
+<tr><td class="severity-min">R12-14</td><td>cal-B</td><td><code>test_fire_mvp1.py</code> lock-unavailable test</td><td>Loose substring assertion; prefix drift would pass.</td><td class="resolved">✓ pinned to full <code>gvm-hooks: audit unavailable:</code> prefix</td></tr>
+<tr><td class="severity-min">R12-15</td><td>blind-C</td><td><code>audit/writer.py:116</code></td><td><code>except Exception: pass</code> on release_lock broader than needed.</td><td class="resolved">✓ narrowed to <code>except OSError</code></td></tr>
+<tr><td class="severity-min">R12-16</td><td>blind-C</td><td>C-4 regression test</td><td>Didn't assert fd release on happy path / rotation completion.</td><td class="resolved">✓ added rotation-completion + call-count assertions</td></tr>
+</tbody>
+</table>
+
+<h2>Calibration anchors used</h2>
+<ul>
+<li><strong>R11 D-1 (spec enum drift):</strong> recurred at R12-1 (sibling code added in same chunk wasn't propagated to spec). Pattern: when a chunk fixes a spec enum AND adds a new value to the implementation, the spec edit must cover both — R11 missed this by treating spec-fix and code-add as orthogonal tasks.</li>
+<li><strong>R11 D-3 (session_id placeholder):</strong> sibling-field drift at R12-2 (<code>skill_id</code> in the same record type). Pattern: when a wire-format field gets a new sentinel value, the SAME spec table's sibling fields must be examined for analogous values.</li>
+<li><strong>R11 C-1 (rotation fd sentinel):</strong> incomplete at R12-4. Pattern: a fix that addresses one raise site within a try block must check every other raise site in the same block.</li>
+<li><strong>R11 B-2 (Metz mock budget):</strong> partial at R12-6 (reduced 5→2 but both still internal). Pattern: when reducing mocks, count post-reduction whether the remaining mocks are at the external boundary; reduction alone doesn't satisfy the rule.</li>
+</ul>
+
+<h2>Capture-recapture estimation</h2>
+<p>16 unique findings; 11 confirmed by both tracks. Estimated total defects in scope: ~17–19 (Lincoln-Petersen on per-panel overlaps). Coverage ~85–95%. R3 not recommended — the residual probably-missed defects are below the strict R2+ threshold (would be Minor or borderline).</p>
+
+<h2>Test results</h2>
+<p>479 tests passing (was 478; +1 R12-8 regression guard). Ruff clean. Hard Gate 8 smoke green on all affected acceptance tests.</p>
+
+<p style="margin-top: 3em; font-size: 0.85em; color: #888;">Generated 2026-05-15 by <code>/gvm-code-review</code> on P3 (Round 12, dual-track). Experts cited: Hunt&amp;Thomas, McConnell, Fagan, Beck, Brooks, Fowler, Nygard, Metz, Keeling, Clements, Martin.</p>
+
+</body>
+</html>

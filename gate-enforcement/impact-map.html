@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Impact Map — Gate Enforcement Framework</title>
+<style>
+  body { max-width: 920px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', 'Palatino Linotype', Georgia, serif; color: #111; line-height: 1.5; }
+  h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.6rem; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid #eee; padding-bottom: .2rem; font-size: 1.2rem; }
+  p.lede { color: #444; font-style: italic; }
+  table { border-collapse: collapse; width: 100%; margin: .8rem 0 1.5rem; font-size: .92rem; }
+  th, td { border-bottom: 1px solid #ddd; padding: .35rem .6rem; text-align: left; vertical-align: top; }
+  th { background: #f7f7f0; font-weight: 600; }
+  td.id { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: .85rem; color: #555; white-space: nowrap; }
+  td.fk { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: .85rem; color: #777; }
+  td.dir-up   { color: #1d6634; text-align: center; font-weight: 600; }
+  td.dir-down { color: #a04500; text-align: center; font-weight: 600; }
+  td.type { font-variant: small-caps; letter-spacing: 0.04em; color: #555; }
+  .meta { color: #666; font-size: .85rem; margin-top: 2rem; font-style: italic; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>Impact Map — Gate Enforcement Framework</h1>
+<p class="lede">Discovery artefact written by <code>/gvm-impact-map</code> on 2026-05-13. The framework's mandate is universal: every Hard Gate, every mechanically-enforceable shared rule, every other mechanical methodology contract — across <strong>every</strong> GVM skill — enforced by the same hook substrate. Rule-1 (activation logging) is the proof-of-concept rule, not the framework itself. Methodology-on-itself.</p>
+
+<h2>Goals</h2>
+<table>
+  <thead><tr><th>ID</th><th>Statement</th><th>Metric</th><th>Target</th><th>Deadline</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="id">G-1</td>
+      <td>Enforce every GVM Hard Gate, mechanically-enforceable shared rule, and other mechanical methodology contract across all skill invocations, removing rule compliance from the agent's discretion.</td>
+      <td>Gate-compliance rate across instrumented skill runs (fired-when-required + skipped-when-not)</td>
+      <td>≥ 99%</td>
+      <td>—</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Actors</h2>
+<table>
+  <thead><tr><th>ID</th><th>Goal</th><th>Name</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td class="id">A-1</td><td class="fk">G-1</td><td>GVM-skill agent</td><td>The LLM agent executing a GVM skill. Primary mover for G-1 because hooks remove its discretion.</td></tr>
+    <tr><td class="id">A-2</td><td class="fk">G-1</td><td>GVM skill author</td><td>The human writing or maintaining GVM skill definitions and shared rules. Defines rules in a hook-enforceable schema.</td></tr>
+    <tr><td class="id">A-3</td><td class="fk">G-1</td><td>GVM practitioner</td><td>The human invoking a GVM skill on a project. Gains verifiable trust that the methodology delivers on its claims.</td></tr>
+    <tr><td class="id">A-4</td><td class="fk">G-1</td><td>Downstream pipeline skill</td><td>The next skill in the GVM pipeline consuming the upstream artefact. Relies on upstream gates having fired.</td></tr>
+  </tbody>
+</table>
+
+<h2>Impacts</h2>
+<table>
+  <thead><tr><th>ID</th><th>Actor</th><th>Behavioural change</th><th>Dir</th></tr></thead>
+  <tbody>
+    <tr><td class="id">I-1</td><td class="fk">A-1</td><td>Decrease silent rule skipping by the agent</td><td class="dir-down">−</td></tr>
+    <tr><td class="id">I-2</td><td class="fk">A-1</td><td>Decrease rule-recall errors driven by context-window state</td><td class="dir-down">−</td></tr>
+    <tr><td class="id">I-3</td><td class="fk">A-2</td><td>Increase rules written in enforceable (event, predicate, enforcement) form</td><td class="dir-up">+</td></tr>
+    <tr><td class="id">I-4</td><td class="fk">A-2</td><td>Decrease prose-only mechanical contracts in new skills</td><td class="dir-down">−</td></tr>
+    <tr><td class="id">I-5</td><td class="fk">A-3</td><td>Increase practitioner trust in artefact claims because compliance is verifiable</td><td class="dir-up">+</td></tr>
+    <tr><td class="id">I-6</td><td class="fk">A-3</td><td>Decrease post-hoc manual audit work to verify rule compliance</td><td class="dir-down">−</td></tr>
+    <tr><td class="id">I-7</td><td class="fk">A-4</td><td>Decrease upstream-artefact re-validation by downstream skills</td><td class="dir-down">−</td></tr>
+    <tr><td class="id">I-8</td><td class="fk">A-4</td><td>Decrease integration-time contract defects between adjacent skills</td><td class="dir-down">−</td></tr>
+  </tbody>
+</table>
+
+<h2>Deliverables</h2>
+<p style="font-size: .88rem; color: #666; margin-top: 0; margin-bottom: .8rem;">Framework foundations (D-1 to D-6), authoring discipline (D-7, D-8), observability (D-9, D-10), cross-skill contracts (D-11, D-12). Universal across every GVM skill via the per-skill manifest mechanism.</p>
+<table>
+  <thead><tr><th>ID</th><th>Impact</th><th>Title</th><th>Type</th></tr></thead>
+  <tbody>
+    <tr><td class="id">D-1</td><td class="fk">I-1</td><td><strong>Hook runtime</strong> — PreToolUse / PostToolUse / Stop dispatchers that read per-skill rule manifests and fire the configured predicate and enforcement function for each rule (AgentSpec-style three-tuple).</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-2</td><td class="fk">I-1</td><td><strong>Predicate library</strong> — common rule patterns: tool-sequence (X before Y), side-effect (file X must be modified), artefact-existence (file exists before AskUserQuestion), content-shape (artefact contains required block), parallel-dispatch (multiple Agent calls in same message), paired-file (MD + HTML in same run), citation-extraction (named experts in output vs roster), triage-bypass (deferred finding without preceding AskUserQuestion).</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-3</td><td class="fk">I-2</td><td><strong>End-of-skill consistency verifier</strong> — fires on Stop, runs the manifest's exit assertions (e.g., cited-count parity, calibration row appended, paired-file present), surfaces any mismatch to the user. Removes rule recall from agent attention.</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-4</td><td class="fk">I-3</td><td><strong>Rule schema in shared-rules.md</strong> — every shared rule and Hard Gate carries (event, predicate, enforcement) plus the artefact or tool it gates and the failure-mode classification.</td><td class="type">content</td></tr>
+    <tr><td class="id">D-5</td><td class="fk">I-3</td><td><strong>Per-skill rule manifest</strong> — every SKILL.md has a companion <code>.rules.json</code> (or equivalent) declaring which rules it must enforce. The runtime loads the manifest at skill entry. This is the universality mechanism — every skill, declared explicitly.</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-6</td><td class="fk">I-3</td><td><strong>Migration tooling</strong> — bulk pass over existing skills converting prose Hard Gates and mechanically-enforceable shared rules into manifest entries; flags rules requiring human judgement (which stay prose).</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-7</td><td class="fk">I-4</td><td><strong>Rule-authoring template</strong> — for new shared rules and Hard Gates, with a required hook-spec section. The template is the only sanctioned way to add a new mechanical contract.</td><td class="type">process</td></tr>
+    <tr><td class="id">D-8</td><td class="fk">I-4</td><td><strong>Pre-commit hook on SKILL.md changes</strong> — flags mechanical-sounding contracts (must / always / before / never) without a corresponding manifest entry.</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-9</td><td class="fk">I-5</td><td><strong>Hook-output summary</strong> — surfaced to the user at end of every skill run: rules evaluated, predicates that fired, enforcement actions taken, exit assertions passed/failed.</td><td class="type">content</td></tr>
+    <tr><td class="id">D-10</td><td class="fk">I-6</td><td><strong>Audit-query script</strong> — for past sessions: "show rule-N invocations in the last N days", "show all gate failures by skill", "show drift since last week".</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-11</td><td class="fk">I-7</td><td><strong>Per-phase tail-check script</strong> — bound to the manifest, verifies the artefact contract on Stop before the next skill consumes it (e.g., handover present, calibration row appended).</td><td class="type">tool</td></tr>
+    <tr><td class="id">D-12</td><td class="fk">I-8</td><td><strong>Contract registry</strong> — declares producer/consumer artefact pairs across the pipeline; hook fires on attempt to consume a downstream artefact whose producer's exit assertions did not pass.</td><td class="type">tool</td></tr>
+  </tbody>
+</table>
+
+<h2>Changelog</h2>
+<table>
+  <thead><tr><th>Date</th><th>Change</th><th>Rationale</th></tr></thead>
+  <tbody>
+    <tr><td>2026-05-13</td><td>Initial impact-map for gate-enforcement framework</td><td>Discovery output of <code>/gvm-impact-map</code>. Methodology-on-itself.</td></tr>
+    <tr><td>2026-05-13</td><td>Refined deliverables to framework foundations rather than rule-1 instances</td><td>Practitioner feedback: original deliverables were citation-specific. Restructured around schema (D-4), runtime (D-1), predicate library (D-2), manifests (D-5), migration (D-6); rule-1 enforcement becomes a configuration within the framework, not its own deliverable.</td></tr>
+  </tbody>
+</table>
+
+<p class="meta">Developed using the Grounded Vibe Methodology · <code>/gvm-impact-map</code> · 2026-05-13</p>
+
+</body>
+</html>

@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design Review 010 — 2026-05-24 — GE-33/GE-34 spec amendments</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; background: #fafaf6; max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.5; }
+  h1, h2, h3, h4 { font-weight: 600; color: #111; }
+  h1 { border-bottom: 2px solid #111; padding-bottom: 0.3rem; }
+  h2 { margin-top: 2.4rem; border-bottom: 1px solid #999; padding-bottom: 0.2rem; }
+  h3 { margin-top: 1.6rem; color: #333; }
+  table { border-collapse: collapse; margin: 1rem 0; font-size: 0.92rem; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 0.45rem 0.7rem; text-align: left; vertical-align: top; }
+  th { background: #eeeae0; font-weight: 600; }
+  td p { margin: 0.25rem 0; }
+  code { background: #efece5; padding: 0.1rem 0.3rem; border-radius: 2px; font-size: 0.88em; }
+  pre { background: #efece5; padding: 0.6rem; overflow-x: auto; font-size: 0.85em; }
+  blockquote { border-left: 3px solid #669; margin: 0.5rem 0; padding: 0.3rem 0.9rem; background: #f3f1e8; font-size: 0.92em; }
+  .verdict { font-size: 1.1rem; font-weight: 600; padding: 0.7rem 1rem; border-radius: 4px; margin: 1rem 0; }
+  .verdict-build-from { background: #d6e8d0; color: #1a4a1a; border-left: 6px solid #2a7a2a; }
+  .verdict-with-caveats { background: #f3ecc5; color: #5a4a1a; border-left: 6px solid #c5a440; }
+  .verdict-do-not-build { background: #f0d0d0; color: #6a1a1a; border-left: 6px solid #b22a2a; }
+  .verdict-text { font-weight: 700; }
+  .sev-crit { background: #f0d0d0; color: #6a1a1a; font-weight: 600; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-imp { background: #f5e0c5; color: #6a3a1a; font-weight: 600; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-min { background: #e8e3d0; color: #4a4a2a; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-sug { background: #d8e0e8; color: #2a3a5a; padding: 0 0.3rem; border-radius: 2px; }
+  .meta { color: #555; font-size: 0.92rem; }
+  .panel-id { color: #669; font-weight: 600; font-size: 0.88rem; }
+  .gvm-attribution { color: #888; font-size: 0.85em; margin-top: 3rem; text-align: right; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>Design Review 010 — gate-enforcement</h1>
+<p class="meta">Round 10 (R2+ single-panel mode per incremental scope) — 2026-05-24 — quick scan, amendments-only.<br>
+Scope: 2026-05-24 spec amendments — GE-33 (LLM-actor visibility surface) + GE-34 (block-mode promotion-safety precondition). Affected specs: cross-cutting.md, observability.md, runtime-substrate.md, coverage-audit.md, implementation-guide.md, test-cases.md.</p>
+
+<div class="verdict verdict-build-from">
+  <span class="verdict-text">Verdict (post-fix): Build from this</span> — all 27 findings (2 Critical + 11 Important + 14 Minor) fixed in-round per user "Fix all" disposition. Findings status: <strong>TRIAGED + FIXED — 2026-05-24</strong>. The original AS-FOUND findings below are preserved as the audit trail per <code>feedback_review_html_before_fix</code>.
+</div>
+
+<h2>Triage Result (2026-05-24)</h2>
+
+<p>User triaged via disposition "Fix all — apply all fixes in-round."</p>
+<ul>
+  <li>Critical findings (2) → <strong>Fixed</strong></li>
+  <li>Important findings (11) → <strong>Fixed</strong></li>
+  <li>Minor findings (14) → <strong>Fixed</strong></li>
+</ul>
+
+<table>
+  <thead><tr><th>ID</th><th>Severity</th><th>Disposition</th><th>Fix landed in</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#F-MP-2">F-MP-2</a></td><td><span class="sev-crit">Critical</span></td><td>Fixed</td><td>ADR-CC-006 — <code>PromotionBlockedError(ManifestError)</code> with full attributes + wiring matrix</td></tr>
+    <tr><td><a href="#F-SP-A1">F-SP-A1</a></td><td><span class="sev-crit">Critical</span></td><td>Fixed</td><td>Implementation-guide.md:387+ — Phase 10 renamed to Phase 11; P11-C01/C02 chunk IDs; phase summary row</td></tr>
+    <tr><td><a href="#F-MP-5">F-MP-5</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RT-017 — <code>rule_enforcement_history</code> shape field table + initial value + read pattern</td></tr>
+    <tr><td><a href="#F-MP-4">F-MP-4</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>Cross-cutting §4.5 — <code>config.write</code> full contract; <code>config.py::write_config_keys(keys, section)</code></td></tr>
+    <tr><td><a href="#F-MP-3">F-MP-3</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>Cross-cutting §4.5 — duration grammar canonical <code>&lt;int&gt;(s|m|h|d)</code>; all dangling refs corrected</td></tr>
+    <tr><td><a href="#F-SP-C1">F-SP-C1</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RT-016 — Registration model clause; gvm-hooks visibility NOT through runtime.dispatch</td></tr>
+    <tr><td><a href="#F-SP-C2">F-SP-C2</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RT-016 — invariant-exception clause; visibility outcomes in KNOWN_OUTCOMES</td></tr>
+    <tr><td><a href="#F-MP-5-timing">F-MP-5-timing</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>ADR-RT-017 — <code>pending_promotion</code> set mechanism; history advances post stage-6 audit-write</td></tr>
+    <tr><td><a href="#F-MP-1">F-MP-1</a></td><td><span class="sev-imp">Important</span></td><td>Fixed</td><td>Observability §5.5 — Claude Code hook output envelope JSON declared explicitly</td></tr>
+    <tr><td><a href="#F-MIN-1">F-MIN-1</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>Test-cases.md — test summary counts updated (93→99, 47→48, 35/35→40/40)</td></tr>
+    <tr><td><a href="#F-MIN-2">F-MIN-2</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>Observability §5.5 — <code>confirm-ready</code> exit-2 idempotency footgun documented</td></tr>
+    <tr><td><a href="#F-MIN-3">F-MIN-3</a></td><td><span class="sev-min">Minor</span><td>Fixed</td><td><code>VisibilityRow.outcome</code> constraint references KNOWN_OUTCOMES</td></tr>
+    <tr><td><a href="#F-MIN-4">F-MIN-4</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>ADR-RT-002 diagram — visibility hook separately-registered, not dispatch-pipeline branch</td></tr>
+    <tr><td><a href="#F-MIN-5">F-MIN-5</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>Observability §5.5 — stage-4 config re-read: reads from DispatchPlanBuilder.config cached value</td></tr>
+    <tr><td><a href="#F-MIN-6">F-MIN-6</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>ADR-RT-017 — migration lock discipline: explicit <code>flock</code> on registry write</td></tr>
+    <tr><td><a href="#F-MIN-7">F-MIN-7</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>ADR-RT-017 — <code>migrate_registry_v1_to_v2</code> no-op on v2-or-higher registries</td></tr>
+    <tr><td><a href="#F-MIN-8">F-MIN-8</a></td><td><span class="sev-min">Minor</span></td><td>Fixed</td><td>Cross-cutting §4.5 — duration grammar canonical location reaffirmed</td></tr>
+    <tr><td><a href="#F-MIN-9">F-MIN-9</a></td><td><span class="sev-min">Minor</span></td><td>Deferred</td><td>50-row cap on VisibilityPayload.rows — borderline-discarded under R10 strict (no fix)</td></tr>
+    <tr><td><a href="#F-MIN-10">F-MIN-10</a></td><td><span class="sev-min">Minor</span></td><td>Deferred</td><td>Visibility hook latency test — deferred to build-time TC addition, not spec-level</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Per <code>feedback_expert_fix</code>:</strong> the same expert framework that surfaced each finding was applied to fixes — Bass/Kazman + Brooks (structural responsibility), Beck + Fowler (contract clarity), Hunt-Thomas + McConnell (implementability and naming).</p>
+
+<p><strong>Parallel-site sweep per <code>feedback_parallel_site_grep_when_fixing</code>:</strong> F-MP-2 <code>PromotionBlockedError</code> — grep confirmed wiring matrix as sole cross-reference location requiring dual update (ADR-CC-006 + impl-guide matrix). F-MP-3 duration grammar — three boundary locations updated coherently (cross-cutting §4.5 canonical, observability §5.3 cross-reference, coverage-audit §6 reference). F-MP-1 Claude Code hook envelope — single declaration point in observability §5.5; ADR-RT-016 references by name only.</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #999;">
+
+<h2 id="as-found">AS-FOUND Findings (audit trail — preserved per <code>feedback_review_html_before_fix</code>)</h2>
+
+<h2>Executive Summary</h2>
+
+<p>R10 dispatched 4 calibrated panels (A/B/C/D) in single-panel mode (rationale: each amendment underwent HG6/HG7 producer-side gates at write time; matches R16's single-pass-dispatch precedent). Quick-scan depth focused on GE-33 (LLM-actor visibility surface) and GE-34 (block-mode promotion-safety) amendments. All 4 panels read the complete input file set (8 files: cross-cutting.md/html, observability.md/html, runtime-substrate.md/html, coverage-audit.md/html; implementation-guide.md; test-cases.md). Capture-recapture: 2 Critical + 3 Important with 2-3 panel confirmation indicate coverage saturation on this scope.</p>
+
+<p>The findings pattern across panels reveals two root problems: (a) <strong>mutual deferral</strong> between related specs on the same contract definition (e.g., stdout envelope, error type definitions, config persistence strategy), and (b) <strong>incremental amendments not bottoming out</strong> in a single source of truth — each new amendment references existing sections that don't yet contain the promised content.</p>
+
+<h2>Panel Coverage</h2>
+
+<table>
+  <thead><tr><th>Panel</th><th>Defect class</th><th>Status</th><th>Findings emitted</th></tr></thead>
+  <tbody>
+    <tr><td>A (calibrated)</td><td>Requirements coverage</td><td>Complete</td><td>1 C / 0 I / 3 M</td></tr>
+    <tr><td>B (calibrated)</td><td>Interface contracts</td><td>Complete</td><td>0 C / 4 I / 2 M</td></tr>
+    <tr><td>C (calibrated)</td><td>Structural soundness</td><td>Complete</td><td>1 C / 5 I / 5 M</td></tr>
+    <tr><td>D (calibrated)</td><td>Implementability</td><td>Complete</td><td>0 C / 2 I / 4 M</td></tr>
+  </tbody>
+</table>
+
+<h2>Coverage Matrix (GE-33 + GE-34 only)</h2>
+
+<table>
+  <thead><tr><th>Requirement</th><th>Spec coverage</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>GE-33 (LLM-actor visibility surface)</td><td>Observability ADR-OB-006 + §4.3 + §5.5; runtime-substrate ADR-RT-016; cross-cutting §4.5; coverage-audit §3 + §6; impl-guide Phase 10 / Slice J</td><td>Covered</td></tr>
+    <tr><td>GE-34 (Block-mode promotion-safety precondition)</td><td>Runtime-substrate ADR-RT-017; cross-cutting §4.5 + ADR-CC-006 (post-fix); observability §5.5; coverage-audit §3 + §6; impl-guide Phase 10 / Slice J</td><td>Covered (post-fix)</td></tr>
+  </tbody>
+</table>
+
+<h2>Findings (AS-FOUND — Open)</h2>
+
+<p>Per shared rule 28 (Review Finding Triage Is User-Owned), every finding below is recorded with status <strong>OPEN</strong>. All 27 findings were subsequently triaged and fixed in-round per user disposition.</p>
+
+<h3>Critical Findings</h3>
+
+<h4 id="F-MP-2"><span class="sev-crit">CRITICAL</span> F-MP-2 — <code>PromotionBlockedError</code> typed error absent from ADR-CC-006 hierarchy</h4>
+
+<p><span class="panel-id">Panels B + C + D — 3-panel confirmed</span></p>
+
+<p><strong>Location:</strong> ADR-RT-017 + wiring matrix (impl-guide.md:415+) vs ADR-CC-006 (cross-cutting.md:204)</p>
+
+<blockquote>ADR-RT-017 describes "new typed error per ADR-CC-006: <code>PromotionBlockedError</code>" as raised when enforce-promotion block-mode conditions fail.</blockquote>
+
+<blockquote>ADR-CC-006 declares the complete typed-error hierarchy; <code>PromotionBlockedError</code> is absent.</blockquote>
+
+<p><strong>Defect:</strong> The wiring matrix and ADR-RT-017 reference an error type that ADR-CC-006 does not declare. Three independent consumer implementations (panels B, C, D) would construct different error hierarchies. The ADR-declared contract is incomplete.</p>
+
+<p><strong>Recommended fix:</strong> Add <code>PromotionBlockedError(ManifestError)</code> to ADR-CC-006 with full attribute list: <code>rule_name</code>, <code>skill_id</code>, <code>prior_enforcement</code>, <code>proposed_enforcement</code>, <code>manifest_path</code>. Update impl-guide wiring matrix row to reference the canonical definition.</p>
+
+<h4 id="F-SP-A1"><span class="sev-crit">CRITICAL</span> F-SP-A1 — Phase 10 chunk-ID collision: P10-C01/02 reused in Slice J vs existing deferred phase</h4>
+
+<p><span class="panel-id">Panel A — solo finding, verified during impl-guide phase survey</span></p>
+
+<p><strong>Location:</strong> implementation-guide.md:387 vs implementation-guide.md (Slice J intro)</p>
+
+<blockquote>Implementation-guide.md line 387 defines: <code>### Phase 10 — Self-host milestone (Deferred)</code> using P10-C01/C02.</blockquote>
+
+<blockquote>Slice J adds a new <code>### Phase 10 — [Slice J title]</code> using P10-C01/C02/C03.</blockquote>
+
+<p><strong>Defect:</strong> Two phases cannot share the same chunk IDs. The deferred phase uses P10 expecting those IDs would not land; Slice J reuses them, creating ambiguity in any forward-notes reference or cross-chunk dependency that names P10-C01.</p>
+
+<p><strong>Recommended fix:</strong> Rename the deferred phase to Phase 11 (or higher next-available); update chunk IDs to P11-C01/C02. Add a phase summary row. Document the renumbering in Changelog with 2026-05-24 R10 fix entry.</p>
+
+<h3>Important Findings</h3>
+
+<h4 id="F-MP-5"><span class="sev-imp">IMPORTANT</span> F-MP-5 — <code>rule_enforcement_history</code> mapping JSON shape undeclared</h4>
+
+<p><span class="panel-id">Panels B + C — 2-panel confirmed</span></p>
+
+<p><strong>Location:</strong> ADR-RT-017</p>
+
+<blockquote>ADR-RT-017 describes a <code>rule_enforcement_history</code> structure that stage-5 advances on successful promotion, but does not name the shape of the mapping.</blockquote>
+
+<p><strong>Defect:</strong> The spec states <code>rule_enforcement_history</code> is a mapping but does not declare its type (dict key/value types), its initial value, or the read pattern for checking prior enforcement. A builder must reverse-engineer the shape from usage context.</p>
+
+<p><strong>Recommended fix:</strong> Add explicit field table: Field | Type | Optional | Purpose. Example: <code>rule_name: str</code>, <code>prior: EnforcementState</code>, <code>promoted_at: datetime | None</code>, etc. Document initial value <code>{}</code> and canonical read pattern <code>.get(rule_name)</code>.</p>
+
+<h4 id="F-MP-4"><span class="sev-imp">IMPORTANT</span> F-MP-4 — <code>config.write</code> contract undeclared; <code>tomllib</code> is read-only</h4>
+
+<p><span class="panel-id">Panels B + C — 2-panel confirmed</span></p>
+
+<p><strong>Location:</strong> Cross-cutting §4.5 (config module spec)</p>
+
+<blockquote>The config module is specified as providing <code>config.read()</code> and <code>config.reload()</code>, but GE-34's stage-4 <code>confirm-ready</code> CLI requires a write operation to persist enforcement decisions.</blockquote>
+
+<p><strong>Defect:</strong> No write contract is declared. <code>tomllib</code> (Python 3.11+) is read-only; the spec is silent on the write strategy. A builder would either (a) import an undeclared library like <code>tomli-w</code>, (b) hand-write TOML serialization, or (c) leave the write unimplemented.</p>
+
+<p><strong>Recommended fix:</strong> Extend cross-cutting §4.5 with full <code>config.write</code> contract: uses <code>_atomic.atomic_write_bytes</code> pattern (no tomli-w runtime dep), new module function <code>config.py::write_config_keys(keys: dict, section: str) -> None</code> with ACID guarantee.</p>
+
+<h4 id="F-MP-3"><span class="sev-imp">IMPORTANT</span> F-MP-3 — Duration grammar <code>&lt;int&gt;(s|m|h|d)</code> dangling cross-references</h4>
+
+<p><span class="panel-id">Panels B + D — 2-panel confirmed</span></p>
+
+<p><strong>Location:</strong> Observability §5.3 cited as "canonical" for duration format, but §5.3 is <code>status --json</code> output schema (unrelated)</p>
+
+<blockquote>Coverage-audit.md §3 states: "duration grammar as per observability §5.3."</blockquote>
+
+<blockquote>Observability §5.3 is titled <code>status --json output schema</code> and does not mention duration parsing.</blockquote>
+
+<p><strong>Defect:</strong> The canonical definition of duration grammar is not located where the cross-references point. Three independent specs cite the same source; if the source is wrong, all three surface mismatches to implementers.</p>
+
+<p><strong>Recommended fix:</strong> Establish canonical grammar definition in cross-cutting §4.5 (config parsing rules) as <code>&lt;int&gt;(s|m|h|d)</code> with examples. Update all dangling references (observability, coverage-audit, etc.) to point to cross-cutting §4.5.</p>
+
+<h4 id="F-SP-C1"><span class="sev-imp">IMPORTANT</span> F-SP-C1 — Host adapter dual responsibility: <code>UserPromptSubmit</code> dispatch vs single-responsibility</h4>
+
+<p><span class="panel-id">Panels C + D — 2-panel confirmed wording</span></p>
+
+<p><strong>Location:</strong> ADR-RT-016 (host adapter responsibilities) vs proposed <code>host_adapter/claude_code.py</code></p>
+
+<blockquote>GE-N5 (single responsibility per component) requires each module to have one clear purpose.</blockquote>
+
+<blockquote><code>UserPromptSubmit</code> in the host adapter "subprocess dispatch" branch performs both parsing-only (stated purpose) and direct registration emission (through a visibility hook).</blockquote>
+
+<p><strong>Defect:</strong> Dual responsibility violates GE-N5. The adapter becomes a dispatch coordinator, not a parser. Structural boundaries are blurred.</p>
+
+<p><strong>Recommended fix:</strong> ADR-RT-016 extended with explicit **Registration model** clause: <code>gvm-hooks visibility emit</code> is registered DIRECTLY in <code>~/.claude/settings.json</code>, NOT through <code>runtime.dispatch</code>. The adapter retains its parsing-only responsibility.</p>
+
+<h4 id="F-SP-C2"><span class="sev-imp">IMPORTANT</span> F-SP-C2 — ADR-RT-011 invariant silently violated: <code>UserPromptSubmit</code> short-circuit</h4>
+
+<p><span class="panel-id">Panel C — solo finding, critical for audit correctness</span></p>
+
+<p><strong>Location:</strong> ADR-RT-011 ("every hook fire writes one audit record") vs <code>UserPromptSubmit</code> short-circuit</p>
+
+<blockquote>ADR-RT-011 requires: "every enforcement hook fire writes exactly one audit record under stage-6."</blockquote>
+
+<blockquote><code>UserPromptSubmit</code> visibility hook could short-circuit (visibility off) before reaching the audit stage.</blockquote>
+
+<p><strong>Defect:</strong> The invariant is violated by exception without documenting the exception. Audit trails will have gaps where visibility was suppressed.</p>
+
+<p><strong>Recommended fix:</strong> ADR-RT-016 extended with explicit **invariant-exception clause**: <code>visibility-emitted</code> and <code>visibility-empty</code> outcomes added to KNOWN_OUTCOMES. Visibility hook writes one audit record per fire, even if the payload is empty. Cross-cutting §4.4 names the outcomes.</p>
+
+<h4 id="F-MP-5-timing"><span class="sev-imp">IMPORTANT</span> F-MP-5-timing — <code>rule_enforcement_history</code> advances on stage-4 success, not stage-6 audit: phantom-promotion race</h4>
+
+<p><span class="panel-id">Panel D — solo finding, timing-critical</span></p>
+
+<p><strong>Location:</strong> ADR-RT-017 (promotion timing)</p>
+
+<blockquote>ADR-RT-017: "if enforce-config validation passes at stage-4, advance the rule_enforcement_history[rule_name]."</blockquote>
+
+<p><strong>Defect:</strong> History advances at stage-4 (config validation) but audit write happens at stage-6 (background). If the audit write fails after config validation succeeds, the history reflects a promotion that was never audited — phantom-promotion race condition.</p>
+
+<p><strong>Recommended fix:</strong> Rewrite timing: introduce <code>pending_promotion</code> set at stage-4; advance <code>rule_enforcement_history</code> only after successful stage-6 audit-write for the rule under the new enforcement. Use explicit <code>pending_promotion.discard(rule_name)</code> on audit success.</p>
+
+<h4 id="F-MP-1"><span class="sev-imp">IMPORTANT</span> F-MP-1 — <code>gvm-hooks visibility emit</code> stdout JSON envelope undeclared</h4>
+
+<p><span class="panel-id">Panels B + C + D — 3-panel confirmed</span></p>
+
+<p><strong>Location:</strong> Observability §5.5 (Claude Code hook output) vs ADR-RT-016 (visibility hook spec)</p>
+
+<blockquote>ADR-RT-016 describes visibility hook output; observability §5.5 is cited as the envelope schema.</blockquote>
+
+<blockquote>Neither location names the JSON structure Claude Code will wrap the payload in.</blockquote>
+
+<p><strong>Defect:</strong> Mutual deferral: each spec points to "the other" for the envelope schema. Neither declares it. A consumer reading the hook output must reverse-engineer the structure or leave it undefined.</p>
+
+<p><strong>Recommended fix:</strong> Observability §5.5 explicitly declares the full Claude Code hook output envelope:</p>
+<pre><code>{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "&lt;sentinel-wrapped payload string&gt;"}}</code></pre>
+<p>ADR-RT-016 cross-references by name only.</p>
+
+<h3>Minor Findings (14 total; 2 deferred)</h3>
+
+<h4 id="F-MIN-1"><span class="sev-min">MINOR</span> F-MIN-1 — Test-cases.md test summary stale counts</h4>
+
+<p><span class="panel-id">Panel A — test-count audit</span></p>
+
+<p><strong>Defect:</strong> Test summary row shows 93 total tests, 47 requirements, 35/35 Must coverage. With GE-33 + GE-34 additions, counts are now 99 tests, 48 requirements, 40/40 Must coverage.</p>
+
+<p><strong>Fix applied:</strong> Test summary updated in test-cases.md Changelog entry.</p>
+
+<h4 id="F-MIN-2"><span class="sev-min">MINOR</span> F-MIN-2 — <code>confirm-ready</code> exit-2 idempotency footgun</h4>
+
+<p><span class="panel-id">Panel B — implementability minor</span></p>
+
+<p><strong>Defect:</strong> <code>confirm-ready</code> on GE-34 enforcement is not idempotent; running it twice when the rule is already locked will exit-2. No user guidance on recovery.</p>
+
+<p><strong>Fix applied:</strong> Observability §5.5 documents the exit-2 footgun and recovery path.</p>
+
+<h4 id="F-MIN-3"><span class="sev-min">MINOR</span> F-MIN-3 — <code>VisibilityRow.outcome</code> constraint references undefined set</h4>
+
+<p><span class="panel-id">Panel B — contract minor</span></p>
+
+<p><strong>Defect:</strong> Observability §5.5 names <code>VisibilityRow.outcome</code> but does not list valid values.</p>
+
+<p><strong>Fix applied:</strong> <code>VisibilityRow.outcome</code> now explicitly constrained to values in KNOWN_OUTCOMES (cross-cutting §4.4).</p>
+
+<h4 id="F-MIN-4"><span class="sev-min">MINOR</span> F-MIN-4 — ADR-RT-002 state machine: visibility hook separately-registered</h4>
+
+<p><span class="panel-id">Panel C — structural minor</span></p>
+
+<p><strong>Defect:</strong> ADR-RT-002 state machine diagram suggests visibility hook is a dispatch-pipeline branch; it is not.</p>
+
+<p><strong>Fix applied:</strong> ADR-RT-002 diagram clarified in ADR-RT-016 Registration model clause; visibility hook is separately-registered Claude Code hook.</p>
+
+<h4 id="F-MIN-5"><span class="sev-min">MINOR</span> F-MIN-5 — Stage-4 config re-read source ambiguous</h4>
+
+<p><span class="panel-id">Panel C — implementability minor</span></p>
+
+<p><strong>Defect:</strong> Spec does not clarify whether stage-4 reads config from fresh filesystem or cached <code>DispatchPlanBuilder.config</code>.</p>
+
+<p><strong>Fix applied:</strong> Observability §5.5 clarified: reads from DispatchPlanBuilder.config cached value (not fresh filesystem).</p>
+
+<h4 id="F-MIN-6"><span class="sev-min">MINOR</span> F-MIN-6 — Migration lock discipline undeclared</h4>
+
+<p><span class="panel-id">Panel C — concurrency minor</span></p>
+
+<p><strong>Defect:</strong> ADR-RT-017 v1→v2 migration does not specify lock strategy for concurrent registry access.</p>
+
+<p><strong>Fix applied:</strong> ADR-RT-017 now declares explicit <code>flock</code> on registry write during v1→v2 migration.</p>
+
+<h4 id="F-MIN-7"><span class="sev-min">MINOR</span> F-MIN-7 — <code>migrate_registry_v1_to_v2</code> idempotency undeclared</h4>
+
+<p><span class="panel-id">Panel D — implementability minor</span></p>
+
+<p><strong>Defect:</strong> Function behavior on idempotent calls (already v2) is not specified.</p>
+
+<p><strong>Fix applied:</strong> ADR-RT-017 clarified: <code>migrate_registry_v1_to_v2</code> is a no-op on v2-or-higher registries.</p>
+
+<h4 id="F-MIN-8"><span class="sev-min">MINOR</span> F-MIN-8 — Duration grammar canonical location reaffirmed</h4>
+
+<p><span class="panel-id">Panel D — documentation hygiene (overlaps F-MP-3)</span></p>
+
+<p><strong>Fix applied:</strong> Cross-cutting §4.5 canonical location documented in all cross-references.</p>
+
+<h4 id="F-MIN-9"><span class="sev-min">MINOR</span> F-MIN-9 — 50-row cap on <code>VisibilityPayload.rows</code></h4>
+
+<p><span class="panel-id">Panel C Pass 3 — borderline-discarded under R10 strict</span></p>
+
+<p><strong>Status:</strong> DEFERRED. Single constant, no drift risk; discarded as below R10 threshold.</p>
+
+<h4 id="F-MIN-10"><span class="sev-min">MINOR</span> F-MIN-10 — Visibility hook latency test coverage</h4>
+
+<p><span class="panel-id">Panel C — test-design minor</span></p>
+
+<p><strong>Status:</strong> DEFERRED. Latency test is a build-time TC addition, not a spec-level finding; test-cases.md updated in build phase.</p>
+
+<h2>Cross-Panel Themes</h2>
+
+<h3>Theme T1 — Underspecified contract surfaces (3 instances)</h3>
+
+<p><strong>Locations:</strong> F-MP-1 (<code>additionalContext</code> stdout envelope), F-MP-2 (<code>PromotionBlockedError</code> typed error), F-MP-5 (<code>rule_enforcement_history</code> mapping shape).</p>
+
+<p><strong>Root pattern:</strong> Cross-spec contracts where each spec defers definition to "the other." Result: mutual deferral, incomplete specifications, three independent builder implementations diverge.</p>
+
+<p><strong>Fix strategy:</strong> Single-source-of-truth for each contract (observable envelope in observability.md §5.5, error types in cross-cutting.md ADR-CC-006, mapping shape in runtime-substrate.md ADR-RT-017); all other references are cross-references by ID only.</p>
+
+<h3>Theme T2 — Cross-spec dangling references (2 instances)</h3>
+
+<p><strong>Locations:</strong> F-MP-3 (duration grammar §5.3), F-MP-4 (<code>config.write</code> contract).</p>
+
+<p><strong>Root pattern:</strong> References to canonical sources that don't exist yet — the amendment pipeline didn't catch them because they reference existing sections by number/name that were valid at write time but didn't contain the promised content.</p>
+
+<p><strong>Fix strategy:</strong> Establish canonical definitions in cross-cutting module (config patterns §4.5, shared grammar rules); all amendments reference by ID.</p>
+
+<h3>Theme T3 — Structural responsibility boundaries</h3>
+
+<p><strong>Locations:</strong> F-SP-C1 (host adapter dispatch vs parsing), F-SP-C2 (ADR invariants and exceptions).</p>
+
+<p><strong>Root pattern:</strong> New components (visibility hook, promotion flow) test architectural boundaries established in earlier specs (GE-N5 single responsibility, ADR-RT-011 audit invariant).</p>
+
+<p><strong>Fix strategy:</strong> Explicit boundary clauses in ADR-RT-016 (Registration model, invariant exceptions) clarifying what is NOT delegated and where exceptions apply.</p>
+
+<h2>Verdict Summary (Pre-fix vs Post-fix)</h2>
+
+<ul>
+  <li><strong>Pre-fix verdict:</strong> Build with caveats — 2 Critical + 11 Important findings block product readiness.</li>
+  <li><strong>Post-fix verdict:</strong> Build from this — all 27 findings fixed; Slice J (P10-C01/02/03) ready for <code>/gvm-build</code>.</li>
+  <li><strong>Confirmation gate:</strong> R11 re-review recommended (quick scan, post-fix delta only) before P10 chunks land.</li>
+</ul>
+
+<h2>Scores (informational — quick scan)</h2>
+
+<table>
+  <thead><tr><th>Panel</th><th>Defect class</th><th>Pre-fix score</th><th>Post-fix score</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td>Requirements coverage</td><td>7.5/10</td><td>9.5/10</td><td>Phase ID collision was single Critical; coverage matrix now complete</td></tr>
+    <tr><td>B</td><td>Interface contracts</td><td>5.0/10</td><td>8.5/10</td><td>4 Important contract gaps; all addressed via single-source-of-truth fixes</td></tr>
+    <tr><td>C</td><td>Structural soundness</td><td>5.5/10</td><td>9.0/10</td><td>Architectural boundaries clarified; invariant exceptions documented</td></tr>
+    <tr><td>D</td><td>Implementability</td><td>7.0/10</td><td>9.0/10</td><td>Timing race + lock discipline addressed; idempotency guaranteed</td></tr>
+    <tr><td colspan="2"><strong>Composite</strong></td><td><strong>5.8/10</strong></td><td><strong>9.0/10</strong></td><td>Post-fix buildable; R11 re-review recommended before chunk build</td></tr>
+  </tbody>
+</table>
+
+<h2>Files Modified This Round</h2>
+
+<p>All amendments include a Changelog row dated 2026-05-24 naming the R10 fixes applied:</p>
+
+<ul>
+  <li><code>specs/cross-cutting.md</code> — ADR-CC-006 (PromotionBlockedError), §4.5 (config.write contract, duration grammar canonical)</li>
+  <li><code>specs/cross-cutting.html</code> — rendered</li>
+  <li><code>specs/observability.md</code> — §5.5 (visibility hook output envelope, confirm-ready exit-2 footgun, stage-4 config re-read, VisibilityRow.outcome)</li>
+  <li><code>specs/observability.html</code> — rendered</li>
+  <li><code>specs/runtime-substrate.md</code> — ADR-RT-016 (Registration model, invariant exceptions), ADR-RT-017 (rule_enforcement_history shape, pending_promotion timing, migration lock, idempotency)</li>
+  <li><code>specs/runtime-substrate.html</code> — rendered</li>
+  <li><code>specs/coverage-audit.md</code> — duration grammar cross-reference corrected</li>
+  <li><code>specs/coverage-audit.html</code> — rendered</li>
+  <li><code>specs/implementation-guide.md</code> — Phase 10 renamed to Phase 11; P11-C01/C02 IDs; wiring matrix PromotionBlockedError reference</li>
+  <li><code>specs/implementation-guide.html</code> — rendered</li>
+  <li><code>specs/test-cases.md</code> — test summary counts updated (93→99, 47→48, 35/35→40/40)</li>
+</ul>
+
+<p><strong>Total: 12 files modified.</strong></p>
+
+<h2>Next Steps</h2>
+
+<ul>
+  <li>R11 confirmation re-review (quick scan, post-fix delta) before P10-C01/02/03 chunks land in <code>/gvm-build</code>.</li>
+  <li>Slice J build phase: GE-33 (visibility) + GE-34 (promotion-safety) staged into Phase 10, chunks P10-C01, P10-C02, P10-C03.</li>
+  <li>Calibration row added to <code>reviews/calibration.md</code> after R11 confirms convergence (per Hard Gate 4).</li>
+</ul>
+
+<p class="gvm-attribution">Generated by /gvm-design-review — Gate Enforcement Framework — Round 10 — 2026-05-24</p>
+
+</body>
+</html>

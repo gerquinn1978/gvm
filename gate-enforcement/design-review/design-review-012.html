@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Enforcement — Design Review 012</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111;
+      background: #fffff8;
+      line-height: 1.6;
+      padding: 2rem 1rem 6rem;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    /* ── Typography ── */
+    h1 {
+      font-size: 2.4rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.4rem;
+      color: #111;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 400;
+      font-style: italic;
+      margin-top: 3rem;
+      margin-bottom: 1rem;
+      color: #111;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 0.3rem;
+    }
+
+    h3 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-top: 2rem;
+      margin-bottom: 0.6rem;
+      color: #333;
+    }
+
+    p, li {
+      font-size: 1rem;
+      line-height: 1.7;
+      margin-bottom: 0.8rem;
+      max-width: 780px;
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+
+    .subtitle {
+      font-size: 1.1rem;
+      font-style: italic;
+      color: #555;
+      margin-bottom: 2.5rem;
+      max-width: 780px;
+    }
+
+    .date {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 0.2rem;
+    }
+
+    /* ── Floating TOC (Left Side) ── */
+    nav.toc {
+      position: fixed;
+      top: 2rem;
+      left: 2rem;
+      width: 220px;
+      max-height: calc(100vh - 4rem);
+      overflow-y: auto;
+      background: #fffff8;
+      border-right: 2px solid #ddd;
+      padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    nav.toc .toc-title {
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #999;
+      margin-bottom: 0.6rem;
+    }
+
+    nav.toc a {
+      color: #555;
+      text-decoration: none;
+      display: block;
+      padding: 0.15rem 0;
+      transition: color 0.15s;
+    }
+
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    nav.toc .toc-h3:hover { color: #555; }
+
+    /* Offset main content for left TOC */
+    main {
+      margin-left: 260px;
+      max-width: 1000px;
+    }
+
+    /* ── Sidenotes (Right Margin) ── */
+    .sidenote {
+      float: right;
+      clear: right;
+      width: 220px;
+      margin-right: -260px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: #666;
+      padding-left: 1rem;
+      border-left: 2px solid #e0e0e0;
+    }
+
+    /* ── Tables (Few's principles) ── */
+    table {
+      border-collapse: collapse;
+      margin: 1.5rem 0 2rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      width: auto;
+      min-width: 480px;
+    }
+
+    thead th {
+      text-align: left;
+      font-weight: 600;
+      padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333;
+      color: #111;
+    }
+
+    tbody td {
+      padding: 0.45rem 1rem 0.45rem 0;
+      border-bottom: 1px solid #e8e8e8;
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+
+    caption {
+      font-style: italic;
+      font-size: 0.88rem;
+      color: #666;
+      text-align: left;
+      margin-bottom: 0.4rem;
+    }
+
+    /* ── Inline Code ── */
+    code {
+      font-family: "Menlo", "Consolas", "Monaco", monospace;
+      font-size: 0.88rem;
+      background: #f0f0e8;
+      padding: 0.1rem 0.35rem;
+      border-radius: 2px;
+    }
+
+    /* ── Verdict Box (review) ── */
+    .verdict {
+      border: 2px solid #333;
+      padding: 1.2rem 1.5rem;
+      margin: 2rem 0;
+      max-width: 780px;
+    }
+
+    .verdict-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 0.3rem;
+    }
+
+    .verdict-text {
+      font-size: 1.3rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.4rem;
+    }
+
+    .verdict-basis {
+      font-size: 0.88rem;
+      color: #555;
+      max-width: 780px;
+    }
+
+    .verdict.ready { border-color: #27ae60; background: #f0faf4; }
+    .verdict.ready .verdict-text { color: #27ae60; }
+
+    .verdict.caveats { border-color: #e67e22; background: #fef8f0; }
+    .verdict.caveats .verdict-text { color: #e67e22; }
+
+    .verdict.not-ready { border-color: #c0392b; background: #fdf0ef; }
+    .verdict.not-ready .verdict-text { color: #c0392b; }
+
+    /* ── Score Card ── */
+    .score-card {
+      background: #f7f7f0;
+      border: 2px solid #333;
+      padding: 1.5rem 2rem;
+      margin: 2rem 0;
+      max-width: 780px;
+      text-align: center;
+    }
+
+    .overall-score {
+      font-size: 2.4rem;
+      font-weight: 400;
+      color: #111;
+      margin-bottom: 0.8rem;
+    }
+
+    .score-breakdown {
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .score-item {
+      font-size: 0.88rem;
+      color: #555;
+    }
+
+    /* ── Issue Blocks ── */
+    .issue {
+      border-left: 3px solid;
+      padding: 0.8rem 1rem;
+      margin: 0.8rem 0;
+      max-width: 780px;
+    }
+
+    .issue.critical {
+      border-left-color: #c0392b;
+      background: #fdf0ef;
+    }
+
+    .issue.important {
+      border-left-color: #e67e22;
+      background: #fef8f0;
+    }
+
+    .issue.minor {
+      border-left-color: #7f8c8d;
+      background: #f7f7f4;
+    }
+
+    .issue.suggestion {
+      border-left-color: #7f8c8d;
+      background: #f9f9f4;
+    }
+
+    .issue-title {
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-detail {
+      font-size: 0.92rem;
+      color: #555;
+      margin-bottom: 0.3rem;
+    }
+
+    .issue-location {
+      font-size: 0.78rem;
+      color: #999;
+      font-style: italic;
+    }
+
+    /* ── Criterion Row ── */
+    .criterion {
+      display: flex;
+      align-items: baseline;
+      gap: 0.8rem;
+      margin: 0.6rem 0;
+      max-width: 780px;
+    }
+
+    .criterion-name {
+      font-weight: 600;
+      color: #333;
+      min-width: 160px;
+    }
+
+    .criterion-score {
+      font-size: 0.85rem;
+      font-weight: 600;
+      min-width: 40px;
+    }
+
+    .criterion-score.high { color: #27ae60; }
+    .criterion-score.mid { color: #e67e22; }
+    .criterion-score.low { color: #c0392b; }
+
+    .criterion-note {
+      font-size: 0.88rem;
+      color: #666;
+    }
+
+    /* ── GVM Attribution ── */
+    .gvm-attribution {
+      font-size: 0.75rem;
+      color: #999;
+      font-style: italic;
+      text-align: center;
+      margin-top: 3rem;
+      margin-bottom: 0;
+      max-width: none;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 1200px) {
+      nav.toc {
+        position: static;
+        width: 100%;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid #ddd;
+        padding: 1rem 0;
+        margin-bottom: 2rem;
+      }
+      main { margin-left: 0; }
+      .sidenote {
+        float: none;
+        width: 100%;
+        margin: 0.8rem 0;
+        padding: 0.6rem 0 0.6rem 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">June 2026 — Design Review Round 25</p>
+    <h1>Design Review 012 — Path-Matching Semantics Refinement</h1>
+    <p class="subtitle">GVM design review (Phase 42 addendum, dual-track calibrated and blind). Specs: path-glob-semantics.md (ADR-PG-001..005) and implementation-guide.md Phase 42 addendum. 10 subagents across 5 panels (A–E).</p>
+
+    <h2 id="verdict">Verdict</h2>
+    <div class="verdict caveats">
+      <div class="verdict-label">Reviewer Recommendation</div>
+      <div class="verdict-text">Build with caveats</div>
+      <p class="verdict-basis">The design is architecturally sound: the central segment-anchoring correctness claim was empirically verified to HOLD, and the share-nothing parallelism and MVP-1 claims hold. But several spec-precision gaps would make a builder guess or produce a fail-open control. Resolve the Critical and Important findings in the spec before building P42.</p>
+    </div>
+
+    <h2 id="executive-summary">Executive Summary</h2>
+    <ul>
+      <li><strong>Panels:</strong> A (Coverage), B (Contracts), C (Structure+HG7), D (Implementability), E (Security) — each dual (calibrated + blind), 10 subagents total.</li>
+      <li><strong>Consolidated:</strong> 3 Critical, 6 Important, 6 Minor, 4 Suggestion. Plus 1 REFUTED Critical (dual-review noise).</li>
+      <li><strong>Dominant theme:</strong> the spec presents the post-rename TARGET state as the CURRENT state, and under-specifies three contract mechanisms (alias survival, both-keys enforcement site, typed descriptor). Ironically, a spec about conceptual integrity has its own current/target ambiguity.</li>
+      <li><strong>HG7 over-specification scan:</strong> CLEAN (0 code-in-spec violations across both Panel C tracks — the spec held to contract-level prose, referencing <code>_shared</code> by name).</li>
+    </ul>
+
+    <h2 id="requirements-coverage">Requirements Coverage Matrix</h2>
+    <p>This is a structural refinement with NO new functional requirement. Acceptance = path-glob-semantics.md §8 intents, built by P42-C01..C04.</p>
+    <table>
+      <thead>
+        <tr><th>Acceptance intent (§8)</th><th>Owning chunk</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Relative-tolerance (relative arg-match glob fires vs absolute path; segment-anchor negative)</td><td>P42-C01</td><td>Covered (correctness claim empirically verified)</td></tr>
+        <tr><td>Shared-matcher parity (paired-file ≡ triage-bypass)</td><td>P42-C01</td><td>Covered — but see C3b (parity vs LEGACY denylist not covered)</td></tr>
+        <tr><td>Deprecation alias (alias warns; new key silent; both→error)</td><td>P42-C02</td><td>Partial — alias-survives-validate (C2) + both-keys-CrossAxis (C3a) unspecified</td></tr>
+        <tr><td>fs-glob regression (content-shape/citation-extraction/artefact-existence unchanged)</td><td>P42-C03</td><td>Covered</td></tr>
+        <tr><td>init-global deprecated-key detector</td><td>P42-C04</td><td>Partial — detector signature underspecified (I-supporting)</td></tr>
+      </tbody>
+    </table>
+    <p>Coverage gap (deliberate, not silent): the "no new functional requirement" claim lacks a backlink to GE-3/GE-7 (see I5).</p>
+
+    <h2 id="critical-findings">Critical Findings</h2>
+
+    <div class="issue critical">
+      <div class="issue-title">C1 — §5 config-surface table and §6 present the post-P42-C02 TARGET state as the CURRENT state</div>
+      <p class="issue-detail"><strong>Panels:</strong> B-calibrated, B-blind (multi-panel). path-glob-semantics.md:151–157 (§5 table) shows <code>primary_arg_glob</code> as the key with <code>(was primary_path_glob)</code>, and §6 (line ~163) says the <code>_global_rules</code> template "uses primary_arg_glob". But the code TODAY uses <code>primary_path_glob</code> only: <code>paired_file.py:71</code> <code>optional_keys={"primary_path_glob"}</code>; <code>_global_rules.py:282</code> <code>primary_path_glob = "*/specs/*.md"</code>. A builder reading the spec before the code believes the rename is already done — and will write tests/manifest edits against a non-existent key (ConfigError at runtime).</p>
+      <p class="issue-detail"><strong>Fix:</strong> mark §5/§6 explicitly as as-built vs <code>[after P42-C02]</code> (status column on the table; qualify the §6 sentence). Do not present a queued rename as complete.</p>
+      <div class="issue-location">path-glob-semantics.md §5, §6</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C2 — Deprecated alias has no specified mechanism to survive _shared.validate_config's unknown-key gate</div>
+      <p class="issue-detail"><strong>Panel:</strong> B-calibrated. <code>_shared.validate_config</code> rejects unknown keys (computed from SCHEMA.accepted_keys) BEFORE any predicate-level alias logic runs; <code>reguard</code> does the same. The spec (ADR-PG-004) says <code>primary_path_glob</code> is "accepted as a deprecated alias" but never says HOW it survives the schema gate. As written, P42-C02 ships an alias that raises <code>ConfigError: unknown config key(s): ['primary_path_glob']</code> on every legacy manifest — a LOUD break, violating ASR-4.</p>
+      <p class="issue-detail"><strong>Fix:</strong> specify the mechanism — e.g. (a) keep <code>primary_path_glob</code> in optional_keys for the deprecation window and rewrite→<code>primary_arg_glob</code> after schema validation; or (b) normalise (rewrite old→new) BEFORE calling validate_config; or (c) add an <code>alias_keys</code> field to PredicateSchema. Pick one and state it.</p>
+      <div class="issue-location">ADR-PG-004 §6–7</div>
+    </div>
+
+    <div class="issue critical">
+      <div class="issue-title">C3 — Security: the deny-control changes must be structurally enforced before the legacy code is deleted</div>
+      <p class="issue-detail"><strong>Panels:</strong> E-calibrated, E-blind, B-blind (multi-panel).</p>
+      <p class="issue-detail"><strong>C3a — both-keys→error must be a <code>xor-one-of</code> CrossAxis, not imperative prose.</strong> ADR-PG-004/§7 specify "both keys present → validation error" but not the enforcement SITE. If implemented imperatively (outside the schema), it is absent from the <code>reguard</code> evaluate-time backstop → an operator supplying both keys loads a rule with ambiguous intent and evaluation-order-dependent behaviour for a security-relevant key (fail-open). The project's <code>xor-one-of</code> CrossAxis mechanism (ADR-CC-006 symmetry, <code>_shared.py</code>) exists precisely for this.</p>
+      <p class="issue-detail"><strong>C3b — deleting <code>_path_matches_denylist</code> must be gated on a golden-set equivalence test.</strong> triage-bypass's <code>path_denylist</code> is a SECURITY denylist control. The §8 "shared-matcher parity" test proves paired-file ≡ triage-bypass THROUGH the shared matcher — it does NOT prove the shared matcher ≡ the LEGACY <code>_path_matches_denylist</code> it replaces. For a deny control, any behaviour change = potential bypass. Gate the deletion on adversarial parity vectors (empty path; <code>..</code> traversal; no-separator path; matches-only-via-literal; matches-only-via-retry; cross-pattern).</p>
+      <p class="issue-detail"><strong>Fix:</strong> encode both-keys as a CrossAxis; add the legacy-equivalence golden-set test as a deletion gate; add the empty-path fail-closed invariant as a named security test (E-blind F2).</p>
+      <div class="issue-location">ADR-PG-004 §7, triage_bypass.py:457, _shared.py</div>
+    </div>
+
+    <h2 id="important-findings">Important Findings</h2>
+
+    <div class="issue important">
+      <div class="issue-title">I1 — Residual conceptual-integrity defect: path_denylist kept un-renamed while primary_path_glob→primary_arg_glob</div>
+      <p class="issue-detail"><strong>Panels:</strong> C-calibrated, C-blind (multi-panel, independently). The spec's headline is conceptual integrity; §2 names "name divergence inside the arg-match family" as defect class 2 (primary_path_glob vs path_denylist). ADR-PG-004 fixes class 1 (cross-family) and class 3 (behaviour) but leaves class 2 only HALF-resolved — after the rename, the arg-match family still has two names for one operation (primary_arg_glob, path_denylist). NOTE: keeping path_denylist was a deliberate USER decision (anti-bloat). The finding is that the spec TEXT overclaims ("corrects the defect") while leaving a known instance.</p>
+      <p class="issue-detail"><strong>Fix (respecting the user's keep-path_denylist decision):</strong> soften §1's claim from "corrects" to "substantially reduces"; add a row to the §2 inconsistency table marking class-2 as a deliberate, documented residual; narrow the ASR-2 satisfaction claim to paired-file. (Alternative the user may prefer: rename path_denylist→arg_path_denylist under the same alias pattern — fully resolves it but adds a second migration.)</p>
+      <div class="issue-location">path-glob-semantics.md §1, §2</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I2 — Typed match descriptor named but not specified; chunk-ownership ambiguity threatens the C02∥C03 parallelism</div>
+      <p class="issue-detail"><strong>Panels:</strong> D-calibrated, D-blind. The descriptor (mode + pattern(s) + anchor) is named 4× but its type (dataclass/NamedTuple), field names/types (mode: Literal["fs-glob","arg-match"]; patterns: tuple[str,...]; anchor: Path|None), storage, and OWNING CHUNK are unspecified. Sequencing risk: if P42-C03 introduces the descriptor AND migrates evaluate() to it, C03 must touch paired_file.py/triage_bypass.py — colliding with C02 and breaking the stated share-nothing parallelism.</p>
+      <p class="issue-detail"><strong>Fix:</strong> add a §5 sub-section specifying the descriptor type + fields (prose/table, no code). State that P42-C01 introduces the descriptor for arg-match (migrating paired_file + triage_bypass evaluate() there), and P42-C03 extends it with the fs-glob variant only — so C02 (paired_file schema + template) and C03 (_shared fs-glob + 3 fs-glob predicates) remain disjoint-file.</p>
+      <div class="issue-location">implementation-guide.md P42 addendum, phase sequencing</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I3 — BC-1 fix-propagation: §6 must enumerate EVERY rename call site</div>
+      <p class="issue-detail"><strong>Panels:</strong> B-calibrated, B-blind, D-calibrated. §6 names the files but not the specific reads. The critical omission: <code>paired_file.py:154</code> <code>config.get("primary_path_glob")</code> and <code>:196</code> the fnmatch read in evaluate(). If the builder updates SCHEMA.optional_keys but misses the evaluate() read, the alias warning fires correctly but the filter silently no-ops for new manifests — the EXACT silent-failure class P42 exists to prevent. Also name <code>_global_rules.py:282</code> (template key) and the stale rationale comment <code>_global_rules.py:272–282</code>.</p>
+      <p class="issue-detail"><strong>Fix:</strong> §6 (or the P42-C02 chunk text) enumerates: paired_file.py SCHEMA optional_keys + Axis (71,122), evaluate() reads (154,196–197), _global_rules template (282) + comment (272–282).</p>
+      <div class="issue-location">ADR-PG-004 §6, implementation-guide.md P42-C02</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I4 — Deprecation-window release constant is unnamed</div>
+      <p class="issue-detail"><strong>Panels:</strong> A-calibrated, A-blind. ADR-PG-004/§6 + P42-C04 say the deprecation window is "recorded in runtime-substrate.md as a release-gated constant" but never name it (no name, type, or value). The P42-C04 builder either invents one (inconsistent with the existing self-versioning pattern) or halts. The constant also determines whether P42-C04's test asserts removal.</p>
+      <p class="issue-detail"><strong>Fix:</strong> add to ADR-PG-004 the constant name (e.g. <code>_DEPRECATED_KEY_REMOVAL_RELEASE</code>), type (ISO date or release tag matching the existing pattern), and a placeholder value (<code>"TBD — set at release-cut"</code>).</p>
+      <div class="issue-location">ADR-PG-004 §6, runtime-substrate.md</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I5 — "No new functional requirement" claim needs a traceability backlink</div>
+      <p class="issue-detail"><strong>Panels:</strong> A-calibrated, A-blind. The claim is defensible (ADR-PG-003 restores GE-3/GE-7 compliance — a paired-file rule structurally incapable of firing was failing the enforcement mandate, not extending it), but the spec doesn't STATE the derivation, so it's not independently verifiable (Wiegers). Also, the user-visible behaviour change (previously-dead rules now fire on existing manifests) has no §8 test intent.</p>
+      <p class="issue-detail"><strong>Fix:</strong> add one sentence to §1/§3 cross-referencing GE-3/GE-7; add a §8 migration-regression intent ("a paired-file rule with a pre-C01 relative pattern that matched nothing now fires — expected behaviour change, not a defect").</p>
+      <div class="issue-location">path-glob-semantics.md §1, §3, §8</div>
+    </div>
+
+    <div class="issue important">
+      <div class="issue-title">I6 — Spec says <code>*/</code> retry; lifted code uses <code>**/</code>; equivalence unstated; over-match caution ambiguous</div>
+      <p class="issue-detail"><strong>Panels:</strong> C-calibrated, D-calibrated, E-calibrated, D-blind, E-blind (multi-panel). ADR-PG-003 says the retry is <code>*/</code>-prefixed; the production <code>_path_matches_denylist</code> (triage_bypass.py:457) uses <code>**/</code>. Empirically verified: under fnmatch (<code>*</code> spans <code>/</code>) <code>*/</code> and <code>**/</code> are EQUIVALENT — both correctly give the segment-anchored result (specs/*.md matches /a/b/specs/x.md, NOT /a/my-specs/x.md). The spec doesn't state the equivalence, so a builder lifting the code sees a one-character contradiction. Separately, the §107–108 over-match caution is ambiguously placed — the real over-match risk is bare separator-less patterns (<code>*.md</code> matches any depth), NOT a leak in the anchoring.</p>
+      <p class="issue-detail"><strong>Fix:</strong> state the retry as <code>**/</code> (matching the lifted code) + note <code>*/</code>≡<code>**/</code> under fnmatch; rewrite the over-match caution to name bare-pattern over-match as the actual risk.</p>
+      <div class="issue-location">ADR-PG-003 §5–6, triage_bypass.py:457, path-glob-semantics.md §3</div>
+    </div>
+
+    <h2 id="minor-findings">Minor Findings</h2>
+
+    <div class="issue minor">
+      <div class="issue-title">M1 — §5 table scope undeclared: paired-file's other required keys unshown</div>
+      <p class="issue-detail"><strong>Panel:</strong> B-blind. Paired-file's other required keys (primary_path_arg, primary_suffix, pair_suffix, within_next_n_writes) aren't shown; reader may assume the table is exhaustive. Add a "path-matching keys only" scope note.</p>
+      <div class="issue-location">path-glob-semantics.md §5</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M2 — §6 "the key migrates" is misleading; alias warns, does not rewrite</div>
+      <p class="issue-detail"><strong>Panels:</strong> B-calibrated, B-blind. §6 "the key migrates to primary_arg_glob via the deprecation alias" is misleading — the alias WARNS, it does not rewrite the file. Restate: continues working via the alias; operator migrates via the init-global prompt or hand-edit.</p>
+      <div class="issue-location">path-glob-semantics.md §6</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M3 — Rationale comment at _global_rules.py:272–282 becomes FALSE after ADR-PG-003</div>
+      <p class="issue-detail"><strong>Panels:</strong> B-calibrated, D-calibrated, B-blind. The rationale comment ("relative specs/*.md never matches...") becomes FALSE after ADR-PG-003; name it as a P42-C02 edit site.</p>
+      <div class="issue-location">_global_rules.py:272–282</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M4 — P42-C03's ADR-MH-04 reference is unresolvable from Phase 42 content alone</div>
+      <p class="issue-detail"><strong>Panel:</strong> A-blind. P42-C03's <code>ADR-MH-04</code> reference is unresolvable from Phase 42 content alone; spell out the TDD-1 exemption condition inline (regression assertion still REQUIRED).</p>
+      <div class="issue-location">implementation-guide.md P42-C03</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M5 — MVP-1 prose "writing a real audit record" test-scope ambiguity</div>
+      <p class="issue-detail"><strong>Panel:</strong> D-blind (rated Critical by that panel — downgraded: builder can do either; fixture-scope clarification only). MVP-1 prose "writing a real audit record" is ambiguous: does the P42-C01 acceptance test exercise the full dispatch+audit stack or just evaluate()→PredicateResult? Clarify (predicate-layer test against a real CanonicalEvent fixture; dispatch already records the outcome).</p>
+      <div class="issue-location">path-glob-semantics.md §8</div>
+    </div>
+
+    <div class="issue minor">
+      <div class="issue-title">M6 — fs-glob resolver interface: does it take pre-split anchor or full glob?</div>
+      <p class="issue-detail"><strong>Panel:</strong> D-blind. fs-glob resolver interface for artefact-existence: does the shared resolver take a pre-split anchor or the full glob (artefact_existence._split_glob decomposes internally)? Clarify in §5 that the resolver takes the full glob and splits internally.</p>
+      <div class="issue-location">path-glob-semantics.md §5</div>
+    </div>
+
+    <h2 id="suggestions">Suggestions</h2>
+
+    <div class="issue suggestion">
+      <div class="issue-title">S1 — Split the §8 deprecation-alias intent into three single-scenario lines</div>
+      <p class="issue-detail"><strong>Panels:</strong> A-calibrated, A-blind. Split the §8 deprecation-alias intent into three single-scenario lines (alias→warn; new key→silent; both→ConfigError) so TC-ID assignment doesn't collapse the error branch; annotate parity intent as "(P42-C01)".</p>
+      <div class="issue-location">path-glob-semantics.md §8</div>
+    </div>
+
+    <div class="issue suggestion">
+      <div class="issue-title">S2 — Name the rule-authoring.md over-match-caution update as a P42-C04 doc-supersession owner</div>
+      <p class="issue-detail"><strong>Panel:</strong> A-blind. Name the rule-authoring.md over-match-caution update as a P42-C04 doc-supersession owner.</p>
+      <div class="issue-location">implementation-guide.md P42-C04</div>
+    </div>
+
+    <div class="issue suggestion">
+      <div class="issue-title">S3 — Add the empty-path fail-closed property as a NAMED security invariant test</div>
+      <p class="issue-detail"><strong>Panel:</strong> E-blind. Add the empty-path fail-closed property as a NAMED security invariant test in P42-C01.</p>
+      <div class="issue-location">path-glob-semantics.md §8</div>
+    </div>
+
+    <div class="issue suggestion">
+      <div class="issue-title">S4 — Add optional validate-time warning for bare separator-less arg-match patterns</div>
+      <p class="issue-detail"><strong>Panel:</strong> E-blind. Add an optional validate-time warning for bare separator-less arg-match patterns (e.g. <code>*.md</code>) as defence-in-depth after the stale-glob detector is retired.</p>
+      <div class="issue-location">implementation-guide.md P42-C01 or P42-C04</div>
+    </div>
+
+    <h2 id="cross-panel-themes">Cross-Panel Themes</h2>
+    <ol>
+      <li><strong>Current-vs-target ambiguity (C1)</strong> — surfaced by both B tracks; the report's headline theme. A spec about naming clarity shipped its own present/future ambiguity.</li>
+      <li><strong>Under-specified contract mechanisms (C2, C3a, I2)</strong> — three places where the spec names an outcome but not the enforcement/storage mechanism; all three risk a silent or fail-open result. Pattern: name the WHAT, omit the WHERE.</li>
+      <li><strong>Security control under refactor (C3a, C3b, S3, S4)</strong> — triage-bypass is a deny control; the migration must prove equivalence before deleting the legacy path, and structurally enforce constraints in reguard.</li>
+      <li><strong>BC-1 fix-propagation recurrence (I3)</strong> — the project's recurring defect class (3+ prior rounds); the rename must name every call site.</li>
+    </ol>
+
+    <h2 id="dual-review-reconciliation">Dual-Review Reconciliation (Round 25, calibrated + blind)</h2>
+    <ul>
+      <li><strong>Hallucination check:</strong> all 10 panels produced <code>## Files Read</code> manifests with line counts; tool_uses 5–10 (all > 2); spot-checked quotes verbatim. No panel held as unreliable.</li>
+      <li><strong>New (blind-only):</strong> the §5-table-scope note (M1) and the empty-path fail-closed test (S3) were sharpened by blind panels.</li>
+      <li><strong>Confirmed (both tracks):</strong> C1 (both B tracks), I1 (both C tracks), I6 (multiple), I3 (both B tracks).</li>
+      <li><strong>REFUTED (NOISE) — Panel C-blind "Critical: segment-anchoring claim is WRONG".</strong> The blind C panel claimed ADR-PG-003's negative case (specs/*.md must NOT match /a/my-specs/x.md) fails under fnmatch. Empirically refuted: <code>fnmatch('/a/my-specs/x.md','*/specs/*.md')</code> = False (and <code>**/</code> = False); the path contains no <code>/specs/</code> substring (the char before "specs" is "-", not "/"). The blind panel's trace inserted a separator that isn't in the string. Panel C-CALIBRATED independently verified the claim HOLDS — a notable inversion: here the blind track produced the false positive and the calibrated track was correct. Recorded as a verify-before-claim catch.</li>
+    </ul>
+
+    <h2 id="scores">Scores (0–10, full review)</h2>
+    <table>
+      <thead>
+        <tr><th>Defect class</th><th>Score</th><th>What prevents a higher score</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Coverage (Panel A)</td><td>7</td><td>"No new requirement" claim not backlinked to GE-3/GE-7 (I5); no migration-regression test intent.</td></tr>
+        <tr><td>Contracts (Panel B)</td><td>5</td><td>Two Criticals: target-state-as-current (C1), alias-survives-validate unspecified (C2); BC-1 call-site enumeration missing (I3).</td></tr>
+        <tr><td>Structure + HG7 (Panel C)</td><td>7</td><td>Residual conceptual-integrity overclaim (I1); <code>*/</code>-vs-<code>**/</code> equivalence unstated (I6). HG7 scan clean (+). Central correctness claim verified sound (+).</td></tr>
+        <tr><td>Implementability (Panel D)</td><td>6</td><td>Typed descriptor unspecified + chunk-ownership/parallelism ambiguity (I2); MVP-1 test-scope ambiguity (M5).</td></tr>
+        <tr><td>Security (Panel E)</td><td>5</td><td>both-keys not a CrossAxis → reguard fail-open (C3a); legacy-denylist equivalence not gated before deletion (C3b).</td></tr>
+      </tbody>
+    </table>
+
+    <div class="score-card">
+      <div class="overall-score">6.0 / 10</div>
+      <p class="verdict-basis" style="text-align: center; margin: 0.5rem 0;">Sound design, but spec-precision gaps would make a builder guess or ship a fail-open control.</p>
+    </div>
+
+    <h2 id="expert-panel">Expert Panel</h2>
+    <table>
+      <thead>
+        <tr><th>Expert</th><th>Work</th><th>Role</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Karl Wiegers</td><td>Software Requirements</td><td>Panel A — traceability of the no-new-requirement claim</td></tr>
+        <tr><td>Mike Cohn</td><td>Agile Estimating and Planning</td><td>Panel A — INVEST chunk buildability</td></tr>
+        <tr><td>Michael Keeling</td><td>Design It!</td><td>Panel B — boundary contract capture</td></tr>
+        <tr><td>Sam Newman</td><td>Building Microservices</td><td>Panel B — module boundaries</td></tr>
+        <tr><td>Martin Kleppmann</td><td>DDIA</td><td>Panel B — schema evolution / back-compat</td></tr>
+        <tr><td>Martin Fowler</td><td>Refactoring / PoEAA</td><td>Panel C — consistent patterns</td></tr>
+        <tr><td>Frederick Brooks</td><td>The Mythical Man-Month</td><td>Panel C — conceptual integrity</td></tr>
+        <tr><td>George Fairbanks</td><td>Just Enough Software Architecture</td><td>Panel C — risk-driven depth</td></tr>
+        <tr><td>Steve McConnell</td><td>Code Complete</td><td>Panel D — construction clarity</td></tr>
+        <tr><td>Hunt & Thomas</td><td>The Pragmatic Programmer</td><td>Panel D — tracer bullets / vertical slices</td></tr>
+        <tr><td>Ross Anderson</td><td>Security Engineering</td><td>Panel E — threat-model first, fail-closed</td></tr>
+      </tbody>
+    </table>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+    (function () {
+      const toc = document.getElementById('toc');
+      const headings = document.querySelectorAll('h2[id], h3[id]');
+      const links = [];
+
+      headings.forEach(function (h) {
+        const a = document.createElement('a');
+        a.href = '#' + h.id;
+        a.textContent = h.textContent;
+        if (h.tagName === 'H3') a.classList.add('toc-h3');
+        toc.appendChild(a);
+        links.push({ el: a, target: h });
+      });
+
+      function onScroll() {
+        let current = links[0];
+        for (let i = 0; i < links.length; i++) {
+          if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+        }
+        links.forEach(function (l) { l.el.classList.remove('active'); });
+        if (current) {
+          current.el.classList.add('active');
+          const tocEl = document.getElementById('toc');
+          const elTop = current.el.offsetTop - tocEl.offsetTop;
+          const elBot = elTop + current.el.offsetHeight;
+          if (elTop < tocEl.scrollTop || elBot > tocEl.scrollTop + tocEl.clientHeight) {
+            tocEl.scrollTop = elTop - tocEl.clientHeight / 2;
+          }
+        }
+      }
+
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    })();
+  </script>
+</body>
+</html>

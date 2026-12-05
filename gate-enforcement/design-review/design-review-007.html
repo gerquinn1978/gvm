@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 007 — Gate Enforcement Framework (Dual Review R7)</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fff3e0; border-left: 4px solid #d84; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding.closed { border-left-color: #5a5; background: #f3f9f4; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.severity.closed { background: #5a5; color: #fff; }
+.source { font-size: 0.78rem; color: #666; text-transform: uppercase; letter-spacing: 0.03em; }
+.source.dual { color: #295; font-weight: 600; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+</style>
+</head>
+<body>
+<h1>Design Review 007 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 7 dual review. 8 panels (4 calibrated + 4 blind), sonnet, R2+ strict. Purpose: verify the DR6 fix pass closed R6's 14 Critical + 26 Important findings AND scan for regressions the fix pass itself introduced.</p>
+
+<h2>Verdict</h2>
+<div class="verdict">
+<h3>BUILD WITH CAVEATS</h3>
+<p><strong>Major structural improvement vs R6.</strong> 36 of 40 R6 findings are confirmed closed across the four calibrated panels. Single-source-rule-29 migrations landed cleanly; lock-ordering invariant covers three locks; stage-0 audit hole closed; consumer-block flow shows the polling-wait branch; <code>BaselineState</code> redesigned into coherent <code>BaselineFile</code> + per-path types; <code>AcceptStaleOverride</code> time-bounded; all GE-25 partition / parallel-dispatch / Windows-byte-range / em-dash / AST-lint / verify_tail-EINTR / module-layout / Tests-column gaps closed.</p>
+<p><strong>But the fix pass introduced 5 new Critical findings of its own.</strong> These are textbook fix-propagation gaps — exactly the pattern <em>shared rule 29 + dual review</em> exists to make visible:</p>
+<ol>
+<li><strong>PD7-C01 / CF-4 / PA-R7-03 (confirmed by 3 panels)</strong> — <code>summary.py</code> reads from audit records via <code>iter_records</code>; <code>pass_kind</code> was added to <code>PredicateResult</code> but NOT propagated to <code>AuditRecord</code> nor to the stage-6 collapse rule. <code>summary.py</code> cannot read <code>pass_kind</code> from where it actually reads. GE-25 partition fails.</li>
+<li><strong>NEW-B-01</strong> — <code>AcceptStaleOverride</code>: §5.1 table renamed <code>expires_after_session_id</code> → <code>expires_at</code>, but ADR-CS-004 prose still says <code>expires_after_session_id</code>. The fix for CR-B-08 (captured_at_ts) propagated; the expires-field rename did not.</li>
+<li><strong>CF-1 / NEW-B-02</strong> — ADR-RT-002 stage-1 fallback says "ALL <strong>13</strong> required fields" then enumerates 14 (and observability §5.1 declares 14, including the new <code>failure_mode</code>). Builder reading the count word omits one field.</li>
+<li><strong>CF-8</strong> — <code>failure_mode</code> + <code>gated_artefact_or_tool</code> added to rule-authoring ADR-RA-001 schema, BUT not propagated to <code>cross-cutting.md §4.1 Rule</code> dataclass table. The canonical <code>Rule</code> type still has 5 fields. Stage 6 <code>rule.failure_mode</code> read raises <code>AttributeError</code>.</li>
+<li><strong>PA-BLIND-R7-05</strong> — Architecture-overview §5 now states a separate 2000ms Stop budget (my fix for IM-C-09); ADR-CS-002 still says "The 200ms p95 GE-N1 budget applies." Two specs give contradictory answers to "what's the Stop latency budget?".</li>
+</ol>
+<p>Several additional pre-existing defects were surfaced by the blind track (GE-12 manifest-path mechanism, GE-19 migration scope, GE-N4 vs audit-corruption stderr carve-out, ADR-RT-007 lock-timeout arithmetic, <code>_protocol.py</code> + <code>audit/outcomes.py</code> + <code>_record.py</code> sequencing in implementation guide). These are R6-or-earlier defects that became visible once the noisier R6 issues were closed — calibration anchoring.</p>
+<p><strong>Methodological note.</strong> R7 is the strongest empirical case yet for shared rule 29: 4 of the 5 new Criticals are direct fix-propagation failures (CF-1 count word, NEW-B-01 missed second-field rename, CF-8 schema-field propagation gap, PA-BLIND-R7-05 contradictory budget — all are "I changed X here and forgot to propagate to Y"). The single-source-rule-29 migrations that did land (KNOWN_OUTCOMES count, polling defaults, PredicateResult definition, TailCheckSpec) produced ZERO new drift in R7. The structural fix works; the manual-propagation fixes leak.</p>
+</div>
+
+<h2>R6 Closure Status</h2>
+<table>
+<thead><tr><th>Finding</th><th>Status</th><th>Verified by</th></tr></thead>
+<tbody>
+<tr><td>CR-DUAL-01 (coverage-audit systemic)</td><td>Closed</td><td>PA calibrated</td></tr>
+<tr><td>CR-DUAL-02 / CR-A-12 (GE-15 schema)</td><td>Closed</td><td>PA calibrated</td></tr>
+<tr><td>CR-DUAL-03 (polling defaults single-sourced)</td><td>Closed</td><td>PB + PD</td></tr>
+<tr><td>CR-DUAL-04 (DispatchPlan.contracts stage 0)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>CR-DUAL-05 (BaselineState redesign)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>CR-DUAL-06 (session_start_ts source)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>CR-B-07 (PredicateResult ADR-CC-006)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>CR-B-08 (captured_at name collision)</td><td>Partial — captured_at fixed, expires_at not propagated</td><td>PB calibrated → NEW-B-01</td></tr>
+<tr><td>CR-B-09 (for_artefact API)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>CR-B-10 (stage-1 fallback fields)</td><td>Partial — field list correct, count word wrong</td><td>PB → NEW-B-02 / CF-1</td></tr>
+<tr><td>CR-B-13 (AssertionResult/TailCheckResult observed)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>CR-C-11 (iter_records LOCK_SH)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-DUAL-01 (KNOWN_OUTCOMES "ten")</td><td>Closed</td><td>PB + PC</td></tr>
+<tr><td>IM-DUAL-02 (TC-GE-6-01 predicate_context)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>IM-DUAL-03 (tail_checks single-source)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>IM-DUAL-04 (exit assertions vs tail-checks)</td><td>Closed (partial — coverage-audit scope only)</td><td>PA calibrated</td></tr>
+<tr><td>IM-DUAL-07 (lock-ordering 3 locks)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-DUAL-23 (GE-25 pass_kind)</td><td><strong>Partial — pass_kind added to PredicateResult but not to AuditRecord</strong></td><td>PD calibrated + PB-blind + PA-R7-03 → PD7-C01</td></tr>
+<tr><td>IM-DUAL-25 (Windows byte-range ceiling)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-DUAL-31 (P7 ordering)</td><td>Closed (with minor drift — see D-08)</td><td>PA calibrated</td></tr>
+<tr><td>IM-C-05 (stage-0 audit hole)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-06 (baseline when only Stop)</td><td>Closed (fail-fast at manifest load)</td><td>PB calibrated</td></tr>
+<tr><td>IM-C-08 (QA polling carve-out)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-09 (Stop latency budget 2000ms)</td><td>Closed in arch-overview, NOT propagated to ADR-CS-002</td><td>PC + PA-BLIND-R7-05</td></tr>
+<tr><td>IM-C-10 (consumer-block flow polling branch)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-11 (paired-files signature)</td><td>Closed (BASELINE_SHAPE constant)</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-12 (polling override-file detection)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-13 (expires_after_session_id)</td><td>Partial — replaced with expires_at, but ADR-CS-004 prose still references old name</td><td>PB → NEW-B-01</td></tr>
+<tr><td>IM-C-14 (seen_outside_roots side-effect)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-15 (DispatchPlanBuilder.monotonic_ns_start)</td><td>Closed (constructor-required + private @property)</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-16 (predicate_context 4 KB bound)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-C-17 (summary.py wiring matrix)</td><td>Closed</td><td>PC calibrated</td></tr>
+<tr><td>IM-B-18 (ADR-RT-009 stale row)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>IM-B-19 (tail-check context.artefact)</td><td>Closed</td><td>PB calibrated</td></tr>
+<tr><td>IM-D-20 (baseline glob expansion)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-21 (outside-roots event field)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-22 (parallel-dispatch ts comparison)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-24 (AST lint Name-call alias)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-26 (verify_tail EINTR raises)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-27 (TOML append strategy)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-28 (em-dash test vectors)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>IM-D-29 (TC-GE-6-01 phase annotation)</td><td>Closed (split into MVP1 + full-schema variants)</td><td>PA + PD calibrated</td></tr>
+<tr><td>PD6-M01 / M02 (module layout)</td><td>Closed</td><td>PD calibrated</td></tr>
+<tr><td>PA-R6-08 (P3 chunk count)</td><td>Closed</td><td>PA calibrated</td></tr>
+<tr><td>PA-R6-09 (TC-GE-24-02 trace ID)</td><td>Closed</td><td>PA calibrated</td></tr>
+<tr><td>IM-A-30 (Phase 2+ Tests column)</td><td>Closed</td><td>PA calibrated</td></tr>
+</tbody>
+</table>
+
+<p><strong>Summary:</strong> 41 of 45 R6 entries fully closed. 4 partial closures all trace to fix-propagation gaps where the canonical edit landed but a downstream reference was missed.</p>
+
+<h2>New Findings (R7)</h2>
+
+<h3>Critical</h3>
+
+<div class="finding critical">
+<span class="severity critical">Critical</span> <strong>PD7-C01 / CF-4 / PA-R7-03</strong> — <code>pass_kind</code> field added to <code>PredicateResult</code> but not propagated to <code>AuditRecord</code>; <code>summary.py</code> cannot read it from where it actually reads. <span class="source dual">3 panels</span>
+<p><strong>Files:</strong> <code>cross-cutting.md §4.3</code> (added field); <code>observability.md §5.1</code> + <code>ADR-OB-001</code> (audit schema — no <code>pass_kind</code>); <code>runtime-substrate.md §4.2</code> collapse rule (stores <code>PredicateResult.context</code>, not full result); <code>implementation-guide.md P6-C05b</code> ("uses <code>PredicateResult.pass_kind</code>"); <code>test-cases.md TC-GE-8-01</code> (asserts 3 fields, missing <code>pass_kind</code>).</p>
+<p><strong>Fix options (one of three):</strong> (a) add <code>pass_kind</code> as a 15th field on <code>AuditRecord</code>; (b) specify the collapse rule stores <code>pass_kind</code> as a key inside <code>predicate_context[rule_name]</code>; (c) refactor summary.py to receive <code>DispatchPlan.evaluations</code> in-memory at Stop rather than reading from the audit log. Option (a) is cleanest under single-source-rule discipline.</p>
+</div>
+
+<div class="finding critical">
+<span class="severity critical">Critical</span> <strong>NEW-B-01</strong> — <code>AcceptStaleOverride.expires_after_session_id</code> survives in ADR-CS-004 prose after §5.1 was renamed to <code>expires_at</code>. <span class="source">Panel B calibrated</span>
+<p><strong>File:</strong> <code>cross-skill-contracts.md ADR-CS-004</code> line ~177 (prose still says <code>expires_after_session_id</code>); §5.1 table now says <code>expires_at</code>.</p>
+<p><strong>Fix:</strong> change the ADR-CS-004 inline field list to <code>(contract_name, captured_at, expires_at)</code>.</p>
+</div>
+
+<div class="finding critical">
+<span class="severity critical">Critical</span> <strong>CF-1 / NEW-B-02</strong> — ADR-RT-002 stage-1 fallback says "ALL <strong>13</strong> required fields" but enumerates 14 (failure_mode is the 14th). <span class="source dual">2 panels</span>
+<p><strong>File:</strong> <code>runtime-substrate.md ADR-RT-002</code> stage 1 fallback annotation.</p>
+<p><strong>Fix:</strong> change "13" → "14" in the prose count word. Field list and observability §5.1 are correct; only the count is wrong.</p>
+</div>
+
+<div class="finding critical">
+<span class="severity critical">Critical</span> <strong>CF-8</strong> — <code>Rule.failure_mode</code> + <code>gated_artefact_or_tool</code> required in rule-authoring ADR-RA-001 but absent from <code>cross-cutting.md §4.1 Rule</code> dataclass. Stage 6 will <code>AttributeError</code>. <span class="source">Panel B blind</span>
+<p><strong>Files:</strong> <code>rule-authoring.md ADR-RA-001</code> (declares fields required); <code>cross-cutting.md §4.1 Rule</code> table (5 fields — failure_mode + gated_artefact_or_tool missing); <code>observability.md §5.1</code> AuditRecord (says <code>failure_mode</code> carried from Rule).</p>
+<p><strong>Fix:</strong> add both fields to the <code>Rule</code> table in cross-cutting §4.1. Also clarify whether <code>gated_artefact_or_tool</code> is a top-level <code>AuditRecord</code> field (currently missing) or lives inside <code>AuditRecord.context</code>.</p>
+</div>
+
+<div class="finding critical">
+<span class="severity critical">Critical</span> <strong>PA-BLIND-R7-05</strong> — ADR-CS-002 says Stop latency = 200ms p95 GE-N1; arch-overview §5 says Stop = 2000ms p95 (new budget). Two specs contradict on the same question. <span class="source">Panel A blind</span>
+<p><strong>Files:</strong> <code>cross-skill-contracts.md ADR-CS-002</code> line ~89 ("The 200ms p95 GE-N1 budget applies"); <code>architecture-overview.md §5</code> (new row: Stop = ≤2000ms p95).</p>
+<p><strong>Fix:</strong> update ADR-CS-002 to reference the 2000ms Stop budget per architecture-overview §5; add note to GE-N1 in requirements that Stop has a separate budget.</p>
+</div>
+
+<h3>Important (selected)</h3>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-05</strong> — ADR-RT-007 lock-timeout arithmetic contradictory: inner poll 500ms vs outer set_timeout 100ms; effective worst-case = 5 × 500ms = 2500ms, not the implied 600ms. <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-01 / D-03</strong> — <code>predicates/_protocol.py</code> and <code>audit/outcomes.py</code> named as canonical sources in specs but absent from module layout AND from any implementation chunk. <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-02</strong> — <code>iter_records</code> backward-seek algorithm in ADR-OB-002 says "scans backward" without specifying block size, record-split handling, or termination. <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-09</strong> — Phase 6 table row order contradicts dependency: P6-C05 + P6-C05b listed before P6-C07 (AuditRecord dataclass) but both depend on it. <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-08</strong> — Phase 7 header rationale says "C04..C10 consume P7-C03 (self-enforcement)"; no C04..C10 chunk actually does. <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-07</strong> — P1-C05 stub writer: spec says "NO LOCKING yet" but doesn't say whether <code>verify_tail</code> runs at P1 (which would require <code>KNOWN_OUTCOMES</code> module already to exist). <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-04</strong> — P7-C10 polling-loop override-file check: lock protocol for the mid-wait <code>os.path.exists</code> not specified. <span class="source">Panel D blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>PA-R7-01 + PA-R7-02</strong> — Test-cases body contains 87 <code>**TC-GE-</code> headers but summary claims 75 total. TC-GE-6-01-MVP1 absent from traceability matrix. 12-test count gap unexplained. <span class="source">Panel A calibrated</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>PA-BLIND-R7-01</strong> — GE-N4 says "audit log records every error"; ADR-RT-011 explicitly carves out audit-corruption errors (sent to stderr). Requirement does not acknowledge exception; no test exercises the stderr path. <span class="source">Panel A blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>PA-BLIND-R7-02</strong> — GE-12 requires "pointer to the manifest file" in failure output; no spec section names a <code>manifest_path</code> field on <code>DispatchPlan</code> or specifies how stage 6 obtains it for the stderr surface. <span class="source">Panel A blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>PA-BLIND-R7-03</strong> — GE-19 migration script scope: requirements name <code>shared-rules.md</code> as a top-level rule-bearing file, but ADR-RA-009 walks per-skill trees only. Standalone <code>shared-rules.md</code> outside any skill folder is missed. <span class="source">Panel A blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>NEW-B-03 + NEW-B-05</strong> — <code>BaselineFile.captured_at</code> not demanded by any test or build chunk; <code>sessions</code> table pruning specified in ADR-RT-009 but not in P7-C05 acceptance criteria (the chunk that owns <code>baselines clean</code>). <span class="source">Panel B calibrated</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>CF-5</strong> — <code>ContractRegistry</code> and <code>Contract</code> have no field-level dataclass schema in cross-cutting §4; only an API-method list in cross-skill-contracts §5.3. <span class="source">Panel B blind</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>NEW-B-06</strong> — <code>for_artefact(path)</code> documented as POSIX-form; <code>contract-registry.toml</code> <code>artefact</code> field format not specified. Windows path mismatch possible. <span class="source">Panel B calibrated</span>
+</div>
+
+<div class="finding important">
+<span class="severity important">Important</span> <strong>D-06</strong> — <code>msvcrt.LK_NBLCK</code> constant not named in ADR-CC-004 Windows section; historically bare-integer in some CPython builds. <span class="source">Panel D blind</span>
+</div>
+
+<h3>Minor</h3>
+
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PA-R7-04</strong> — Coverage-audit GE-11 row cites <code>rule-authoring §4 predicate types that bind to event="Stop"</code> — §4 is the predicate-type catalogue, not exit-assertion semantics. Imprecise (should cite ADR-RA-003 event grammar). <span class="source">Panel A calibrated</span>
+</div>
+
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PA-BLIND-R7-04</strong> — Coverage-audit GE-N6 row claims "cross-cutting §6 edge-cases (explicit list of side-effect targets)" — §6 is an error-handling table, not a side-effect enumeration. Correct citation is architecture-overview §1 C4 diagram. <span class="source">Panel A blind</span>
+</div>
+
+<div class="finding minor">
+<span class="severity minor">Minor</span> <strong>PA-BLIND-R7-06 / PA-BLIND-R7-07</strong> — TC-GE-26-02 uses <code>audit-query block-events by-skill</code> syntax not defined in CLI spec. TC-GE-N2-02 grep pattern covers 5 of 9 forbidden imports. <span class="source">Panel A blind</span>
+</div>
+
+<h2>Cross-Panel Themes</h2>
+
+<table>
+<thead><tr><th>Theme</th><th>Panels</th><th>Severity</th></tr></thead>
+<tbody>
+<tr><td><code>pass_kind</code> field-propagation gap — added to PredicateResult, missing from AuditRecord + collapse rule + TC-GE-8-01</td><td>PA calibrated, PB blind, PD calibrated</td><td>Critical (3 panels)</td></tr>
+<tr><td><code>Rule.failure_mode</code> + <code>gated_artefact_or_tool</code> not propagated from rule-authoring ADR-RA-001 to cross-cutting §4.1 Rule schema</td><td>PB blind (CF-8); also implied by PA + PD verification chains</td><td>Critical</td></tr>
+<tr><td>ADR-CS-002 vs arch-overview §5 — contradictory Stop latency budget (200ms vs 2000ms)</td><td>PA blind, PC calibrated (BORDERLINE), PD blind</td><td>Critical</td></tr>
+<tr><td>Modules named in specs but absent from layout — <code>_protocol.py</code>, <code>audit/outcomes.py</code></td><td>PD blind</td><td>Important</td></tr>
+<tr><td>Coverage-audit row imprecision (GE-11, GE-N6) — closer to ADRs than R6 but still off-target</td><td>PA calibrated, PA blind</td><td>Minor</td></tr>
+</tbody>
+</table>
+
+<h2>Methodological Observations</h2>
+
+<p><strong>The single-source-rule-29 migrations produced zero new drift.</strong> Where the canonical contract is now genuinely one place (<code>KNOWN_OUTCOMES</code>, polling defaults, <code>PredicateResult</code> field set, <code>TailCheckSpec</code>), R7 found nothing to fix. Where the fix-pass relied on co-edits of multiple sites (the <code>Rule</code> schema addition, the <code>pass_kind</code> propagation, the <code>expires_at</code> rename, the Stop-budget update, the field-count word), R7 found 4 of 5 new Criticals. <strong>The structural-prevention pattern works; the manual-propagation pattern leaks.</strong></p>
+
+<p>The empirical case for the book chapter on single-source contracts now has its second worked example: R6 → DR6 fixes → R7 = one round where the durable fixes were the migrations and the regressions were the co-edits.</p>
+
+<p><strong>Calibration anchoring inverted this round.</strong> The blind track found 12 of the 17 new findings vs the calibrated track's 5. Blind specifically caught the Stop-budget contradiction (calibrated marked IM-C-09 closed without checking ADR-CS-002), the GE-N4 carve-out, GE-12 manifest pointer, GE-19 scope, the lock-timeout arithmetic, the missing modules. Calibrated panels followed the R6 list; blind read fresh and caught the propagation gaps the R6 list didn't anticipate. Dual review continues to earn its keep.</p>
+
+<h2>Scores</h2>
+
+<table>
+<thead><tr><th>Dimension</th><th>R7</th><th>R6</th><th>Trend</th></tr></thead>
+<tbody>
+<tr><td>Requirements coverage</td><td>4</td><td>3</td><td>up (coverage-audit + GE-15 schema + tests-column gains)</td></tr>
+<tr><td>Interface contracts</td><td>4</td><td>3</td><td>up (most single-source-rule migrations landed; 2 critical regressions held it back from 5)</td></tr>
+<tr><td>Structural soundness</td><td>5</td><td>4</td><td>up (15 of 15 R6 findings closed; lock-ordering + state-scatter genuinely resolved)</td></tr>
+<tr><td>Implementability</td><td>4</td><td>3</td><td>up (11 of 13 closed; one new Critical + several blind-found pre-existing decisions)</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>4.25</strong></td><td>3.25</td><td><strong>up 1.0 vs R6</strong></td></tr>
+</tbody>
+</table>
+
+<h3>What prevents a higher score</h3>
+<ul>
+<li><strong>Interface contracts stays at 4</strong> until PD7-C01 (<code>pass_kind</code>), NEW-B-01 (<code>expires_at</code>), CF-1 (count word), CF-8 (Rule schema propagation) are closed. All 4 are single-digit-edit fixes.</li>
+<li><strong>Requirements coverage stays at 4</strong> until the test body/matrix/count reconciliation (PA-R7-01/02) and the coverage-audit GE-11/N6 citation polish (PA-R7-04, PA-BLIND-R7-04) are done.</li>
+<li><strong>Structural soundness could reach 6</strong> with PA-BLIND-R7-05 fixed (the contradictory Stop budget) — currently held at 5 by the latent contradiction.</li>
+<li><strong>Implementability stays at 4</strong> until D-05 (lock-timeout arithmetic), D-01/D-03 (missing modules), D-09 (Phase 6 row order) are addressed. These are pre-existing ambiguities the calibrated track hadn't surfaced; they don't undo the R6 fixes, they reveal what's underneath.</li>
+</ul>
+
+<h2>Recommended next steps</h2>
+
+<p>This skill MAY recommend per-finding disposition but MUST NOT decide. The 5 Criticals + ~15 Importants are pending user triage. The recommended pattern for this round:</p>
+<ol>
+<li><strong>Fix the 5 R7 Criticals.</strong> Each is a 1–5 line edit. PD7-C01 needs a design choice between options (a) / (b) / (c) — recommend (a), adding <code>pass_kind</code> to <code>AuditRecord</code> for single-source consistency.</li>
+<li><strong>Either close all Importants or accept Build-with-caveats verdict.</strong> The Importants are real gaps but localised; the framework can ship without closing all of them if the verdict captures the risk.</li>
+<li><strong>Consider stopping fix-cycles and building.</strong> The R7 score is 4.25. R6's was 3.25. The fix loop is yielding ~1 point per round but introducing 4–5 new Criticals each time. The diminishing returns argue for fixing the 5 Criticals (which are mechanical) and proceeding to build with the Important caveats acknowledged. The Importants will become visible during build via the wiring matrix + acceptance tests; some may turn out to be wrong-call-by-Claude rather than real defects.</li>
+</ol>
+
+<p class="summary">Generated by <code>/gvm-design-review</code> R7 — 8 panels (4 calibrated + 4 blind), parallel dispatch, sonnet model. R6 verification: 41 of 45 fully closed. New findings: 5 Critical, ~15 Important, ~3 Minor. Synthesised against R1–R6 calibration history per shared rule 16.</p>
+
+</body>
+</html>

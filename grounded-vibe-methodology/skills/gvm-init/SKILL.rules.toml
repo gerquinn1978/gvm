@@ -1,0 +1,123 @@
+schema_version = 1
+description = "Attestation rules for /gvm-init (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge domain-selection quality, roster-scoring completeness, or Alter-mode edit correctness (that stays with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 4 — "HTML BEFORE APPROVAL. Write the init MD file first, then
+# IMMEDIATELY write the HTML file." Attests the pairing actually happened
+# (every init/init-*.md Write followed by the matching .html Write within
+# the window) — not that the HTML content is a faithful render of the MD,
+# and not Hard Gates 1/2 (loading expert references, scoring unscored
+# experts), which have no artefact trace and stay judgement-only even
+# though this rule clears the whole "Hard Gates" section per the scanner's
+# section-level matching.
+[[rules]]
+name = "init-html-before-approval"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "init/init-*.md <-> init/init-*.html"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: every Write to init/init-*.md must be followed by a Write to the matching init/init-*.html within 20 Writes. Verifies MD-then-HTML pairing happened; does not judge whether the HTML faithfully renders the MD."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "init/init-*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Hard Gate 3 (part 1) — the calibration report must exist. Attests the
+# report EXISTS at Stop (must_exist = true). Split from the roster-table
+# content check below because content-shape on a zero-match glob passes
+# vacuously — so existence needs its own artefact-existence rule, or "no
+# report at all" would slip through. Mirrors code-review-report-written.
+[[rules]]
+name = "init-report-exists"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "init/init-*.md (report exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 3 attestation: at Stop, an init/init-*.md report must exist. Verifies the calibration report was produced; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "init/init-*.md"
+must_exist = true
+
+# Hard Gate 3 (part 2) — "EXPERT ROSTER TABLE IS MANDATORY... must include
+# an Expert Roster Summary table." content-shape only fires when a report
+# EXISTS but lacks the heading (existence is the rule above's job). Attests
+# the roster table section was written; does not judge whether the table's
+# rows are complete or correctly classified.
+[[rules]]
+name = "init-expert-roster-table-present"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "init/init-*.md Expert Roster Summary"
+source_section = "Hard Gates"
+description = "Hard Gate 3 attestation: an init/init-*.md report must contain an Expert Roster Summary section. Verifies the mandatory table was written; does not judge whether every expert row is complete or correctly scored."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "init/init-*.md"
+must_contain = "Expert Roster Summary"
+
+# Step 0 — "Write the brief as paired HTML + MD to init/brief-001.html and
+# init/brief-001.md." Attests the pairing happened when the optional brief
+# is produced; does not judge the brief's content (problem statement,
+# solution shape, stakeholders) or whether the user chose Yes/No.
+[[rules]]
+name = "init-brief-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "init/brief-*.md <-> init/brief-*.html"
+source_section = "Step 0 — Application Brief (optional)"
+description = "Step 0 attestation: every Write to init/brief-*.md must be followed by a Write to the matching init/brief-*.html within 20 Writes. Verifies the paired brief companion was produced when the brief is created; does not judge the brief's content."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "init/brief-*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Step 3 — "Produce paired HTML and MD output to init/init-001.html and
+# init/init-001.md." Same mechanical trace as the Hard Gate 4 rule above,
+# scoped to its own section so Step 3's flagged line clears independently
+# of Hard Gates.
+[[rules]]
+name = "init-report-md-then-html-step3"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "init/init-*.md <-> init/init-*.html"
+source_section = "Step 3 — Automatic Setup"
+description = "Step 3 attestation: every Write to init/init-*.md must be followed by a Write to the matching init/init-*.html within 20 Writes. Verifies the paired calibration report was produced during automatic setup; does not judge the report's structure or content."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "init/init-*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20

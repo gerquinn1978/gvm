@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Code Review R17 — P9-C01 roster-validation contract cleanup</title>
+<style>
+body { font-family: et-book, Palatino, Georgia, serif; max-width: 900px; margin: 2em auto; padding: 0 1em; color: #111; line-height: 1.5; }
+h1 { font-size: 1.7em; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+h2 { font-size: 1.3em; margin-top: 2em; border-bottom: 1px solid #999; padding-bottom: 0.2em; }
+h3 { font-size: 1.1em; margin-top: 1.5em; }
+.verdict { background: #f5f5f5; border-left: 6px solid #555; padding: 1em 1.2em; margin: 1.5em 0; }
+.verdict.merge { border-left-color: #2d6a3e; }
+.verdict.caveats { border-left-color: #c08a2e; }
+.verdict.block { border-left-color: #a8312e; }
+.verdict-text { font-size: 1.2em; font-weight: bold; margin: 0; }
+.severity-critical { color: #a8312e; font-weight: bold; }
+.severity-important { color: #c08a2e; font-weight: bold; }
+.severity-minor { color: #5e5e5e; font-weight: bold; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.95em; }
+th, td { border: 1px solid #aaa; padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: #eee; }
+code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; font-size: 0.92em; }
+pre { background: #f6f6f6; border: 1px solid #ccc; padding: 0.8em; overflow-x: auto; font-size: 0.85em; }
+.finding { background: #fcfcfc; border: 1px solid #ddd; padding: 0.8em 1.2em; margin: 1em 0; border-radius: 3px; }
+.finding.important { border-left: 4px solid #c08a2e; }
+.finding.minor { border-left: 4px solid #999; }
+.theme { background: #f8f4ec; border: 1px solid #d0bf8d; padding: 0.8em 1.2em; margin: 1em 0; }
+.meta { font-size: 0.85em; color: #555; }
+</style>
+</head>
+<body>
+
+<h1>Code Review R17 — P9-C01 roster-validation contract cleanup</h1>
+
+<p class="meta">
+Project: gate-enforcement &nbsp;|&nbsp; Round: 17 &nbsp;|&nbsp;
+Scope: commits <code>e6861fc</code>..<code>fbc762a</code> &nbsp;|&nbsp;
+Date: 2026-05-22 &nbsp;|&nbsp;
+Criteria: R2+ strict, Finding Quality Gate applied &nbsp;|&nbsp;
+Dual review: yes (round 3+; shared rule 16)
+</p>
+
+<div class="verdict caveats">
+<p class="verdict-text">Verdict: Merge with caveats</p>
+<p>P9-C01 is structurally correct: the v2.6.0 type migration is complete, the field rename is propagated across executable code, and the predicate's contracts (ADR-402/404/405) are preserved. Two Important findings remain — both surfaced by multiple panels independently. One is a fix-propagation leak from the rename (BC-1 defect class re-occurring); the other is a pre-existing manifest-configuration issue surfaced by the dual review. Several Minor findings surface defensive-programming improvements that deserve user triage rather than silent dismissal.</p>
+</div>
+
+<h2>Summary</h2>
+
+<table>
+<tr><th>Severity</th><th>Calibrated panels</th><th>Blind panels</th><th>Confirmed (multi-panel)</th><th>Total unique</th></tr>
+<tr><td>Critical</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>Important</td><td>2</td><td>4</td><td>2</td><td>2 (after elevation)</td></tr>
+<tr><td>Minor</td><td>2</td><td>6</td><td>2</td><td>6 (after dedup)</td></tr>
+</table>
+
+<p>Panels run: A/B/C/D calibrated + A/B/C/D blind (8 agents, all in parallel; shared rule 16 dual review for round 3+). Panel E (stub detection) skipped — no <code>STUBS.md</code> in this project (honesty-triad not adopted by gate-enforcement).</p>
+
+<h2>Cross-panel themes</h2>
+
+<div class="theme">
+<strong>Theme 1 (multi-panel, elevated to Important).</strong>
+The <code>roster_scripts_dir → resolver_scripts_dir</code> rename leaked: the test-file module-level constant <code>_ROSTER_SCRIPTS_DIR</code> retains its old name in all three test files. Panel D (calibrated) AND Blind Panel D both surfaced this independently. This is a recurrence of the BC-1 fix-propagation defect class P9-C01 itself was meant to close — confirming the parallel-site sweep (rule 26) caught the string occurrences but missed the Python identifier feeding them.
+</div>
+
+<div class="theme">
+<strong>Theme 2 (multi-panel, elevated to Important).</strong>
+The live plugin manifest (<code>SKILL.rules.toml</code>) hard-codes <code>~/.claude/skills/gvm-design-system/...</code> paths. Panel A (calibrated) AND Blind Panel A both flagged this. The failure mode (config invalid → <code>ImportError</code> → <code>on_error=fail-closed</code> → silent block) is indistinguishable from a genuine roster-schema violation on machines where the global install is absent or stale. This pre-dates P9-C01; P9-C01 inherited it via the field rename but did not introduce it.
+</div>
+
+<div class="theme">
+<strong>Theme 3 (blind only, single panel).</strong>
+Blind Panel C raised two defensive-programming concerns about <code>_load_validate_file</code>: the module-scope cache is keyed only by None/not-None (a second distinct <code>resolver_scripts_dir</code> would silently use the first), and the <code>sys.path.remove(scripts_dir)</code> rollback could in principle remove the wrong entry under re-entrant calls. Neither is reachable under the current single-manifest single-thread architecture; surfaced here for user triage.
+</div>
+
+<h2>Important findings</h2>
+
+<div class="finding important">
+<h3>I-1 [Important] <code>tests/unit/test_roster_validation.py:32</code> + sibling test files — <code>_ROSTER_SCRIPTS_DIR</code> constant retains old name (BC-1 fix-propagation leak)</h3>
+<p><strong>Expert:</strong> Brooks (<em>The Mythical Man-Month</em>) — conceptual integrity; one concept, one name.</p>
+<p><strong>Files:</strong></p>
+<ul>
+<li><code>tests/unit/test_roster_validation.py:32</code></li>
+<li><code>tests/unit/test_roster_validation_manifest.py:35</code></li>
+<li><code>tests/integration/test_roster_validation_dispatch.py:42</code></li>
+</ul>
+<p><strong>Panels:</strong> calibrated Panel D + Blind Panel D (multi-panel confirmation).</p>
+<p><strong>Spec:</strong> P9-C01 chunk mandate — Brooks one-concept-one-name across all artefacts.</p>
+<p><strong>Issue:</strong> The chunk renamed the config-string field <code>roster_scripts_dir → resolver_scripts_dir</code> in every executable code site but left the Python module-level constant <code>_ROSTER_SCRIPTS_DIR</code> as-is. The constant is the Path-typed value passed into the config dict immediately below it (e.g., line 130: <code>"resolver_scripts_dir": str(_ROSTER_SCRIPTS_DIR)</code>). A reader following the data flow encounters two names for the same concept in adjacent lines. This is executable test code, not historical prose — exactly the scope the chunk's parallel-site sweep was meant to cover.</p>
+<p><strong>Fix:</strong> Rename <code>_ROSTER_SCRIPTS_DIR → _RESOLVER_SCRIPTS_DIR</code> in all three test files (declaration + ~8 usage sites). Pure identifier rename; no behaviour change.</p>
+<p><strong>Status:</strong> open — awaiting user triage.</p>
+</div>
+
+<div class="finding important">
+<h3>I-2 [Important] <code>SKILL.rules.toml:29,52</code> — manifest hard-codes <code>~/.claude/</code> paths; misconfiguration is indistinguishable from a genuine roster violation</h3>
+<p><strong>Expert:</strong> McConnell (<em>Code Complete</em>) — defensive programming, fail-fast on missing configuration.</p>
+<p><strong>File:</strong> <code>grounded-vibe-methodology/skills/gvm-design-system/SKILL.rules.toml</code> lines 29, 52 (both <code>[[rules]]</code> blocks).</p>
+<p><strong>Panels:</strong> calibrated Panel A + Blind Panel A (multi-panel confirmation).</p>
+<p><strong>Spec:</strong> ADR-402 (cross-tree import mechanism), ADR-404 (on_error fail-closed semantics).</p>
+<p><strong>Issue:</strong> Both rules declare <code>resolver_scripts_dir = "~/.claude/skills/gvm-design-system/scripts"</code> and <code>roster_root = "~/.claude/skills/gvm-design-system/references"</code>. On any machine where the global plugin install is absent or stale (CI runners, fresh clones, a colleague's first checkout), <code>_load_validate_file</code> raises <code>ImportError</code>; the rule's <code>on_error="fail-closed"</code> converts that into a block. Practitioners see "the hook blocked my Write" with no signal that the failure is a misconfiguration rather than a genuine schema violation.</p>
+<p><strong>Fix (options):</strong></p>
+<ol>
+<li>Add an existence check in <code>validate_config</code> that raises <code>ConfigError</code> with a clear message naming the missing path. The manifest then fails to load with a diagnostic, rather than failing at runtime as a silent block.</li>
+<li>Parameterise the paths at install time (substitute a project-relative or repo-relative path).</li>
+<li>At minimum, document the global-install dependency in a TOML comment so the failure mode is at least visible to a reader of the manifest.</li>
+</ol>
+<p><strong>Status:</strong> open — awaiting user triage. (Pre-existing: this issue predates P9-C01; P9-C01 inherited it via the field rename.)</p>
+</div>
+
+<h2>Minor findings</h2>
+
+<div class="finding minor">
+<h3>M-1 [Minor] <code>roster_validation.py:41</code> — cache type annotation imprecise vs producer signature</h3>
+<p><strong>Expert:</strong> Hunt &amp; Thomas (DRY) / type precision.</p>
+<p><strong>Panels:</strong> Blind A + Blind B.</p>
+<p><strong>Issue:</strong> <code>_validate_file_cache: Callable[[str, str], tuple] | None</code> understates the producer's signature (<code>(str | PathLike, str | PathLike | None) -&gt; tuple[Violation, ...]</code>). No runtime defect — the predicate always passes two non-None strings — but a future caller mistakenly passing None would not be flagged.</p>
+<p><strong>Fix:</strong> Tighten to <code>Callable[[str, str], tuple[Any, ...]] | None</code> or import the producer's return type.</p>
+<p><strong>Status:</strong> open.</p>
+</div>
+
+<div class="finding minor">
+<h3>M-2 [Minor] tests — three independent derivations of <code>_ROSTER_SCRIPTS_DIR</code> (DRY)</h3>
+<p><strong>Expert:</strong> Hunt &amp; Thomas (DRY).</p>
+<p><strong>Panels:</strong> Blind A.</p>
+<p><strong>Issue:</strong> The path is independently derived in <code>test_roster_validation.py:32–38</code>, <code>test_roster_validation_manifest.py:35–41</code>, and <code>test_roster_validation_dispatch.py:43–48</code> with hard-coded <code>parents[N]</code> depths. A future repository restructure breaks all three independently.</p>
+<p><strong>Fix:</strong> Extract into a shared <code>tests/conftest.py</code> or <code>tests/_paths.py</code> constants module. (Couples well with I-1's rename.)</p>
+<p><strong>Status:</strong> open.</p>
+</div>
+
+<div class="finding minor">
+<h3>M-3 [Minor] <code>roster_validation.py:84–88</code> — <code>FileNotFoundError</code> branch uses <code>pass_kind="active"</code>, blurring audit semantics</h3>
+<p><strong>Expert:</strong> Martin (<em>Clean Code</em>) — semantic precision in error-path returns.</p>
+<p><strong>Panels:</strong> Blind B + Blind C (both noted, single each but independently identified).</p>
+<p><strong>Issue:</strong> A file that vanished between Write and PostToolUse triggers <code>pass_kind="active"</code>, identical to a clean validation. Downstream audit consumers branching on <code>pass_kind</code> cannot distinguish "validated and clean" from "validation skipped (file gone)". Either change to <code>pass_kind="vacuous"</code> or document the design choice in ADR-404.</p>
+<p><strong>Fix:</strong> Either (a) emit <code>pass_kind="vacuous"</code> for the FileNotFoundError branch + update the test, or (b) add an ADR-404 paragraph stating active-pass is the deliberate choice for the missing-file case.</p>
+<p><strong>Status:</strong> open.</p>
+</div>
+
+<div class="finding minor">
+<h3>M-4 [Minor] <code>roster_validation.py:180–201</code> — module-scope cache locks first <code>resolver_scripts_dir</code> silently; <code>sys.path.remove</code> rollback uses value-match</h3>
+<p><strong>Expert:</strong> McConnell (defensive programming) / Martin (single responsibility).</p>
+<p><strong>Panels:</strong> Blind C (two related sub-findings, single panel).</p>
+<p><strong>Issue:</strong> (a) <code>_validate_file_cache</code> is keyed only by None/not-None — a second distinct <code>resolver_scripts_dir</code> would silently use the first cached callable. The line-39 comment claims NFR-2 invariance but the code does not enforce it. (b) The rollback uses <code>sys.path.remove(scripts_dir)</code> — first-occurrence value match — instead of index-based <code>sys.path.pop(0)</code>; under re-entrant calls the wrong entry could be removed. Neither is reachable under current single-manifest single-thread architecture.</p>
+<p><strong>Fix:</strong> (a) Assert <code>resolved_scripts_dir</code> matches the cached value, raising <code>RuntimeError</code> on mismatch. (b) Roll back via <code>sys.path.pop(0)</code> — guaranteed correct because the insertion is at index 0 and the rollback branch is gated by <code>added=True</code>.</p>
+<p><strong>Status:</strong> open.</p>
+</div>
+
+<div class="finding minor">
+<h3>M-5 [Minor] <code>test_roster_validation.py</code> — no test for <code>event.args is None</code> branch; no test for <code>_violation_data["location"]</code> on UNPARSEABLE; no test for missing <code>predicate.config</code></h3>
+<p><strong>Expert:</strong> Fagan (entry/exit criteria) / Beck (every behaviour tested).</p>
+<p><strong>Panels:</strong> Panel C (calibrated) + Blind B + Blind C.</p>
+<p><strong>Issue:</strong> Three coverage gaps surfaced by Logic/Completeness panels:</p>
+<ul>
+<li><strong>5a.</strong> Line 61 of predicate guards <code>event.args is None</code>; no test constructs a <code>CanonicalEvent</code> with <code>args=None</code> directly (the <code>_event(None)</code> helper uses an empty MappingProxyType, not None). The defensive guard is untested at the unit level.</li>
+<li><strong>5b.</strong> <code>_violation_data</code> serialises <code>location</code> unconditionally; no test asserts <code>context["violations"][0]["location"] == ""</code> on the UNPARSEABLE path, where <code>location</code> takes its dataclass default.</li>
+<li><strong>5c.</strong> No negative-path test that <code>load_manifest</code> raises when a rule omits <code>predicate.config</code>.</li>
+</ul>
+<p><strong>Fix:</strong> Three small unit tests, each ~5 lines. Could be added in a P9-C02 follow-up if scope is constrained.</p>
+<p><strong>Status:</strong> open.</p>
+</div>
+
+<div class="finding minor">
+<h3>M-6 [Minor] <code>specs/forward-notes.md:361–365</code> — option-2 historical bullet not visually marked as rejected</h3>
+<p><strong>Expert:</strong> Fowler (intention-revealing prose) / audit-trail convention.</p>
+<p><strong>Panels:</strong> Panel D (calibrated) + Blind D (multi-panel confirmation).</p>
+<p><strong>Issue:</strong> The <code>## P9-C01</code> section is correctly marked <code>[consumed by P9-C01 on 2026-05-22]</code> at the top, but the three "Three options" bullets read as live alternatives in present tense. A fast reader landing on line 365 could misread option 2 (<code>roster_scripts_dir</code>) as still viable.</p>
+<p><strong>Fix:</strong> Mark option 2 with <code>~~strikethrough~~</code> or <code>[rejected — option 1 adopted by P9-C01 on 2026-05-22]</code>. Single-line prose edit.</p>
+<p><strong>Status:</strong> open.</p>
+</div>
+
+<h2>Findings the Quality Gate filtered (discarded)</h2>
+
+<p>The following items were raised by panels but discarded under R2+ strict (Finding Quality Gate failed — no completable "consumer would fail" sentence):</p>
+
+<ul>
+<li><strong>Panel A's M-second observation:</strong> noted that the FileNotFoundError test docstring doesn't name the expected <code>pass_kind</code>. The test assertion is correct; the docstring is descriptive. Discarded.</li>
+<li><strong>Blind B's emit_manifest forward-compatibility note:</strong> a test-internal emitter that doesn't handle future bool/int rule fields. Speculative; not a present-day defect. Discarded.</li>
+<li><strong>Blind C's <code>sys.modules.clear()</code> concern:</strong> theoretical mid-finally OOM corrupting <code>sys.modules</code>. Not reachable under realistic test conditions. Discarded.</li>
+</ul>
+
+<h2>EBT contract / collaboration lint</h2>
+
+<p>Panel B verified the single <code>monkeypatch.setattr(roster_validation, "_validate_file_cache", _boom)</code> mock against the EBT-LINT contract. The seam is the cross-tree validator callable — a genuine external boundary (Metz "mock at boundaries"). No <code>kind="metz"</code> or <code>kind="mock-budget"</code> violation emitted. No <code>assertEqual</code>-on-internals — all assertions target the public <code>PredicateResult</code> surface. No <code>kind="rainsberger"</code> violation emitted.</p>
+
+<h2>Dual review reconciliation (shared rule 16)</h2>
+
+<table>
+<tr><th>Panel</th><th>Calibrated emitted</th><th>Blind emitted</th><th>Confirmed by both</th><th>New from blind</th></tr>
+<tr><td>A</td><td>1 Important</td><td>1 Important + 2 Minor</td><td>1 Important (I-2)</td><td>0 new Importants; 2 new Minors (M-1, M-2)</td></tr>
+<tr><td>B</td><td>0 Important</td><td>1 Important + 3 Minor (1 discarded)</td><td>0</td><td>0 new Importants (Blind's I was reclassified to M-5b); 2 new Minors</td></tr>
+<tr><td>C</td><td>0 Important, 1 Minor</td><td>2 Important + 3 Minor</td><td>1 Minor (M-5a, both noted gap)</td><td>2 new findings reclassified to M-3 + M-4 under FQG (defensive only; no concrete consumer failure path reachable)</td></tr>
+<tr><td>D</td><td>1 Important + 1 Minor</td><td>0 Important + 2 Minor</td><td>1 Important (I-1) + 1 Minor (M-6)</td><td>0 new</td></tr>
+</table>
+
+<p>Blind panels confirmed both calibrated Importants (I-1, I-2) and added defensive-programming Minors that the calibrated panels, having seen prior R16 calibration, filtered as out-of-scope speculation. The blind contribution is consistent with PBR theory: fresh context surfaces concerns that calibration anchors away.</p>
+
+<h2>Surfaced requirements (shared rule 27)</h2>
+
+<p>None of the findings represent a missing or incomplete entry in <code>requirements/requirements.md</code> — the requirements document is silent neither on field naming conventions nor on cross-tree-import semantics; the issues are implementation-level. No requirement promotion needed.</p>
+
+<h2>Files reviewed</h2>
+
+<ul>
+<li><code>src/gvm_hooks/predicates/roster_validation.py</code></li>
+<li><code>tests/unit/test_roster_validation.py</code></li>
+<li><code>tests/unit/test_roster_validation_manifest.py</code></li>
+<li><code>tests/integration/test_roster_validation_dispatch.py</code></li>
+<li><code>grounded-vibe-methodology/skills/gvm-design-system/SKILL.rules.toml</code></li>
+<li><code>specs/forward-notes.md</code>, <code>specs/implementation-guide.md</code> (Panel D scope only)</li>
+<li><code>build/prompts/P9-C01.md</code>, <code>build/handovers/P9-C01.md</code> (Panel D scope only)</li>
+</ul>
+
+<h2>Expert panel activation</h2>
+
+<table>
+<tr><th>Panel</th><th>Defect class</th><th>Experts (calibrated + blind)</th></tr>
+<tr><td>A</td><td>References &amp; dependencies</td><td>Hunt &amp; Thomas, McConnell, Python stack</td></tr>
+<tr><td>B</td><td>Contracts &amp; interfaces</td><td>Keeling, Clements, Beck</td></tr>
+<tr><td>C</td><td>Logic &amp; completeness</td><td>Fagan, Beck, McConnell, Martin</td></tr>
+<tr><td>D</td><td>Naming &amp; spec compliance</td><td>Brooks, Fowler</td></tr>
+<tr><td>E</td><td>Stub detection (honesty-triad)</td><td>SKIPPED — no <code>STUBS.md</code> in project (gate-enforcement has not adopted honesty-triad)</td></tr>
+</table>
+
+</body>
+</html>

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boundaries — gate-enforcement</title>
+<style>
+body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 1em; color: #111; line-height: 1.45; }
+h1 { font-weight: 400; letter-spacing: 0.02em; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92em; margin: 1em 0; }
+th, td { padding: 0.4em 0.6em; text-align: left; border-bottom: 1px solid #ccc; vertical-align: top; }
+th { font-weight: 600; background: #f6f4ec; }
+code { font-family: Menlo, monospace; font-size: 0.9em; background: #f6f4ec; padding: 0 0.2em; }
+.meta { color: #666; font-size: 0.85em; }
+.note { background: #fffceb; border-left: 3px solid #d4b850; padding: 0.6em 1em; margin: 1em 0; }
+</style>
+</head>
+<body>
+
+<h1>Boundaries — gate-enforcement</h1>
+
+<p class="meta">Schema version 1 · 5 boundaries · all wired · 0 deferred · generated 2026-05-15</p>
+
+<div class="note">
+Gate-enforcement is a pure-local CLI tool with no HTTP, database, cloud SDK, or email integration. Its only "external" boundary in the Freeman &amp; Pryce sense is the Claude Code hook protocol (stdin payload + exit code + audit file). The other rows below — filesystem reads/writes, environment variables — are the substrate that protocol runs on. All five are exercised end-to-end by <code>walking-skeleton/test_skeleton.py</code> and again by <code>tests/integration/test_smoke_mvp1.py</code> (P1-C08).
+</div>
+
+<table>
+<thead>
+<tr><th>name</th><th>type</th><th>chosen_provider</th><th>real_call_status</th><th>credentials</th><th>cost</th><th>SLA</th><th>divergence</th></tr>
+</thead>
+<tbody>
+<tr><td><code>claude-code-hook-stdin</code></td><td>other</td><td>Claude Code hook protocol (PreToolUse, PostToolUse)</td><td>wired</td><td>n/a (stdin payload)</td><td>$0 (local IPC)</td><td>best-effort (host-process lifecycle)</td><td>n/a</td></tr>
+<tr><td><code>audit-jsonl-write</code></td><td>filesystem</td><td>local POSIX filesystem (GVM_AUDIT_PATH)</td><td>wired</td><td>n/a (no auth)</td><td>$0</td><td>n/a (synchronous local write)</td><td>n/a</td></tr>
+<tr><td><code>manifest-toml-read</code></td><td>filesystem</td><td>local POSIX filesystem (GVM_MANIFEST_PATH)</td><td>wired</td><td>n/a (no auth)</td><td>$0</td><td>n/a</td><td>n/a</td></tr>
+<tr><td><code>artefact-existence-probe</code></td><td>filesystem</td><td>local POSIX filesystem (Path.exists / Path.glob)</td><td>wired</td><td>n/a (no auth)</td><td>$0</td><td>n/a</td><td>n/a</td></tr>
+<tr><td><code>env-var-config</code></td><td>other</td><td>OS environment (GVM_MANIFEST_PATH, GVM_AUDIT_PATH)</td><td>wired</td><td>n/a (process env)</td><td>$0</td><td>n/a</td><td>n/a</td></tr>
+</tbody>
+</table>
+
+<h2>Changelog</h2>
+<table>
+<thead><tr><th>Date</th><th>Change</th><th>Rationale</th></tr></thead>
+<tbody>
+<tr><td>2026-05-15</td><td>Initial registry. 5 boundaries, all wired, all exercised by walking-skeleton/test_skeleton.py and tests/integration/test_smoke_mvp1.py (P1-C08).</td><td>Gate-enforcement is a pure-local CLI tool; no HTTP / DB / cloud SDK / email. The Claude Code hook protocol is the only "external" boundary; filesystem + env-vars are its substrate.</td></tr>
+</tbody>
+</table>
+
+<h2>CI hook</h2>
+<p>Provider detected: <code>generic</code> (no <code>.github/workflows/</code>, <code>.gitlab-ci.yml</code>, or <code>.circleci/config.yml</code> at the gate-enforcement project root). The CI writer installed:</p>
+<ul>
+<li><code>walking-skeleton/Makefile</code> — target <code>walking-skeleton</code></li>
+<li><code>walking-skeleton/RUNBOOK.md</code> — documents how to wire the Makefile target into a future CI provider</li>
+</ul>
+<p>First-run result (2026-05-15): PASS. See <code>walking-skeleton/.first-run.log</code>.</p>
+
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Code Review 011 — P4-C02 + P4-C06b + P4-C06c + spec drift</title>
+<style>
+  body { font-family: et-book, Georgia, serif; max-width: 1080px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; line-height: 1.45; }
+  h1, h2, h3 { font-weight: 400; }
+  h1 { border-bottom: 1px solid #ccc; padding-bottom: 0.4rem; }
+  .subtitle { color: #666; font-style: italic; margin-top: -0.4rem; }
+  .verdict-box { border: 2px solid #b58900; padding: 1rem; margin: 1.5rem 0; background: #fdf6e3; }
+  .verdict-box.merge { border-color: #859900; background: #f6fbe6; }
+  .verdict-box.do-not-merge { border-color: #dc322f; background: #fdf0f0; }
+  .verdict-text { font-size: 1.2rem; font-weight: 600; margin: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f0f0f0; font-weight: 600; }
+  code { background: #f5f5f5; padding: 0.05rem 0.3rem; border-radius: 2px; font-size: 0.92em; }
+  .sev-critical { color: #dc322f; font-weight: 600; }
+  .sev-important { color: #b58900; font-weight: 600; }
+  .sev-minor { color: #268bd2; }
+  .sev-suggestion { color: #586e75; }
+  .panel-summary { background: #f9f9f9; padding: 0.8rem 1rem; border-left: 3px solid #93a1a1; margin: 0.5rem 0; }
+  .finding { margin: 1rem 0; padding: 0.6rem 1rem; border-left: 3px solid #ddd; }
+  .finding.important { border-left-color: #b58900; }
+  .finding.minor { border-left-color: #268bd2; }
+  .issue-location { font-family: monospace; font-size: 0.9em; color: #586e75; }
+</style>
+</head>
+<body>
+
+<h1>Code Review 011 — P4-C02 + P4-C06b + P4-C06c + spec HTML drift</h1>
+<p class="subtitle">Round 19 (code review #11) — Phase 4 build chunks (side-effect, paired-file glob, multi-rule fan-out), commits 96c3f7e^..a20c06c (7 commits, ~2085 LOC added)</p>
+
+<div class="verdict-box">
+  <p class="verdict-text">Verdict: Merge with caveats</p>
+  <p>Code is functionally correct on the unit + integration test paths exercised. Six Important findings split into two clusters: (a) cross-platform / API-correctness gaps in the new code (fnmatch case-sensitivity, ISO parser tz handling, modified-mode required-but-unused field), (b) spec drift where ADR text lags code (Axis schema field, ADR-RT-011 precedence table). Cluster (a) is fixable in-chunk; cluster (b) is editorial. Eight Minor findings primarily document robustness gaps and missing test variants.</p>
+</div>
+
+<h2>Scope</h2>
+<table>
+  <tr><th>Range</th><td><code>96c3f7e^..a20c06c</code> (7 commits)</td></tr>
+  <tr><th>Chunks</th><td>P4-C02 (side-effect predicate, Slice F), P4-C06b (paired-file primary_path_glob), P4-C06c (runtime multi-rule fan-out + ADR-RT-011 amendment), spec HTML drift fixes (4 specs)</td></tr>
+  <tr><th>Files changed</th><td>28 files, +2085 / -121 LOC</td></tr>
+  <tr><th>Key code</th><td><code>src/gvm_hooks/predicates/side_effect.py</code> (NEW), <code>_shared.py</code> (enum), <code>paired_file.py</code> (glob), <code>runtime.py</code> (fan-out)</td></tr>
+  <tr><th>Tests added</th><td>3 integration files (~440 LOC) + 3 unit files (~565 LOC)</td></tr>
+</table>
+
+<h2>Panel summary (round 19 — dual review)</h2>
+<table>
+  <thead><tr><th>Panel</th><th>Defect class</th><th>Calibrated</th><th>Blind</th><th>Cross-panel</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td>References &amp; Dependencies</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td>B</td><td>Contracts &amp; Interfaces</td><td>6</td><td>0</td><td>3 Important spec-drift findings (#4, #5, #6) calibrated-only</td></tr>
+    <tr><td>C</td><td>Logic &amp; Completeness</td><td>9</td><td>5</td><td>Confirmed: fnmatch case, ISO parser, modified mode, on_error fallback</td></tr>
+    <tr><td>D</td><td>Naming &amp; Spec Compliance</td><td>0</td><td>0</td><td>Clean — propagation discipline held</td></tr>
+    <tr><td>E</td><td>Stub Detection (honesty-triad)</td><td>0</td><td>0</td><td>Clean — no unregistered or expired stubs in new code</td></tr>
+  </tbody>
+</table>
+
+<p class="panel-summary"><strong>Capture-recapture (round 19):</strong> Calibrated panels produced 15 raw findings; blind produced 5; 4-finding overlap (fnmatch, ISO parser, modified-mode, on_error fallback) → estimated population ≈ 19 unique defects, 14 unique surfaced after dedup → coverage ~74%. Below the 80% threshold → R20 may be advised if Important findings surface fixes that reveal additional drift sites. Note: 3 Important findings were calibrated-only (spec drift in B); blind didn't load spec ADRs, explaining the gap.</p>
+
+<h2>Important findings (6)</h2>
+
+<div class="finding important">
+  <h3>I-1 — paired_file.py fnmatch is case-insensitive on macOS/Windows</h3>
+  <div class="issue-location">src/gvm_hooks/predicates/paired_file.py:186</div>
+  <p><strong>Confirmed by:</strong> Panel C calibrated + Panel C blind</p>
+  <p><strong>Issue:</strong> <code>fnmatch.fnmatch(primary_path, primary_path_glob)</code> uses <code>os.path.normcase</code> semantics — case-insensitive on Windows and on case-folded macOS APFS volumes; case-sensitive on Linux. Rule authors testing on macOS dev hosts see <code>specs/FOO.MD</code> match <code>specs/*.md</code>; Linux CI rejects it. Cross-platform silent divergence in a gate-enforcement framework is the failure class this project exists to prevent.</p>
+  <p><strong>Fix:</strong> Replace with <code>fnmatch.fnmatchcase(primary_path, primary_path_glob)</code> (explicit byte-exact). Add a unit-test fixture with mixed-case path to lock the contract.</p>
+</div>
+
+<div class="finding important">
+  <h3>I-2 — side_effect ISO parser silently overwrites non-UTC tz; over-strips trailing Zs</h3>
+  <div class="issue-location">src/gvm_hooks/predicates/side_effect.py:225-236 (_parse_session_start_epoch)</div>
+  <p><strong>Confirmed by:</strong> Panel C calibrated + Panel C blind</p>
+  <p><strong>Issue:</strong> Three composite bugs in one parser:</p>
+  <ol>
+    <li><code>session_start_ts.rstrip("Z")</code> strips ANY trailing run of Z characters — <code>"...:00ZZ"</code> silently parses.</li>
+    <li>For tz-aware non-UTC ISO (e.g. <code>"2026-05-23T10:00:00+05:00"</code>), <code>datetime.fromisoformat(...).replace(tzinfo=timezone.utc)</code> overwrites the explicit +5h offset → epoch off by 18000 seconds.</li>
+    <li>Empty string raises uncaught <code>ValueError</code>.</li>
+  </ol>
+  <p>The current host_adapter writes <code>Z</code>-suffixed UTC, so production-path is safe; but the predicate is reusable by other adapters/hosts that could emit offset-aware ISO. Silent epoch corruption on a downstream test boundary is the same class as R8 KNOWN_OUTCOMES drift.</p>
+  <p><strong>Fix:</strong> Replace <code>rstrip("Z")</code> with conditional single-char strip: <code>bare = session_start_ts[:-1] if session_start_ts.endswith("Z") else session_start_ts</code>. Only <code>.replace(tzinfo=utc)</code> when <code>parsed.tzinfo is None</code>; otherwise <code>.astimezone(timezone.utc)</code>. Raise <code>ValueError</code> with explicit message on empty input. Add unit tests for <code>+offset</code>, naive, empty, multi-Z.</p>
+</div>
+
+<div class="finding important">
+  <h3>I-3 — side_effect modified mode declares within_seconds required but ignores it</h3>
+  <div class="issue-location">src/gvm_hooks/predicates/side_effect.py:189-200 + SCHEMA</div>
+  <p><strong>Confirmed by:</strong> Panel C calibrated (Critical) + Panel C blind (Minor) — synthesised Important</p>
+  <p><strong>Issue:</strong> <code>within_seconds</code> is in <code>SCHEMA.required_keys</code> and validated <code>int-positive</code>, yet the <code>modified</code> branch only checks <code>st_mtime &gt;= session_start_epoch</code>. Spec §4.2 documents this intentional asymmetry; <em>but</em> the schema still raises on manifests that omit <code>within_seconds</code>, so a rule author writing a modified-mode rule must supply a magic number the engine will never read. This is the validation/use asymmetry surfaced for triage in P4-C02 handover and remains unresolved.</p>
+  <p><strong>Fix (pick one):</strong> (a) Make <code>within_seconds</code> mode-conditional in SCHEMA (require iff <code>expected_change in (created, deleted)</code>); (b) Honour <code>within_seconds</code> as an upper bound in <code>modified</code> mode too (<code>delta &lt;= within_seconds</code>) and update spec §4.2 to drop the asymmetry; (c) Drop the required marker, leave optional and document "ignored under modified" in the spec. Option (a) preserves intent and removes the trap.</p>
+</div>
+
+<div class="finding important">
+  <h3>I-4 — ADR-RT-015 Axis spec drift (5 fields + 8 constraint_kinds in code; 4 + 7 in spec)</h3>
+  <div class="issue-location">specs/runtime-substrate.md ADR-RT-015 vs src/gvm_hooks/predicates/_shared.py:84-124</div>
+  <p><strong>Confirmed by:</strong> Panel B calibrated</p>
+  <p><strong>Issue:</strong> P4-C02 extended <code>Axis</code> NamedTuple with <code>choices: tuple[str, ...] | None = None</code> field and added <code>"enum"</code> to the <code>_ConstraintKind</code> Literal. The spec ADR-RT-015 still describes a 4-field record (<code>field_name, constraint_kind, sub_key, prefix</code>) with 7 constraint kinds. The canonical-identifier tuple in the spec is therefore stale — a future ADR-RA-012 L2 lint built against this spec will compare 4-tuples and miss the <code>choices</code>-distinguishing axes (such as <code>side_effect</code>'s <code>expected_change</code>), reporting false bijection symmetry.</p>
+  <p><strong>Fix:</strong> Amend ADR-RT-015 to enumerate the current 5-field record and 8 kind values; extend the canonical-identifier tuple to 5-tuple OR explicitly note that <code>choices</code> is identity-distinguishing.</p>
+</div>
+
+<div class="finding important">
+  <h3>I-5 — Sibling Axis drift in rule-authoring.md ADR-RA-012 §L2 (BC-1 parallel-site recurrence)</h3>
+  <div class="issue-location">specs/rule-authoring.md ADR-RA-012 §L2</div>
+  <p><strong>Confirmed by:</strong> Panel B calibrated</p>
+  <p><strong>Issue:</strong> Same Axis drift at the second site: spec says <code>(field_name, constraint_kind, sub_key)</code> 3-tuple with <code>constraint_kind ∈ {"required", "tool", "match-block", "regex"}</code> (4 values). Now stale by 1 field + 4 kinds. Same defect class as I-4. This is the BC-1 fix-propagation recurrence — calibration R9 noted this pattern as 4-panel confirmed; it has now recurred for the 4th consecutive round.</p>
+  <p><strong>Fix:</strong> Sync rule-authoring.md §ADR-RA-012 §L2 with ADR-RT-015's current 5-field / 8-kind enumeration; or single-source by ID reference per <code>feedback_single_source_contracts</code>. Consider promoting the canonical Axis description to a single ADR cross-referenced by both specs.</p>
+</div>
+
+<div class="finding important">
+  <h3>I-6 — ADR-RT-011 amendment doesn't publish the 5-level precedence table</h3>
+  <div class="issue-location">specs/runtime-substrate.md ADR-RT-011 (P4-C06c amendment)</div>
+  <p><strong>Confirmed by:</strong> Panel B calibrated (also subsumes finding #14 — "block dominates pass" two-word summary)</p>
+  <p><strong>Issue:</strong> The P4-C06c amendment introduces multi-rule fan-out and an aggregate exit-code semantics with precedence <code>pass &lt; error-continue &lt; warn &lt; error-fail-closed &lt; block</code>, but the spec text reduces this to "block dominates pass". A consumer reading ADR-RT-011 expecting to know what happens when both warn and error-fail-closed fire gets no answer. The <code>error</code> outcome row also still says "exit code 1" unconditionally; code splits via <code>on_error</code> so <code>error+continue</code> → exit 0. Half of error records will be misinterpreted.</p>
+  <p><strong>Fix:</strong> Add the 5-key precedence table to ADR-RT-011 Decision section. Amend the <code>error</code> outcome row to footnote the <code>on_error</code> split (or cross-reference ADR-RT-005).</p>
+</div>
+
+<h2>Minor findings (8)</h2>
+
+<table>
+  <thead><tr><th>#</th><th>File:Line</th><th>Issue</th><th>Fix</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>M-1</td>
+      <td>src/gvm_hooks/runtime.py:228</td>
+      <td><code>_outcome_severity_key</code>: unknown <code>on_error</code> value (not <code>"continue"</code>) silently falls into <code>error-fail-closed</code>. Stage-4 manifest validation should bound this, but a defensive guard prevents enum drift bypass.</td>
+      <td>Add explicit <code>else</code> raising <code>ValueError</code>, or <code>assert on_error in {"continue", "fail-closed"}</code>.</td>
+    </tr>
+    <tr>
+      <td>M-2</td>
+      <td>src/gvm_hooks/predicates/side_effect.py:234</td>
+      <td>Subset of I-2: <code>rstrip("Z")</code> over-strips trailing Z run.</td>
+      <td>Resolved as part of I-2 fix.</td>
+    </tr>
+    <tr>
+      <td>M-3</td>
+      <td>tests/unit/test_side_effect.py (within_seconds_one_boundary)</td>
+      <td>Boundary fixture uses delta=1.5 (inside) and delta=3 (outside) with window=2; never exercises the exact boundary <code>|delta| == within_seconds</code> where the <code>&lt;=</code> off-by-one would surface.</td>
+      <td>Add exact-equality assertions: <code>delta == +within_seconds</code> passes; <code>delta == -within_seconds</code> passes (per I-2 bidirectional fix); <code>delta == within_seconds + epsilon</code> fails.</td>
+    </tr>
+    <tr>
+      <td>M-4</td>
+      <td>tests/integration/test_side_effect_dispatch.py</td>
+      <td>Integration coverage exercises <code>created</code> and <code>deleted</code> but not <code>modified</code>. Three enum branches; one missing end-to-end fixture.</td>
+      <td>Add <code>expected_change="modified"</code> integration test: <code>os.utime</code>-backdated file passes; mtime-before-session_start fails.</td>
+    </tr>
+    <tr>
+      <td>M-5</td>
+      <td>tests/unit/test_runtime_fanout.py</td>
+      <td>Parametrise matrix lacks the diagnostic row: two <code>error</code> rules with differing <code>on_error</code> policies (<code>continue</code> + <code>fail-closed</code>). This is the most-load-bearing case for <code>_outcome_severity_key</code>'s splitter.</td>
+      <td>Add the two-error-different-policies row; assert aggregate exit code = 1 (worst is fail-closed).</td>
+    </tr>
+    <tr>
+      <td>M-6</td>
+      <td>src/gvm_hooks/runtime.py:380-388</td>
+      <td>Per-rule fan-out <code>except Exception</code> is BLE001-broad; would swallow programming errors (<code>AttributeError</code> in a malformed predicate) indistinguishably from documented predicate raises (ADR-RT-005).</td>
+      <td>Narrow to documented predicate exception base, OR let bare <code>AssertionError</code> propagate. Document the boundary in <code>_evaluate_one_rule</code>'s docstring.</td>
+    </tr>
+    <tr>
+      <td>M-7</td>
+      <td>src/gvm_hooks/predicates/paired_file.py:160-169</td>
+      <td>Comment claims <code>iter_records</code> is called with <code>acquire_lock=False</code> but the call relies on the default. If the default changes, the comment lies.</td>
+      <td>Pass <code>acquire_lock=False</code> explicitly OR remove the comment.</td>
+    </tr>
+    <tr>
+      <td>M-8</td>
+      <td>specs/runtime-substrate.md ADR-RT-011 line 488 ("block dominates pass")</td>
+      <td>Subset of I-6: two-word summary obscures the 5-level total ordering.</td>
+      <td>Resolved as part of I-6 fix (replace with "see precedence table below").</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Cross-cutting observations</h2>
+<ul>
+  <li><strong>BC-1 parallel-site recurrence (4th round).</strong> Axis drift split across two ADR sites (I-4, I-5) is the same fix-propagation defect-class that calibration R8/R9 flagged. Mechanical detector candidate: cross-spec symbol resolver per <code>feedback_gvm_tech_spec_enhancements</code>.</li>
+  <li><strong>Spec amendments lag code on the same chunk.</strong> P4-C02 added <code>"enum"</code> to <code>_ConstraintKind</code> but didn't update ADR-RT-015; P4-C06c added precedence table to code but didn't publish it in ADR-RT-011 (only added the "block dominates" two-word). Pattern is: code amendment lands clean; spec ADR text gets partial sentence-level update without table-level update.</li>
+  <li><strong>Realistic-fixture gap on parsing domain.</strong> ISO parser (I-2) is a parsing-domain hotspot per TDD-3. None of the test fixtures cover non-UTC offset, naive ISO, empty string, or multi-Z. Panel C R14 realistic-fixture-mandate-gap class.</li>
+  <li><strong>Spec HTML drift fixes (this commit a20c06c).</strong> Wrapping 22 ADR <code>&lt;summary&gt;</code> tags in <code>&lt;h3&gt;</code> across 4 specs reduced pairing-lint findings 35→21. Remaining drift is (a) Changelog body drift in all 4 specs (HTML changelogs not co-updated with MD), (b) lint asymmetry where MD-side <code>_MD_FORMAT_RE</code> strips <code>_</code> from inline-code text but HTML-side <code>_strip_html</code> does not, causing <code>predicate_context</code>/<code>iter_records</code>/<code>host_adapter</code> ADR titles to anchor differently. Surfaced as Surfaced Requirements (below).</li>
+</ul>
+
+<h2>Surfaced Requirements (per shared rule 27)</h2>
+<ol>
+  <li><strong>Pairing-lint <code>_</code>-symmetry asymmetry.</strong> <code>_MD_FORMAT_RE</code> in <code>src/gvm_hooks/pairing/lint.py:46</code> strips <code>_</code> from MD-side inline code; <code>_strip_html</code> does not strip <code>_</code> from HTML-side <code>&lt;code&gt;</code> text. Symmetric drift on every spec section whose title contains underscore-bearing identifier in code formatting. Triage option: extend MD normaliser to NOT strip <code>_</code>, OR extend HTML normaliser to strip <code>_</code>. Either preserves consistency.</li>
+  <li><strong>Changelog body drift in 4 specs.</strong> HTML changelogs in runtime-substrate, observability, coverage-audit, architecture-overview have not been updated to match MD Changelog entries. Body similarity 0.21-0.83 (all below 0.85 threshold). Triage: bulk co-update OR introduce a Changelog-extraction helper.</li>
+  <li><strong>P4-C02 surfaced (from prior handover, re-surfaced):</strong>
+    <ul>
+      <li><code>side-effect</code> could ship with <code>unidirectional_window</code> boolean option (currently bidirectional only in <code>created</code> mode).</li>
+      <li><code>citation-extraction</code> + <code>roster-validation</code> still D2-skipped from predicates lint; the latter became D2-active via P4-C06b.</li>
+    </ul>
+  </li>
+  <li><strong>P4-C06c surfaced (from prior handover, re-surfaced):</strong>
+    <ul>
+      <li><code>specs-md-must-have-html-companion</code> rule is in warn mode — promotion to block awaits one observed <code>pass_kind="active"</code> cycle.</li>
+    </ul>
+  </li>
+</ol>
+
+<h2>What was checked and is clean</h2>
+<ul>
+  <li><strong>Panel A:</strong> all imports resolve, all predicate types in SKILL.rules.toml registered in <code>predicates/__init__.py::REGISTRY</code>, all ADR cross-references resolve, all stdlib APIs (<code>os.stat</code>, <code>fnmatch.fnmatch</code>, <code>datetime.fromisoformat</code>) match assumed signatures.</li>
+  <li><strong>Panel B (single-rule path):</strong> <code>_aggregate_exit_code</code> precedence matches <code>_OUTCOME_PRECEDENCE</code>; <code>rule_name</code> field flows builder→record→test assertion; <code>specs-md-must-have-html-companion</code> manifest keys match <code>paired_file.SCHEMA</code>.</li>
+  <li><strong>Panel C (single-rule path):</strong> <code>_aggregate_exit_code</code> handles empty matches → 0; per-rule exception isolation tested; fan-out loop continues evaluation after a single predicate exception.</li>
+  <li><strong>Panel D:</strong> outcome vocabulary (<code>pass</code>/<code>warn</code>/<code>block</code>/<code>error-fail-closed</code>/<code>error-continue</code>) spelled identically across code/spec/manifest; <code>expected_change</code> enum identical across 4 sites; <code>rule_name</code>, <code>primary_path_glob</code>, <code>within_seconds</code>, <code>within_next_n_writes</code> all distinct and non-swapped; no surviving <code>one-record-per-fire</code> stale terminology except in explicit historical-context citations.</li>
+  <li><strong>Panel E:</strong> no unregistered, expired, or namespace-violating stubs in the new code. STUBS.md entry for <code>stubs/sessions_registry.py</code> is out of scope.</li>
+  <li><strong>TDD-1:</strong> all three chunks have acceptance-test-first Red→Green pairs in git log (P4-C02: 96c3f7e + 303eab7; P4-C06c: b44d526 + 57480c9).</li>
+  <li><strong>TDD-3 partial:</strong> <code>side_effect</code> realistic-fixture variants present (boundary, pre-existing modified, symlink) — but ISO parser is a separate parsing-edge subdomain unaddressed (M-3, I-2).</li>
+</ul>
+
+<h2>Recommended next steps</h2>
+<ol>
+  <li>Fix I-1 through I-3 (in-chunk code fixes; ~30 min).</li>
+  <li>Fix I-4, I-5, I-6 (spec amendments; ~20 min).</li>
+  <li>Fix M-1 through M-7 in same pass.</li>
+  <li>Add commit with all fixes; re-run targeted tests.</li>
+  <li>Update calibration with R19 row.</li>
+  <li>Triage Surfaced Requirements with user.</li>
+</ol>
+
+</body>
+</html>

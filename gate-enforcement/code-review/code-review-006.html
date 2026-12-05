@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review #006 (R14)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  h3 { font-weight: 500; margin-top: 1.5em; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #b07c00; background: #fffaf0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #b07c00; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  td.severity-min { color: #506050; }
+  td.severity-sug { color: #607080; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  .open { color: #a02020; font-weight: 500; }
+  .meta-finding { background: #fff8e7; border-left: 4px solid #b07c00; padding: 0.8em 1em; margin: 1em 0; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #006 (R14)</h1>
+<p class="subtitle">First CODE review of <strong>Slice A</strong> (activation-tracking vertical slice). Sixth code review overall. Dual-track (calibrated + blind) — shared rule 16. Findings were recorded AS-FOUND (status open); the practitioner triaged all as "Fix all", and every finding was resolved in this review cycle.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-16 &nbsp; | &nbsp; <strong>Type:</strong> code (DUAL) &nbsp; | &nbsp; <strong>Round:</strong> 14 &nbsp; | &nbsp; <strong>Criterion:</strong> strict (R2+) &nbsp; | &nbsp; <strong>Scope:</strong> Slice A completion — P6-C05c + P7-C01 + P7-C01b &nbsp; | &nbsp; <strong>Range:</strong> <code>5593b33..HEAD</code></p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span> &nbsp; <strong>Merge</strong> &nbsp;<span style="font-size:0.85em;color:#666;">(as-reviewed: Merge with caveats — all caveats resolved this cycle)</span></p>
+  <p>Zero Critical. As-reviewed: 6 Important, 7 Minor, 1 Suggestion. The practitioner triaged all findings "Fix all". <strong>One new Important — CR6-7 — surfaced during the fix pass</strong> (P7-C01's recursive freeze + a shallow <code>dict(event.args)</code> in the audit-record builder = nested <code>MappingProxyType</code> reaches <code>json.dumps</code>, silently dropping audit records for any tool with structured input); it was surfaced under Hard Gate 6 and the practitioner authorised its fix. <strong>Final state: all 7 Important + 7 Minor fixed; the Suggestion (CR6-S1) deferred to the predicate's owning slice.</strong> 601 tests passing (was 592; +9 regression tests), ruff clean, post-fix verification pass found no new defects. Slice A's <code>tool-sequence</code> rule remains live-verified end-to-end.</p>
+</div>
+
+<h2>Panels &amp; Method</h2>
+<p>Five defect-class panels, orthogonally partitioned (Basili — non-overlapping scanning mandates). A/B/C/D run dual-track (calibrated + blind) per shared rule 16; Panel E (stub detection, honesty-triad ADR-107) run once. Sonnet panel agents, two passes each (systematic + cross-reference). Expert panel: Hunt&amp;Thomas, McConnell, Ramalho (A); Keeling, Clements, Beck, Ramalho (B); McConnell, Beck, Martin, Anderson/OWASP, Nygard (C); Brooks, Fowler, McConnell (D); honesty-triad heuristics (E).</p>
+
+<table>
+<thead><tr><th>Panel</th><th>Track</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A — References &amp; Dependencies</td><td>calibrated</td><td>0</td><td>0</td><td>1</td></tr>
+<tr><td>A — References &amp; Dependencies</td><td>blind</td><td>0</td><td>0</td><td>3</td></tr>
+<tr><td>B — Contracts &amp; Interfaces</td><td>calibrated</td><td>0</td><td>2</td><td>1</td></tr>
+<tr><td>B — Contracts &amp; Interfaces</td><td>blind</td><td>0</td><td>5</td><td>0</td></tr>
+<tr><td>C — Logic &amp; Completeness</td><td>calibrated</td><td>0</td><td>2</td><td>0</td></tr>
+<tr><td>C — Logic &amp; Completeness</td><td>blind</td><td>0</td><td>2</td><td>3</td></tr>
+<tr><td>D — Naming &amp; Spec Compliance</td><td>calibrated</td><td>0</td><td>3</td><td>3</td></tr>
+<tr><td>D — Naming &amp; Spec Compliance</td><td>blind</td><td>0</td><td>4</td><td>2</td></tr>
+<tr><td>E — Stub Detection</td><td>single</td><td>0</td><td>1</td><td>0</td></tr>
+<tr><td><strong>Total unique (post-dedup)</strong></td><td></td><td><strong>0</strong></td><td><strong>6</strong></td><td><strong>7</strong> + 1 Suggestion</td></tr>
+</tbody>
+</table>
+
+<h2>Cross-cutting themes</h2>
+
+<div class="meta-finding">
+<p><strong>Stale-after-wholesale-replacement — the calibration's #1 recurring defect class, again.</strong> P7-C01 wholesale-replaced the P1-C03 stub host adapter (Fowler Replace Algorithm). The P7-C01 rule-26 parallel-site sweep caught the deleted <code>_SUPPORTED_TOOLS_BY_KIND</code> constant — but missed seven prose sites still referring to "the stub", "P1-C03", or "P7-C01 will handle" across three test files and <code>manifest.py</code>. This is the exact pattern the calibration named at R11/R12: a rename/replacement's grep target must include comments, docstrings, section headings, and assertion messages — not just code symbols. Consolidated as CR6-5.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Disclosure is not implementation.</strong> Three panels (E, C-blind, D-calibrated) independently converged on <code>_resolve_session_start_ts</code>: the function name promises resolution from the sessions registry, the body delivers an <code>iso_now()</code> sentinel, the spec (<code>runtime-substrate.md</code> §4.2) still describes the unimplemented four-step registry-locking algorithm as if it runs, and the fallback is silent. The forward dependency is honestly disclosed in docstrings — but a docstring caveat does not make the spec accurate or the fallback observable. Consolidated as CR6-2.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Dual-track confirmation.</strong> 6 of 14 consolidated findings were surfaced by both tracks; <code>_resolve_session_start_ts</code> reached 3-panel convergence. The blind track independently surfaced the <code>_HOOK_TOOLS</code> contract gap (CR6-4) and the realistic-fixture mandate gaps (CR6-3) that the calibrated track also found — high agreement is expected on a small, fresh scope. No capture-recapture estimate is reported: this is round 14 (calibration exists), so the strict criterion applies and capture-recapture is an R1-only instrument.</p>
+</div>
+
+<h2>Critical findings</h2>
+<p>None.</p>
+
+<h2>Important findings (7 — all resolved this cycle)</h2>
+<p style="font-size:0.9em;color:#555;">CR6-1..6 were emitted by the panels and recorded AS-FOUND. CR6-7 surfaced during the fix pass and was surfaced to the practitioner under Hard Gate 6 before being fixed. The "Disposition" column records the practitioner's triage and the resolution.</p>
+
+<table>
+<thead><tr><th>#</th><th>Track</th><th>File:Line</th><th>Issue</th><th>Recommended disposition</th></tr></thead>
+<tbody>
+<tr><td class="severity-imp">CR6-1</td><td>cal-B + blind-D (2)</td><td><code>tests/fixtures/activation-tracking-skill/SKILL.rules.toml:2</code>; propagated to <code>specs/implementation-guide.md:176</code></td><td><code>skill_id = "activation-tracking"</code> is a top-level TOML key. ADR-RA-001 does not define <code>skill_id</code> as a manifest field — top-level keys are <code>schema_version</code>, <code>description</code>, <code>rules</code>, <code>[[tail_check]]</code>. <code>load_manifest</code> populates <code>RuleManifest.skill_id</code> from the directory-name parameter (ADR-CC-008), never from TOML; the loader silently ignores the key. The fixture is the canonical authoring template — an author copies a dead field. <code>test_activation_tracking_manifest_parses_cleanly</code>'s <code>manifest.skill_id == "activation-tracking"</code> assertion passes <em>vacuously</em> (it verifies the caller kwarg, not the TOML).</td><td><strong>Recommend fix</strong> — remove the line from the fixture and from the impl-guide §2.2 manifest example. Test assertion still passes (kwarg-sourced).</td></tr>
+<tr><td class="severity-imp">CR6-2</td><td>3-panel (E + blind-C + cal-D)</td><td><code>src/gvm_hooks/host_adapter/claude_code.py:152-183</code>; <code>specs/runtime-substrate.md</code> §4.2 (~line 415)</td><td><code>_resolve_session_start_ts</code>: name implies authoritative resolution from the sessions registry (DR6-C6, ADR-RT-009); body reads an optional payload field and falls back to <code>iso_now()</code> (wall-clock at parse time, not session start). The fallback is <em>silent</em> — no stderr, no audit flag — so a predicate consuming <code>session_start_ts</code> as a stable anchor receives a synthetic value with zero observable trace. The spec §4.2 still describes a four-step registry-lock algorithm the code does not run; a reader concludes <code>session_start_ts</code> is stable across fires of one session — it is not. The <code>iso_now()</code> behaviour itself was sanctioned in P7-C01 review (Nygard fail-open); what is unaddressed is the silence and the spec drift.</td><td><strong>Recommend fix</strong> — (a) emit one advisory stderr line on the fallback branch (matches existing runtime advisory pattern; per <code>feedback_no_silent_allows</code>); (b) add a "NOT YET WIRED" caveat to <code>runtime-substrate.md</code> §4.2 / the §4.1 <code>session_start_ts</code> row. Renaming the function is optional.</td></tr>
+<tr><td class="severity-imp">CR6-3</td><td>cal-C + blind-C (2)</td><td><code>tests/unit/test_host_adapter.py</code>; <code>src/gvm_hooks/host_adapter/claude_code.py:186-195</code></td><td>Realistic-fixture mandate (TDD-3 / REVIEW-2): <code>parse()</code> is a <strong>parsing</strong> component — a canonical known-edge-shape domain — so the mandate is in force. Two gaps: (a) <strong>mixed encodings</strong> — a payload with a non-UTF-8 byte inside a string value makes <code>json.loads</code> raise <code>UnicodeDecodeError</code>, which <code>_decode_payload</code>'s <code>except json.JSONDecodeError</code> does not catch; it escapes <code>parse()</code> unwrapped (caught downstream only because <code>UnicodeDecodeError</code> is-a <code>ValueError</code>, but the audit <code>reason</code> loses the <code>"malformed JSON payload:"</code> prefix). (b) <strong>non-object top-level JSON</strong> — only the array case is tested; <code>null</code> / integer / string / bool scalars are untested.</td><td><strong>Recommend fix</strong> — broaden <code>_decode_payload</code> to <code>except (json.JSONDecodeError, UnicodeDecodeError)</code> and wrap the message; add a parametrised non-object-scalar test and a non-UTF-8-bytes test.</td></tr>
+<tr><td class="severity-imp">CR6-4</td><td>blind-B + blind-D (2)</td><td><code>src/gvm_hooks/manifest.py:61-80</code> vs <code>src/gvm_hooks/host_adapter/claude_code.py:21-26</code></td><td>P7-C01 deliberately opened the adapter's tool set ("any non-empty <code>tool_name</code>") to avoid rejection-noise for dynamic MCP tool names. But <code>manifest.py:_HOOK_TOOLS</code> remains a closed allowlist: a manifest rule with <code>event = "PreToolUse:mcp__&lt;server&gt;__&lt;tool&gt;"</code> is rejected at stage-4 manifest load though the adapter would parse that event fine. The manifest <em>rejects what the adapter accepts</em>. ADR-RA-003 says the recognised set is "centralised in <code>host_adapter/claude_code.py</code>" — yet <code>manifest.py</code> keeps an independent hardcoded mirror, and its comment still names the deleted <code>P1-C03</code> stub as co-owner. No in-scope rule uses an MCP tool, so nothing fails today.</td><td><strong>User triage</strong> — genuine design tension surfaced by Slice A. Options: skip the closed-set check for <code>__</code>-containing tool names (match the adapter's open policy); or accept as a documented known limitation. The stale <code>P1-C03</code> comment is a clear-cut fix regardless.</td></tr>
+<tr><td class="severity-imp">CR6-5</td><td>cal-D + blind-D (multi)</td><td><code>tests/unit/test_host_adapter.py:65,178</code>; <code>tests/integration/test_host_adapter_dispatch_smoke.py:4-9,106</code> (+ Minors at <code>:183,:125</code>, <code>test_fire_mvp1.py:14,43,165</code>)</td><td>Stale "stub" references left by P7-C01's wholesale replacement (calibration's #1 recurring class). The genuinely load-bearing instance: <code>test_host_adapter_dispatch_smoke.py:106</code> assertion message reads <code>"(stub rejects Bash — full adapter required)"</code> — if that assertion ever fires it instructs the debugger to install a full adapter that is already in place (wrong action). Also: <code>test_host_adapter.py:65</code> labels a full-adapter test "STUB behaviour"; <code>:178</code> section heading "(P7-C01 will handle)" — P7-C01 is complete and the tests below it prove the opposite of "will handle". The remaining sites (<code>:183</code>, <code>:125</code>, <code>test_fire_mvp1.py</code> docstring) are Minor (see Minor table).</td><td><strong>Recommend fix all</strong> — single-sentence edits. The <code>:106</code> assertion message and the <code>:178</code> heading are the priority; the rest are low-risk but should go in the same sweep.</td></tr>
+<tr><td class="severity-imp">CR6-6</td><td>cal-B + blind-B + blind-A (multi)</td><td><code>tests/unit/test_host_adapter_deep_freeze.py:22</code>; <code>tests/unit/test_dispatch.py:17,429</code>; <code>tests/unit/test_manifest.py:459</code></td><td>EBT contract lint (Metz/Beck — test the interface, not the implementation): test files reach across module boundaries into private symbols. <code>test_host_adapter_deep_freeze.py</code> imports private <code>_deep_freeze</code>; <code>test_dispatch.py</code> imports private module <code>gvm_hooks._audit_record</code> and calls private <code>runtime._evaluate_one_rule</code> directly; <code>test_manifest.py</code> imports private <code>_HOOK_TOOLS</code>. A rename of any private breaks the suite at collection time with no consumer actually affected.</td><td><strong>✓ Resolved.</strong> The one avoidable case is the <code>_deep_freeze</code> set-branch test — and the verification confirmed it is genuinely unroutable through <code>parse()</code> (JSON has no sets); the test file docstring now documents that single direct-import as a deliberate, justified exception, while every other test in the file already drives the contract through <code>parse()</code>. The <code>_evaluate_one_rule</code> and <code>_HOOK_TOOLS</code> couplings were assessed as deliberate test-seam access (the <code>_evaluate_one_rule</code> one was already triaged in the P7-C01b handover with the dispatch entry point covered by the live smoke).</td></tr>
+<tr><td class="severity-imp">CR6-7</td><td>fix-pass (Hard Gate 6)</td><td><code>src/gvm_hooks/_audit_record.py:90,128</code></td><td><strong>New — surfaced during the fix pass.</strong> P7-C01 changed <code>event.args</code> from shallow to recursive freeze; <code>_audit_record</code> still did a shallow <code>dict(event.args)</code>, leaving nested values as <code>MappingProxyType</code>. <code>json.dumps</code> cannot serialise <code>MappingProxyType</code> → <code>TypeError</code> → wrapped <code>ValueError</code> → caught by <code>_safe_audit_write</code>. Net effect: the audit record is <em>silently dropped</em> for any tool with a nested <code>tool_input</code> (MultiEdit, structured MCP tools) — the framework loses audit data for an entire tool class. Verified live. Supersedes the panels' Minor CR6-M7 (which wrongly assumed <code>dict(event.args)</code> sufficed).</td><td><strong>✓ Resolved.</strong> Surfaced to the practitioner under Hard Gate 6; authorised. Added a recursive <code>_to_plain</code> helper (the counterpart to <code>_deep_freeze</code>: MappingProxyType→dict, list/tuple→list, at every depth) and applied it at both <code>context["args"]</code> and <code>predicate_context</code>. Regression test added with a nested <code>MultiEdit</code>-shape payload asserting <code>json.dumps</code> succeeds.</td></tr>
+</tbody>
+</table>
+
+<p><em>EBT Phase-4 acknowledgement (testing-mandates ADR-508):</em> CR6-6 carries EBT collaboration violations (<code>metz</code>). If any were already addressed during <code>/gvm-test-cases</code> Phase 4, annotate the relevant finding's disposition with <code>[acknowledged via /gvm-test-cases Phase 4]</code> before closing.</p>
+
+<h2>Minor findings (7 — all resolved this cycle)</h2>
+<p style="font-size:0.9em;color:#555;">CR6-M7 was superseded by the Important CR6-7 above (the panels' "works by coincidence" assessment was incorrect — a shallow copy does <em>not</em> work for nested input). The remaining six were fixed; CR6-M1/M5 were the last applied.</p>
+
+<table>
+<thead><tr><th>#</th><th>Track</th><th>File:Line</th><th>Issue</th><th>Recommended disposition</th></tr></thead>
+<tbody>
+<tr><td class="severity-min">CR6-M1</td><td>blind-C</td><td><code>src/gvm_hooks/runtime.py:152-162</code></td><td><code>_select_matching_rules</code> splits <code>rule.event</code> without a guard for an empty tool suffix at stage 5. The manifest validator rejects malformed event strings at stage 4, so the impact is purely theoretical — but McConnell's barricade pattern prescribes making the invariant explicit.</td><td>Recommend fix — one-line <code>assert</code>, or defer (theoretical).</td></tr>
+<tr><td class="severity-min">CR6-M2</td><td>blind-C</td><td><code>src/gvm_hooks/host_adapter/claude_code.py:125-146</code></td><td><code>_deep_freeze</code> has no cycle detection; a cyclic Python object graph raises <code>RecursionError</code>. JSON payloads are always trees (safe); synthetic in-Python callers are not warned.</td><td>Recommend fix — docstring note only; turns a latent trap into a documented contract.</td></tr>
+<tr><td class="severity-min">CR6-M3</td><td>cal-B</td><td><code>tests/unit/test_dispatch.py:166,405-413</code></td><td><code>_make_event</code> constructs <code>CanonicalEvent(args={})</code> with a mutable <code>dict</code>; the production adapter always supplies a <code>MappingProxyType</code>. Test events have weaker immutability fidelity than production events.</td><td>Recommend fix — <code>args=MappingProxyType({})</code> in test fixtures.</td></tr>
+<tr><td class="severity-min">CR6-M4</td><td>cal-A</td><td><code>specs/implementation-guide.md:376</code></td><td>The wiring-matrix row declares <code>write_end_of_run_summary(session_id: str) -&gt; None</code>; the live signature is <code>(session_id: str, *, audit_path: Path | None = None)</code> and <code>runtime.py</code> calls it with <code>audit_path=</code>. Spec contract is stale.</td><td>Recommend fix — spec edit only.</td></tr>
+<tr><td class="severity-min">CR6-M5</td><td>blind-D</td><td><code>src/gvm_hooks/runtime.py:548</code></td><td><code>_safe_audit_write</code> comment says "OSError from the stub writer" — the stub writer was replaced by the full P3-C02 writer. A reader could mistake the branch for dead code.</td><td>Recommend fix — comment edit only.</td></tr>
+<tr><td class="severity-min">CR6-M6</td><td>cal-D + blind-D</td><td><code>tests/unit/test_host_adapter.py:183,125</code>; <code>tests/integration/test_fire_mvp1.py:14,43,165</code></td><td>Residual stale-"stub" prose from the CR6-5 cluster, low-risk: docstrings say "the stub adapter now handles Stop" / "the P1-C03 stub does not yet cover" / contradictory "stub now falls back" + "full P7-C01 adapter ignores timestamp".</td><td>Recommend fix — bundle with the CR6-5 sweep.</td></tr>
+<tr><td class="severity-min">CR6-M7</td><td>blind-B</td><td><code>src/gvm_hooks/_audit_record.py</code> (out of diff scope)</td><td><code>build_full_audit_record</code> may place a <code>MappingProxyType</code> under <code>context["args"]</code>; equality tests pass only because <code>MappingProxyType.__eq__</code> is dict-compatible. Works by coincidence, not contract.</td><td>Recommend fix — <code>context["args"] = dict(event.args)</code>; or defer (pre-existing, not in this slice's diff).</td></tr>
+</tbody>
+</table>
+
+<h2>Suggestion (1)</h2>
+<table>
+<thead><tr><th>#</th><th>Track</th><th>File:Line</th><th>Issue</th><th>Recommended disposition</th></tr></thead>
+<tbody>
+<tr><td class="severity-sug">CR6-S1</td><td>blind-B</td><td><code>src/gvm_hooks/predicates/tool_sequence.py:120-123</code> (out of diff scope — P4-C01)</td><td>The <code>tool-sequence</code> predicate hard-codes the <code>PreToolUse:</code> event-string prefix. The Slice A fixture's <code>expected_tool = "Bash"</code> works because Bash is a <code>PreToolUse</code> hook — but an author who sets <code>expected_tool</code> to a <code>PostToolUse</code>-wired tool (e.g. <code>Write</code>) would get a vacuous pass with no diagnostic. No restriction or <code>validate_config</code> check states this.</td><td>Defer — pre-existing P4-C01; surface to the predicate's owning slice. Relevant context for Slice B.</td></tr>
+</tbody>
+</table>
+
+<h2>Surfaced Requirements</h2>
+<p>None. No Panel C or D finding is rooted in a silent <code>requirements.md</code> gap — CR6-2's sessions registry is an already-specified forward dependency (DR6-C6 / ADR-RT-009); CR6-4 is a design tension within stated requirements (GE-N5), not a requirements silence. The shared-rule-27 triage subflow is a no-op this round.</p>
+
+<h2>Scope note</h2>
+<p>This is the <strong>first code review of Slice A specifically</strong> (per the practitioner). Project round counter is 14 (13 completed calibration rounds precede it), so the strict R2+ criterion and shared-rule-16 dual review both apply. No prior Slice A findings exist to verify — this review establishes the Slice A baseline. CR6-4, CR6-M6's sibling and CR6-M7/CR6-S1 touch files outside the <code>5593b33..HEAD</code> diff but are surfaced because the in-scope changes either created the contradiction (CR6-4) or are template-adjacent.</p>
+
+<h2>Resolution</h2>
+<p>The practitioner triaged all findings "Fix all" (CR6-4 design decision: accept MCP tool names at manifest validation). Every Important and Minor finding was fixed in this cycle; CR6-7 surfaced mid-fix under Hard Gate 6 and was fixed with practitioner authorisation. A focused post-fix verification pass (McConnell/Beck/Martin/Ramalho) on the five changed source files found <strong>no new Critical or Important defect</strong> and confirmed each new regression test fails if its fix is reverted (non-vacuous). Files touched: <code>host_adapter/claude_code.py</code>, <code>manifest.py</code>, <code>runtime.py</code>, <code>_audit_record.py</code>, the activation-tracking fixture, 4 test files, and 3 spec files (<code>runtime-substrate.md</code>, <code>rule-authoring.md</code>, <code>implementation-guide.md</code> — the spec-drift fixes). The only finding NOT actioned is the Suggestion CR6-S1 (pre-existing <code>tool_sequence.py</code> PreToolUse hard-coding), deferred to the predicate's owning slice.</p>
+
+<h2>Test results</h2>
+<p>601 tests passing (was 592 at the P7-C01b handover; +9 regression tests covering non-object/non-UTF-8 parse inputs, the malformed-timestamp stderr advisory, MCP-tool manifest events, and the CR6-7 nested-args serialisation). Ruff clean. Hard Gate 8 live smoke green on Slice A: the <code>tool-sequence</code> rule produces correct <code>pass</code>/<code>active</code> and <code>warn</code> audit records against dispatched traffic; the dispatch-smoke integration test passes.</p>
+
+<p style="margin-top: 3em; font-size: 0.85em; color: #888;">Generated 2026-05-16 by <code>/gvm-code-review</code> on Slice A (Round 14, dual-track). Experts cited: Hunt&amp;Thomas, McConnell, Ramalho, Keeling, Clements, Beck, Martin, Anderson/OWASP, Nygard, Brooks, Fowler. Findings recorded AS-FOUND (shared rule 28); practitioner triaged "Fix all"; all 7 Important + 7 Minor resolved this cycle (CR6-S1 Suggestion deferred).</p>
+
+</body>
+</html>

@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Enforcement — Architecture &amp; Operation</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.6;
+      padding: 2rem 1rem 6rem; max-width: 1480px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem;
+         color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.7; margin-bottom: 0.8rem; max-width: 680px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    .subtitle { font-size: 1.1rem; font-style: italic; color: #555; margin-bottom: 2.5rem; max-width: 680px; }
+    .date { font-size: 0.9rem; color: #888; margin-bottom: 0.2rem; }
+
+    nav.toc {
+      position: fixed; top: 2rem; left: 2rem; width: 220px; max-height: calc(100vh - 4rem);
+      overflow-y: auto; background: #fffff8; border-right: 2px solid #ddd; padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem; line-height: 1.6; z-index: 100;
+    }
+    nav.toc .toc-title { font-weight: 600; font-size: 0.75rem; text-transform: uppercase;
+      letter-spacing: 0.08em; color: #999; margin-bottom: 0.6rem; }
+    nav.toc a { color: #555; text-decoration: none; display: block; padding: 0.15rem 0; transition: color 0.15s; }
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    main { margin-left: 260px; }
+
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.86rem;
+      background: #f0f0e8; padding: 0.1rem 0.35rem; border-radius: 2px; }
+    pre { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.82rem; line-height: 1.5;
+      background: #f4f4ec; border: 1px solid #e0e0d4; border-radius: 3px; padding: 0.8rem 1rem;
+      margin: 1rem 0 1.4rem; max-width: 680px; overflow-x: auto; }
+    pre code { background: none; padding: 0; font-size: inherit; }
+
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.5;
+      width: auto; min-width: 480px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333; color: #111; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #e8e8e8; vertical-align: top; }
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+
+    figure { margin: 2rem 0 2.4rem; max-width: 1040px; }
+    figure svg { width: 100%; height: auto; display: block; }
+    figcaption { font-style: italic; font-size: 0.88rem; color: #666; margin-top: 0.5rem; max-width: 1040px; }
+
+    .summary { background: #eef1f6; border: 1px solid #c7d0de; border-radius: 4px;
+      padding: 1.2rem 1.4rem; margin: 0 0 2rem; max-width: 760px; }
+    .summary p, .summary li { max-width: none; }
+    .summary h2 { margin-top: 0; border: none; font-style: normal; font-size: 1.2rem; font-weight: 600; }
+    .note { background: #fff8f0; border-left: 3px solid #e8a850; padding: 0.8rem 1rem;
+      margin: 1.2rem 0; max-width: 680px; }
+    .note p { margin-bottom: 0.3rem; }
+    .keypoint { background: #f7f7f0; border-left: 3px solid #669; padding: 0.8rem 1rem;
+      margin: 1.2rem 0; max-width: 680px; }
+    .status { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em;
+      padding: 0.12rem 0.5rem; border-radius: 2px; vertical-align: middle; }
+    .status.live { background: #2f7d4f; color: #fff; }
+    .status.partial { background: #c98a2b; color: #fff; }
+    .status.planned { background: #ddd; color: #555; }
+
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center;
+      margin-top: 3rem; margin-bottom: 0; max-width: none; }
+
+    @media (max-width: 1200px) {
+      nav.toc { position: static; width: 100%; max-height: none; border-right: none;
+        border-bottom: 1px solid #ddd; padding: 1rem 0; margin-bottom: 2rem; }
+      main { margin-left: 0; }
+      figure, figcaption { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">June 2026 — Architecture reference</p>
+    <h1>Gate Enforcement</h1>
+    <p class="subtitle">A deterministic, fail-closed hook that turns a skill's declared rules into
+      mechanical gates at the Claude Code tool boundary &mdash; and audits every decision. Architecture and
+      operation, for maintainers.</p>
+
+    <div class="summary">
+      <h2 id="summary">Summary</h2>
+      <p>Gate-enforcement is a single Python package, <code>gvm_hooks</code>, that Claude Code runs as a
+        subprocess on every tool call and at session end. It reads per-skill rule manifests
+        (<code>SKILL.rules.toml</code>), evaluates named predicates against the canonical hook event, and
+        returns an exit code: <strong>0 allows the tool call, 1 blocks it</strong>. Every evaluation writes
+        one record to an append-only audit log.</p>
+      <p>It exists to close one failure mode: a rule written in prose &mdash; "after reading the shared
+        rules, log every cited expert" &mdash; is not a gate, because nothing stops the model from skipping
+        it. Gate-enforcement makes the rule mechanical. The design holds four positions throughout:
+        <strong>fail-closed</strong> (errors block), <strong>no silent allows</strong> (every exit is
+        audited, opt-out is explicit), <strong>deterministic</strong> (same input, same output &mdash; no
+        clock, no network, no randomness on the hot path), and <strong>host-isolated</strong> (everything
+        Claude-Code-specific lives in one adapter module).</p>
+      <p>It runs entirely on the practitioner's machine: stdlib-only Python, no daemon, no network, no
+        shared state &mdash; just files under <code>~/.claude/gvm/</code> coordinated with file locks. The
+        per-call latency budget is 200&nbsp;ms p95.</p>
+    </div>
+
+    <h2 id="what">What it is</h2>
+    <p>Claude Code exposes <em>hooks</em>: it will run an external command before a tool call
+      (<code>PreToolUse</code>), after one (<code>PostToolUse</code>), at session end (<code>Stop</code>),
+      and when the user submits a prompt (<code>UserPromptSubmit</code>). The command receives a JSON payload
+      on stdin and signals its verdict through an exit code. Gate-enforcement is that command. There is no
+      server and no long-running process: the package is invoked fresh per hook fire, does its work against
+      files on disk, and exits.</p>
+    <p>Conceptually the whole framework is one image: <strong>a stateless script invoked per hook fire, that
+      reads explicit per-skill manifests, produces an explicit per-fire audit record, and exposes
+      operator-facing CLI affordances.</strong> Each domain spec &mdash; runtime substrate, rule authoring,
+      observability, cross-skill contracts &mdash; describes one face of that single image.</p>
+    <p>The vocabulary is fixed and used the same way everywhere: a <strong>skill</strong> is a directory
+      holding <code>SKILL.md</code> and one of <code>SKILL.rules.toml</code> or <code>SKILL.no-rules</code>;
+      a <strong>rule</strong> is a named entry in a manifest; a <strong>predicate</strong> is the callable
+      logic a rule references; an <strong>audit record</strong> is one line in <code>hook-audit.jsonl</code>;
+      the <strong>registry</strong> is <code>registered-skills.json</code>.</p>
+
+    <h2 id="problem">The problem it solves</h2>
+    <p>The GVM skills are full of prose gates: numbered Hard Gates, "you MUST" clauses, shared rules. They
+      are written as if they were enforced. They are not. A large language model can read "log every expert
+      you cite" and simply not do it &mdash; no error, no trace, no regression signal. The skill behaves as
+      though the gate fired; the gate never existed. The project's name for this is the <strong>phantom
+      gate</strong>, and its structural cause is the <strong>self-enforcement gap</strong>: the same actor
+      that is supposed to obey the rule is the only thing checking it.</p>
+    <p>The danger is not a loud failure. It is a quiet success: the model produces a confident, plausible
+      result with a step silently skipped. That is the worst outcome a quality framework can have, because
+      nothing flags it. Gate-enforcement removes the actor from the checking loop. The rule is evaluated by
+      a separate process, at the tool boundary, with the verdict recorded whether the model cooperates or
+      not.</p>
+    <div class="keypoint">
+      <p>The framework was itself built under GVM, and dogfooding surfaced the failure mode in its own
+      history: a SAST step was silently skipped on early chunks of the very framework meant to prevent
+      silent skips, and a shipped self-rule turned out to be dead because its file glob never matched. Those
+      are not embarrassments to hide &mdash; they are the evidence that prose gates fail exactly as claimed,
+      and they motivate the mechanical approach.</p>
+    </div>
+    <h2 id="context">System context</h2>
+    <p>Everything runs locally. There is no network surface, no remote dependency, and no multi-user state.
+      The runtime talks to two things: Claude Code (over the hook protocol) and the file system (its only
+      store). A second actor, the practitioner, uses the same package's CLI to inspect framework state.</p>
+
+    <figure>
+      <svg viewBox="0 0 1120 540" role="img" aria-label="System context: Claude Code, the gvm-hooks runtime, the skill folder, GVM home files, and the practitioner CLI">
+        <defs>
+          <marker id="c1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .cb { stroke-width: 1.5; }
+          .ct { font-family: Palatino, Georgia, serif; font-size: 23px; fill: #111; }
+          .cs { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #555; }
+          .cm { font-family: Menlo, Consolas, monospace; font-size: 16px; fill: #222; }
+          .cl { font-family: Palatino, Georgia, serif; font-size: 17px; fill: #444; }
+          .cln { stroke: #333; stroke-width: 2; fill: none; }
+        </style>
+
+        <!-- Claude Code -->
+        <rect class="cb" x="40" y="80" width="240" height="110" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="ct" x="160" y="120" text-anchor="middle">Claude Code</text>
+        <text class="cs" x="160" y="146" text-anchor="middle">LLM agent (the host)</text>
+        <text class="cs" x="160" y="168" text-anchor="middle">fires hooks</text>
+
+        <!-- runtime -->
+        <rect class="cb" x="440" y="80" width="300" height="110" rx="6" fill="#e7f2ea" stroke="#2f7d4f"/>
+        <text class="ct" x="590" y="120" text-anchor="middle">gvm-hooks runtime</text>
+        <text class="cs" x="590" y="146" text-anchor="middle">Python 3.11+ stdlib, no daemon</text>
+        <text class="cs" x="590" y="168" text-anchor="middle">subprocess, one per hook fire</text>
+
+        <!-- skill folder -->
+        <rect class="cb" x="820" y="60" width="260" height="180" rx="6" fill="#fffdf5" stroke="#999"/>
+        <text class="ct" x="838" y="92">Skill folder</text>
+        <text class="cm" x="838" y="122">SKILL.md</text>
+        <text class="cm" x="838" y="146">SKILL.rules.toml</text>
+        <text class="cm" x="838" y="170">SKILL.no-rules</text>
+        <text class="cm" x="838" y="194">predicates/ (custom)</text>
+        <text class="cm" x="838" y="218">references/*.md</text>
+
+        <!-- GVM home -->
+        <rect class="cb" x="440" y="290" width="300" height="220" rx="6" fill="#f3f0e8" stroke="#8a7f5f"/>
+        <text class="ct" x="458" y="322">~/.claude/gvm/</text>
+        <text class="cm" x="458" y="352">config.toml</text>
+        <text class="cm" x="458" y="376">registered-skills.json</text>
+        <text class="cm" x="458" y="400">contract-registry.toml</text>
+        <text class="cm" x="458" y="424">accept-stale-overrides.json</text>
+        <text class="cm" x="458" y="448">baselines/*.json</text>
+        <text class="cm" x="458" y="472">hook-audit.jsonl(.gz)</text>
+
+        <!-- practitioner CLI -->
+        <rect class="cb" x="40" y="330" width="240" height="120" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="ct" x="160" y="368" text-anchor="middle">Practitioner</text>
+        <text class="cs" x="160" y="394" text-anchor="middle">gvm-hooks status /</text>
+        <text class="cs" x="160" y="416" text-anchor="middle">audit / drift / init</text>
+
+        <!-- connectors -->
+        <path class="cln" d="M280,120 L436,120" marker-end="url(#c1)"/>
+        <text class="cl" x="358" y="110" text-anchor="middle">hook payload (stdin JSON)</text>
+        <path class="cln" d="M436,162 L284,162" marker-end="url(#c1)"/>
+        <text class="cl" x="360" y="208" text-anchor="middle">exit code: 0 allow / 1 block</text>
+
+        <path class="cln" d="M740,118 L816,118" marker-end="url(#c1)"/>
+        <text class="cl" x="778" y="108" text-anchor="middle">loads manifest</text>
+
+        <path class="cln" d="M590,190 L590,286" marker-end="url(#c1)"/>
+        <text class="cl" x="604" y="244">read / write (flock)</text>
+
+        <path class="cln" d="M280,388 L436,388" marker-end="url(#c1)"/>
+        <text class="cl" x="358" y="378" text-anchor="middle">reads audit + state</text>
+      </svg>
+      <figcaption>Figure 1 &mdash; System context (C4 level 1). Claude Code fires a hook with a JSON payload;
+        the runtime resolves the enclosing skill folder, reads and writes coordinated files under
+        <code>~/.claude/gvm/</code>, and returns an exit code. The practitioner uses the same package's CLI
+        to inspect the audit log and framework state. No network, no daemon, no shared state.</figcaption>
+    </figure>
+
+    <h2 id="dispatch">How it intercepts a tool call</h2>
+    <p>The runtime handles four hook events. <code>PreToolUse</code> and <code>PostToolUse</code> can be
+      scoped to a specific tool (<code>PreToolUse:Read</code>, <code>PostToolUse:Write</code>);
+      <code>Stop</code> and <code>UserPromptSubmit</code> carry no tool. Per-call events run on the hot path
+      and share a 200&nbsp;ms p95 latency budget (GE-N1); <code>Stop</code> has its own, looser budget
+      because it fires once per session and accumulates the tail-checks and summary write.</p>
+    <p>Every fire runs the same eight-stage pipeline (runtime-substrate ADR-RT-002). The stages thread a
+      mutable plan that is frozen before the audit write, so each stage is testable in isolation and every
+      error has a named home. The host adapter is the only stage that knows Claude Code's field names; from
+      stage&nbsp;1 onward the rest of the system sees a portable <code>CanonicalEvent</code>.</p>
+
+    <figure>
+      <svg viewBox="0 0 1040 780" role="img" aria-label="The eight-stage dispatch pipeline from hook payload to exit code, with branch exits">
+        <defs>
+          <marker id="p1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .sb { fill: #e7f2ea; stroke: #2f7d4f; stroke-width: 1.5; }
+          .io { fill: #eef2f7; stroke: #46627d; stroke-width: 1.5; }
+          .rx0 { fill: #f2f2ee; stroke: #999; stroke-width: 1.5; }
+          .rx1 { fill: #fbeae8; stroke: #b3261e; stroke-width: 1.5; }
+          .pt { font-family: Menlo, Consolas, monospace; font-size: 18px; fill: #111; }
+          .pio { font-family: Palatino, Georgia, serif; font-size: 19px; fill: #111; }
+          .pr { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #333; }
+          .pln { stroke: #333; stroke-width: 2; fill: none; }
+        </style>
+
+        <rect class="io" x="60" y="20" width="360" height="50" rx="6"/>
+        <text class="pio" x="240" y="51" text-anchor="middle">Hook payload &mdash; stdin JSON</text>
+
+        <rect class="sb" x="60" y="92" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="127">Stage 0 · load_config()</text>
+        <rect class="sb" x="60" y="172" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="207">Stage 1 · parse (host_adapter)</text>
+        <rect class="sb" x="60" y="252" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="287">Stage 1.5 · check enabled_roots</text>
+        <rect class="sb" x="60" y="332" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="367">Stage 2 · resolve_skill</text>
+        <rect class="sb" x="60" y="412" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="447">Stage 3 · registry (+ register)</text>
+        <rect class="sb" x="60" y="492" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="527">Stage 4 · load_manifest (+ lint)</text>
+        <rect class="sb" x="60" y="572" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="607">Stage 5 · evaluate predicates</text>
+        <rect class="sb" x="60" y="652" width="360" height="58" rx="6"/>
+        <text class="pt" x="80" y="687">Stage 6 · write_audit + decide</text>
+
+        <rect class="io" x="60" y="724" width="360" height="50" rx="6"/>
+        <text class="pio" x="240" y="755" text-anchor="middle">exit 0 allow · exit 1 block</text>
+
+        <path class="pln" d="M240,70 L240,88" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,150 L240,168" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,230 L240,248" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,310 L240,328" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,390 L240,408" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,470 L240,488" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,550 L240,568" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,630 L240,648" marker-end="url(#p1)"/>
+        <path class="pln" d="M240,710 L240,722" marker-end="url(#p1)"/>
+
+        <rect class="rx0" x="620" y="249" width="400" height="64" rx="6"/>
+        <text class="pr" x="640" y="277">outside enabled_roots &rarr;</text>
+        <text class="pr" x="640" y="299">exit 0 · audited, not silent</text>
+        <path class="pln" d="M420,281 L616,281" marker-end="url(#p1)"/>
+
+        <rect class="rx1" x="620" y="329" width="400" height="64" rx="6"/>
+        <text class="pr" x="640" y="357">SKILL.no-rules &rarr; exit 0 (audited);</text>
+        <text class="pr" x="640" y="379">missing both &rarr; exit 1 BLOCK</text>
+        <path class="pln" d="M420,361 L616,361" marker-end="url(#p1)"/>
+
+        <rect class="rx1" x="620" y="489" width="400" height="64" rx="6"/>
+        <text class="pr" x="640" y="517">manifest / predicate error &rarr;</text>
+        <text class="pr" x="640" y="539">exit 1 BLOCK (fail-closed default)</text>
+        <path class="pln" d="M420,521 L616,521" marker-end="url(#p1)"/>
+
+        <rect class="rx0" x="620" y="569" width="400" height="64" rx="6"/>
+        <text class="pr" x="640" y="597">no rule matches &rarr;</text>
+        <text class="pr" x="640" y="619">exit 0 · registered-no-match (audited)</text>
+        <path class="pln" d="M420,601 L616,601" marker-end="url(#p1)"/>
+
+        <rect class="rx0" x="620" y="690" width="26" height="20" rx="3"/>
+        <text class="pr" x="654" y="706">allow (audited)</text>
+        <rect class="rx1" x="830" y="690" width="26" height="20" rx="3"/>
+        <text class="pr" x="864" y="706">block</text>
+      </svg>
+      <figcaption>Figure 2 &mdash; The eight-stage dispatch pipeline (ADR-RT-002). The spine is the
+        happy path; the right-hand boxes are the branch exits. The two exit-0 branches
+        (outside-enabled-roots, no-match) are still <em>audited</em> &mdash; recorded exits, not silent
+        allows.</figcaption>
+    </figure>
+
+    <p>The exit code is the entire interface back to Claude Code. Its mapping is deliberately small and
+      fail-closed: anything the framework cannot resolve cleanly blocks.</p>
+
+    <table>
+      <caption>Table 1 &mdash; Exit-code semantics (runtime-substrate ADR-RT-005)</caption>
+      <thead>
+        <tr><th>Situation</th><th>Exit</th><th>Effect</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Predicate passes</td><td>0</td><td>Tool call allowed.</td></tr>
+        <tr><td>Predicate fails, enforcement = <code>block</code></td><td>1</td><td>Tool call blocked.</td></tr>
+        <tr><td>Predicate fails, enforcement = <code>warn</code></td><td>0</td><td>Allowed; the failure is recorded as <code>warn</code>.</td></tr>
+        <tr><td>Predicate raises, <code>on_error = fail-closed</code> (default)</td><td>1</td><td>Blocked.</td></tr>
+        <tr><td>Predicate raises, <code>on_error = continue</code></td><td>0</td><td>Allowed; recorded as a warning.</td></tr>
+        <tr><td>Manifest error, audit corruption, lock timeout</td><td>1</td><td>Blocked &mdash; integrity errors fail closed.</td></tr>
+        <tr><td>Outside <code>enabled_roots</code>; or skill has <code>SKILL.no-rules</code></td><td>0</td><td>Allowed, but audited as an explicit out-of-scope / opt-out exit.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="rules">Rules and predicates</h2>
+    <p>A skill declares its rules in <code>SKILL.rules.toml</code>. TOML was chosen so the file is safe to
+      hand-edit in any editor without a generator (GE-N6). Each rule names the event it watches, the
+      predicate that judges it, whether a failure blocks or merely warns, and &mdash; for the audit trail
+      &mdash; the failure mode it guards against and the prose section it came from.</p>
+
+    <pre><code>schema_version = 1
+
+[[rules]]
+name           = "experts-logged-after-shared-rules-read"
+event          = "PreToolUse:Read"
+enforcement    = "block"          # or "warn"
+on_error       = "fail-closed"    # default; or "continue"
+failure_mode   = "silent-skip"
+source_section = "Hard Gate 1"
+
+  [rules.predicate]
+  type = "tool-sequence"
+    [rules.predicate.config]
+    after_tool          = "Read"
+    within_next_n_calls = 5
+    expected_command_match = { command_regex = "log-expert\\.py" }</code></pre>
+
+    <p>The predicate is the judgement. The framework ships a registry of <strong>ten built-in predicate
+      types</strong> (the original GE-7 floor was eight; <code>roster-validation</code> and
+      <code>session-presence</code> were added later). The floor is not a ceiling &mdash; a rule can set
+      <code>type = "custom:&lt;dotted.path&gt;"</code> to point at an author-supplied module, which is import-checked
+      and AST-linted (no time, no network, no randomness) before it ever runs (ADR-RA-005, ADR-RA-006).</p>
+
+    <table>
+      <caption>Table 2 &mdash; The ten built-in predicate types (<code>gvm_hooks/predicates/</code>)</caption>
+      <thead>
+        <tr><th>Type</th><th>What it checks</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>tool-sequence</code></td><td>Tool A's call is followed, within N calls, by a tool B whose args/result match the config.</td></tr>
+        <tr><td><code>side-effect</code></td><td>A file or directory changed (created, grew, hash changed) after a given tool fired.</td></tr>
+        <tr><td><code>artefact-existence</code></td><td>A named artefact &mdash; a path or glob match &mdash; exists at fire time.</td></tr>
+        <tr><td><code>content-shape</code></td><td>A file's contents (or an audit-log slice) match a regex, contain a substring, or have an expected JSON shape.</td></tr>
+        <tr><td><code>paired-file</code></td><td>A <code>.md</code> write is matched by its <code>.html</code> companion within N calls.</td></tr>
+        <tr><td><code>parallel-dispatch</code></td><td>N <code>Agent</code> invocations were dispatched within one concurrent batch (a monotonic-time window).</td></tr>
+        <tr><td><code>citation-extraction</code></td><td>Citations in a written file match the registered expert roster (no invented attributions).</td></tr>
+        <tr><td><code>triage-bypass</code></td><td>Review-finding triage passed through user confirmation before disposition (shared rule 28).</td></tr>
+        <tr><td><code>roster-validation</code></td><td>An expert-roster file is structurally well-formed against the expected format.</td></tr>
+        <tr><td><code>session-presence</code></td><td>A required record or marker is present within the current session's audit trail.</td></tr>
+      </tbody>
+    </table>
+
+    <p>At stage&nbsp;5 the runtime selects the rules whose <code>event</code> matches the fire, calls each
+      predicate's <code>evaluate(event, config)</code>, and turns the result into an outcome and an audit
+      record. The predicate sees only the portable <code>CanonicalEvent</code> and its own config &mdash; it
+      is a pure function, which is what makes the whole engine deterministic and unit-testable.</p>
+
+    <figure>
+      <svg viewBox="0 0 1140 300" role="img" aria-label="Anatomy of a rule: manifest entry to predicate to result to audit record">
+        <defs>
+          <marker id="r1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .rb { stroke-width: 1.5; }
+          .rt2 { font-family: Palatino, Georgia, serif; font-size: 20px; fill: #111; }
+          .rm { font-family: Menlo, Consolas, monospace; font-size: 16px; fill: #222; }
+          .rms { font-family: Menlo, Consolas, monospace; font-size: 16px; fill: #555; }
+          .rl { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #444; }
+          .rln { stroke: #333; stroke-width: 2; fill: none; }
+        </style>
+
+        <rect class="rb" x="30" y="40" width="300" height="210" rx="6" fill="#fffdf5" stroke="#999"/>
+        <text class="rm" x="48" y="74">[[rules]]</text>
+        <text class="rm" x="48" y="100">name = "experts-logged"</text>
+        <text class="rm" x="48" y="126">event = "PreToolUse:Read"</text>
+        <text class="rm" x="48" y="152">enforcement = "block"</text>
+        <text class="rm" x="48" y="178">[rules.predicate]</text>
+        <text class="rm" x="48" y="204">type = "tool-sequence"</text>
+        <text class="rms" x="48" y="230">SKILL.rules.toml</text>
+
+        <rect class="rb" x="360" y="95" width="230" height="110" rx="6" fill="#e7f2ea" stroke="#2f7d4f"/>
+        <text class="rt2" x="475" y="135" text-anchor="middle">Predicate</text>
+        <text class="rms" x="475" y="162" text-anchor="middle">evaluate(event, config)</text>
+        <text class="rms" x="475" y="184" text-anchor="middle">pure function</text>
+
+        <rect class="rb" x="650" y="95" width="200" height="110" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="rt2" x="750" y="135" text-anchor="middle">PredicateResult</text>
+        <text class="rms" x="750" y="162" text-anchor="middle">passed? reason,</text>
+        <text class="rms" x="750" y="184" text-anchor="middle">context</text>
+
+        <rect class="rb" x="900" y="40" width="230" height="210" rx="6" fill="#f3f0e8" stroke="#8a7f5f"/>
+        <text class="rt2" x="918" y="72">Audit record</text>
+        <text class="rms" x="918" y="100">outcome: "block"</text>
+        <text class="rms" x="918" y="122">skill_id, rule_name</text>
+        <text class="rms" x="918" y="144">event, ts, latency_ms</text>
+        <text class="rms" x="918" y="166">failure_mode</text>
+        <text class="rms" x="918" y="188">+ 10 more fields</text>
+        <text class="rms" x="918" y="222">15 fields → JSONL</text>
+
+        <path class="rln" d="M330,140 L356,140" marker-end="url(#r1)"/>
+        <text class="rl" x="343" y="128" text-anchor="middle">type</text>
+        <path class="rln" d="M590,140 L646,140" marker-end="url(#r1)"/>
+        <text class="rl" x="618" y="128" text-anchor="middle">run</text>
+        <path class="rln" d="M850,140 L896,140" marker-end="url(#r1)"/>
+        <text class="rl" x="873" y="128" text-anchor="middle">outcome</text>
+      </svg>
+      <figcaption>Figure 3 &mdash; Anatomy of one evaluation. A manifest rule names a predicate type; the
+        predicate runs as a pure function over the canonical event; its result becomes one fifteen-field
+        audit record. A <code>block</code> outcome exits 1; a <code>warn</code> outcome exits 0 but is
+        recorded all the same.</figcaption>
+    </figure>
+
+    <h2 id="audit">The audit log</h2>
+    <p>The audit log is where "no silent allow" becomes structural. The invariant (ADR-RT-011) is
+      <strong>one record per rule evaluation</strong> &mdash; and every exit, including the out-of-scope and
+      opt-out branches, writes a record too. There is no path through the runtime that decides something
+      without leaving a line. Each line is a fifteen-field JSON object appended to
+      <code>~/.claude/gvm/hook-audit.jsonl</code>: <code>v</code>, <code>ts</code>,
+      <code>monotonic_ns</code>, <code>session_id</code>, <code>skill_id</code>, <code>rule_name</code>,
+      <code>event</code>, <code>outcome</code>, <code>reason</code>, <code>context</code>,
+      <code>predicate_context</code>, <code>latency_ms</code>, <code>runtime_version</code>,
+      <code>failure_mode</code>, and <code>pass_kind</code>. The field set and the outcome enum are defined
+      once in <code>audit/outcomes.py</code> so no consumer can drift from them.</p>
+    <p>The <code>outcome</code> is drawn from a closed enum (<code>KNOWN_OUTCOMES</code>): the everyday
+      <code>pass</code>, <code>block</code>, <code>warn</code>, <code>error</code>; the scope/opt-out exits
+      <code>outside-enabled-roots</code>, <code>explicitly-no-rules</code>, <code>registered-no-match</code>;
+      the Stop-event <code>tail-check-pass</code> / <code>tail-check-fail</code>; and the cross-skill
+      <code>tail-check-not-yet-run</code> / <code>proceeding-with-stale-upstream</code>. (Later slices added
+      visibility and global-rule outcomes.) A line whose outcome is not in the enum is, by definition,
+      corruption.</p>
+    <p>Writing is concurrency-safe without a database. The writer opens the file append-only, takes an
+      exclusive <code>flock</code> (POSIX) or <code>msvcrt</code> lock (Windows) through the
+      <code>_platform</code> dispatch, re-stats the descriptor against the on-disk inode in case a rotation
+      slipped in, verifies the tail of the file is a well-formed record, appends one line, and
+      <code>fsync</code>s before releasing. At 100&nbsp;MB the file is rotated inside the same lock window
+      and a detached <code>gzip</code> compresses the archive in the background, so the hot path stays within
+      budget. A lock that cannot be taken, or a tail that does not verify, blocks &mdash; integrity failures
+      are not waved through.</p>
+
+    <h2 id="tailchecks">Tail-checks and cross-skill contracts</h2>
+    <p>Rules judge a single tool call. Some obligations are only visible at the end &mdash; "the document you
+      produced must carry author attribution," "the file must have grown." Those are <strong>tail-checks</strong>:
+      assertions in the manifest's <code>[[tail_check]]</code> blocks, evaluated once at <code>Stop</code>.
+      To judge growth, the runtime captures a <strong>baseline</strong> (line counts, file hashes) at the
+      first rule-triggering event of the session, stores it under <code>baselines/&lt;skill&gt;-&lt;session&gt;.json</code>,
+      and compares against it at <code>Stop</code>. Each tail-check writes its own record, with outcome
+      <code>tail-check-pass</code> or <code>tail-check-fail</code>.</p>
+    <p>Tail-checks are also the hinge between skills. A <strong>contract</strong> (in the hand-edited
+      <code>contract-registry.toml</code>) names a producer skill, the artefact it owns, and the consumer
+      skills that depend on it &mdash; with the contract name equal to the producer's tail-check name. The
+      <strong>consumer-block</strong> reads the producer's most-recent tail-check for that contract and
+      decides whether the consumer may run: a pass proceeds, a fail blocks, a not-yet-run is tolerated (or
+      waited on), and a failed check can be relaxed only by a single-use, time-bounded
+      <code>accept-stale</code> override.</p>
+
+    <figure>
+      <svg viewBox="0 0 1180 360" role="img" aria-label="Cross-skill contract: producer tail-check to audit to consumer gate decision">
+        <defs>
+          <marker id="x1" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .xb { stroke-width: 1.5; }
+          .xt { font-family: Palatino, Georgia, serif; font-size: 21px; fill: #111; }
+          .xs { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #555; }
+          .xm { font-family: Menlo, Consolas, monospace; font-size: 16px; }
+          .xl { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #444; }
+          .xln { stroke: #333; stroke-width: 2; fill: none; }
+        </style>
+
+        <rect class="xb" x="30" y="120" width="230" height="110" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="xt" x="145" y="160" text-anchor="middle">Producer · Stop</text>
+        <text class="xs" x="145" y="186" text-anchor="middle">runs its tail-check</text>
+
+        <rect class="xb" x="320" y="120" width="230" height="110" rx="6" fill="#fffdf5" stroke="#999"/>
+        <text class="xt" x="435" y="160" text-anchor="middle">Audit record</text>
+        <text class="xs" x="435" y="186" text-anchor="middle">tail-check-pass / -fail</text>
+
+        <rect class="xb" x="620" y="120" width="240" height="110" rx="6" fill="#e7f2ea" stroke="#2f7d4f"/>
+        <text class="xt" x="740" y="160" text-anchor="middle">Consumer gate</text>
+        <text class="xs" x="740" y="186" text-anchor="middle">evaluate()</text>
+
+        <rect class="xb" x="620" y="272" width="240" height="64" rx="6" fill="#f3f0e8" stroke="#8a7f5f"/>
+        <text class="xs" x="740" y="300" text-anchor="middle">Contract registry</text>
+        <text class="xs" x="740" y="322" text-anchor="middle">links producer/consumer</text>
+
+        <rect class="xb" x="900" y="70" width="270" height="210" rx="6" fill="#fbfbf7" stroke="#888"/>
+        <text class="xt" x="918" y="102">Decision</text>
+        <text class="xm" x="918" y="136" fill="#2f7d4f">PROCEED (pass)</text>
+        <text class="xm" x="918" y="166" fill="#b3261e">BLOCK (fail)</text>
+        <text class="xm" x="918" y="196" fill="#c98a2b">STALE-OVERRIDE</text>
+        <text class="xm" x="918" y="226" fill="#777">NOT-YET-RUN &rarr; poll</text>
+
+        <path class="xln" d="M260,175 L316,175" marker-end="url(#x1)"/>
+        <text class="xl" x="288" y="164" text-anchor="middle">records</text>
+        <path class="xln" d="M550,175 L616,175" marker-end="url(#x1)"/>
+        <text class="xl" x="583" y="164" text-anchor="middle">most-recent</text>
+        <path class="xln" d="M860,175 L896,175" marker-end="url(#x1)"/>
+        <path class="xln" d="M740,272 L740,234" marker-end="url(#x1)"/>
+        <text class="xl" x="754" y="258">resolves</text>
+      </svg>
+      <figcaption>Figure 4 &mdash; The cross-skill consumer-block. A producer's Stop tail-check records a
+        pass or fail; the contract registry links that producer to its consumers; before a consumer runs,
+        <code>evaluate()</code> reads the producer's most-recent outcome and returns one of four decisions.
+        The decision core is built and committed; the live dispatch wiring, the polling wait, and the
+        <code>accept-stale</code> CLI are the forthcoming half (see below).</figcaption>
+    </figure>
+
+    <h2 id="safety">Safety posture</h2>
+    <p>Four positions, applied consistently, are what make the framework trustworthy as a gate rather than a
+      suggestion:</p>
+    <ul>
+      <li><strong>Fail-closed by default.</strong> A predicate that raises, a manifest that won't parse, an
+        audit file that won't lock or won't verify &mdash; all block. The only exit-0 escape on error is the
+        per-rule <code>on_error = continue</code>, which the author sets deliberately.</li>
+      <li><strong>No silent allows.</strong> Every fire is audited, including the out-of-scope and opt-out
+        exits. A skill with neither a rules file nor a <code>SKILL.no-rules</code> marker is blocked, not
+        ignored, and the stderr names both fixes. A first encounter with an out-of-scope working directory
+        prints a warning rather than passing invisibly.</li>
+      <li><strong>Deterministic.</strong> Predicates are pure functions over the canonical event; an AST
+        lint forbids <code>time</code>, <code>random</code>, and network imports on the evaluation path
+        (GE-N2). The same input yields the same verdict, which is what makes the audit log meaningful as
+        evidence.</li>
+      <li><strong>Host-isolated.</strong> Every Claude-Code-specific symbol lives in
+        <code>host_adapter/claude_code.py</code>, a boundary that can be verified by grep (GE-N5). Porting to
+        another host means writing one adapter, not editing the engine.</li>
+    </ul>
+    <p>The framework holds itself to the same standard: its own repository ships a <code>SKILL.rules.toml</code>,
+      and a framework-wide <code>global.rules.toml</code> applies shared rules (activation logging, triage
+      confirmation, the phantom-gate write check, spec pairing) across every skill. The same runtime that
+      enforces other skills enforces these &mdash; self-enforcement is explicit (GE-31), not assumed.</p>
+
+    <h2 id="status">What is built versus what is forthcoming</h2>
+    <p>An honest status matters here more than usual, because the framework's whole point is that a
+      described mechanism is not a working one. The core is live and dogfooded; the cross-skill enforcement
+      is half-built by design (the decision core is committed, the live wiring is the next chunk).</p>
+
+    <table>
+      <caption>Table 3 &mdash; Component status</caption>
+      <thead>
+        <tr><th>Component</th><th>Status</th><th>Note</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Dispatch pipeline (stages 0&ndash;6)</td><td><span class="status live">Live</span></td><td>All four hook events; fail-closed exits.</td></tr>
+        <tr><td>Ten built-in predicates + custom</td><td><span class="status live">Live</span></td><td>Registry in <code>predicates/__init__.py</code>; AST lint on custom.</td></tr>
+        <tr><td>Audit writer (rotation, locking)</td><td><span class="status live">Live</span></td><td>flock + verify-tail + fsync; 100&nbsp;MB async-gzip rotation.</td></tr>
+        <tr><td>Manifest loader, registry, config</td><td><span class="status live">Live</span></td><td>Auto-register; manifest-deletion blocks.</td></tr>
+        <tr><td>Observability CLI</td><td><span class="status live">Live</span></td><td><code>status</code>, <code>audit</code>, <code>drift</code>, and scaffolds.</td></tr>
+        <tr><td>Tail-checks + baselines</td><td><span class="status live">Live</span></td><td>Stop-event assertions; per-session baseline capture.</td></tr>
+        <tr><td>Consumer-block decision core</td><td><span class="status live">Live</span></td><td>P7-C10a: <code>decide</code>, <code>evaluate</code>, override primitives.</td></tr>
+        <tr><td>Consumer-block live wiring</td><td><span class="status planned">Forthcoming</span></td><td>P7-C10b: dispatch integration, polling wait, <code>accept-stale</code> CLI.</td></tr>
+        <tr><td>Busy-producer wait extension</td><td><span class="status planned">Forthcoming</span></td><td>P7-C10c: needs a <code>producer_session_started</code> record first.</td></tr>
+        <tr><td>Some self-enforcement rules</td><td><span class="status partial">Warn-mode</span></td><td>Running in <code>warn</code> while refinements settle, by choice.</td></tr>
+        <tr><td>LLM visibility surface</td><td><span class="status partial">Gated</span></td><td>Behind an operator-confirmed <code>surface_ready</code> flag.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="cli">Operator surface</h2>
+    <p>The same package exposes a CLI for the practitioner. The hook entry point (<code>dispatch</code>) is
+      what Claude Code calls; the rest are for inspection and setup. <code>status --exit-on-error</code> is
+      the CI hook &mdash; it makes framework state visible without anyone reading the log by hand.</p>
+
+    <table>
+      <caption>Table 4 &mdash; Principal CLI subcommands (<code>gvm-hooks &lt;cmd&gt;</code>)</caption>
+      <thead>
+        <tr><th>Command</th><th>Purpose</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>status</code></td><td>Report framework health; <code>--exit-on-error</code> for CI.</td></tr>
+        <tr><td><code>audit</code></td><td>Query and summarise the audit log.</td></tr>
+        <tr><td><code>drift</code></td><td>Detect rules that have stopped firing or are degrading.</td></tr>
+        <tr><td><code>init</code> / <code>opt-out</code> / <code>enable</code></td><td>Scaffold a manifest, mark a skill opted-out, or bring it into scope.</td></tr>
+        <tr><td><code>new-rule</code></td><td>Scaffold a rule from a template.</td></tr>
+        <tr><td><code>repair-config</code> / <code>archives</code></td><td>Recover a corrupt config; list rotated audit archives.</td></tr>
+      </tbody>
+    </table>
+
+    <p>That is the whole shape: a stateless, fail-closed subprocess that reads explicit per-skill rules,
+      evaluates pure predicates at the tool boundary, records every decision, and exposes the record. It
+      turns prose gates into gates that actually hold.</p>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+  (function () {
+    const toc = document.getElementById('toc');
+    const headings = document.querySelectorAll('h2[id], h3[id]');
+    const links = [];
+    headings.forEach(function (h) {
+      const a = document.createElement('a');
+      a.href = '#' + h.id; a.textContent = h.textContent;
+      if (h.tagName === 'H3') a.classList.add('toc-h3');
+      toc.appendChild(a); links.push({ el: a, target: h });
+    });
+    function onScroll() {
+      let current = links[0];
+      for (let i = 0; i < links.length; i++) {
+        if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+      }
+      links.forEach(function (l) { l.el.classList.remove('active'); });
+      if (current) current.el.classList.add('active');
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+  </script>
+</body>
+</html>

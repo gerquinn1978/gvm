@@ -1,0 +1,11 @@
+# Project external-boundary declarations (ADR-504) — one glob pattern per line.
+# Consumed by the EBT contract lint (_ebt_contract_lint) on top of the
+# Python stack defaults (requests.*, subprocess.*, os.*, pathlib.Path.*, ...).
+#
+# gvm_hooks._platform is the framework's OS boundary module: its public
+# surface wraps fcntl/msvcrt locking and detached-subprocess spawning.
+# Mocking it in tests is boundary mocking, not internal-collaborator
+# mocking (Metz POODR Ch. 9) — e.g. test_audit_writer mocks
+# spawn_detached to keep the rotation test from forking a real
+# compressor process (R34 I-9 disposition).
+gvm_hooks._platform.spawn_detached

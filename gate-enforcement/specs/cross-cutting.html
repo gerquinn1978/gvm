@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cross-Cutting Specification — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <h1>Cross-Cutting Specification — Gate Enforcement Framework</h1>
+
+  <p><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14 · <strong>Source requirements:</strong> <code>requirements/requirements.md</code> (40 reqs: 29 Must / 8 Should / 1 Could)</p>
+
+  <p>This spec defines the technology stack, project structure, and conventions every domain spec depends on. Read this first.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="expert-panel">Expert Panel</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Expert</th>
+        <th>Work</th>
+        <th>Role in this document</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Luciano Ramalho</td>
+        <td><em>Fluent Python</em> (2nd ed., O'Reilly 2022)</td>
+        <td>Pythonic patterns; data model; type hints</td>
+      </tr>
+      <tr>
+        <td>Harry Percival &amp; Bob Gregory</td>
+        <td><em>Architecture Patterns with Python</em> (O'Reilly 2020)</td>
+        <td>Repository/service layer; domain isolation</td>
+      </tr>
+      <tr>
+        <td>Steve McConnell</td>
+        <td><em>Code Complete</em> (2nd ed., MS Press 2004)</td>
+        <td>Defensive programming; intention-revealing names</td>
+      </tr>
+      <tr>
+        <td>Robert C. Martin</td>
+        <td><em>Clean Code</em> (Prentice Hall 2008)</td>
+        <td>Function size, error handling discipline</td>
+      </tr>
+      <tr>
+        <td>Andrew Hunt &amp; David Thomas</td>
+        <td><em>The Pragmatic Programmer</em> (Addison-Wesley 2019)</td>
+        <td>DRY, no hardcoded paths/secrets</td>
+      </tr>
+      <tr>
+        <td>Michael Keeling</td>
+        <td><em>Design It!</em> (Pragmatic 2017)</td>
+        <td>ADR format</td>
+      </tr>
+      <tr>
+        <td>Kent Beck</td>
+        <td><em>Test-Driven Development: By Example</em> (Addison-Wesley 2002)</td>
+        <td>Test-first</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="1-purpose">1. Purpose</h2>
+
+  <p>Defines decisions that cut across all four domain specs (runtime-substrate, rule-authoring, observability, architecture-overview). Domain specs reference this document by section number rather than restating.</p>
+
+  <p><strong>Requirements addressed:</strong> GE-N1 (≤200ms p95), GE-N2 (deterministic), GE-N3 (no third-party deps for predicates), GE-N5 (host-adapter isolation), GE-N6 (skill-author entry point), GE-N7 (audit-log integrity), GE-N8 (corruption detection), GE-N9 (concurrent atomicity).</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="2-architecturally-significant-requirements">2. Architecturally Significant Requirements (cross-cutting)</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ASR</th>
+        <th>Source</th>
+        <th>Stimulus</th>
+        <th>Response</th>
+        <th>Architectural impact</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ASR-CC-1 Determinism</td>
+        <td>GE-N2</td>
+        <td>Predicate evaluation</td>
+        <td>Same input → same output, no clock/RNG/network</td>
+        <td>No third-party predicate deps; pure-functional predicate signature</td>
+      </tr>
+      <tr>
+        <td>ASR-CC-2 Latency</td>
+        <td>GE-N1</td>
+        <td>Hook fires before tool dispatch</td>
+        <td>Total runtime overhead ≤200ms p95 per call</td>
+        <td>Stdlib-only hot path; no heavyweight imports inside predicates</td>
+      </tr>
+      <tr>
+        <td>ASR-CC-3 Audit integrity</td>
+        <td>GE-N7, GE-N8, GE-N9</td>
+        <td>Concurrent appends to JSONL log</td>
+        <td>Atomic line-granularity writes; corruption detected on append</td>
+        <td>OS-level file-locking primitive (<code>fcntl.flock</code>); structural validation before append</td>
+      </tr>
+      <tr>
+        <td>ASR-CC-4 Host-adapter isolation</td>
+        <td>GE-N5</td>
+        <td>Future migration to non-Claude-Code host</td>
+        <td>Claude-Code-specific symbols confined to one module</td>
+        <td>Single <code>host_adapter/claude_code.py</code> module; grep-verifiable boundary</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="3-design-decisions-adrs">3. Design Decisions (ADRs)</h2>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-001">ADR-CC-001 — Language: Python 3.11+ <span class="adr-status">Accepted</span></summary>
+    <p><strong>Context:</strong> Claude Code's hook system invokes user-supplied scripts via shell. The runtime needs (a) JSONL append/read, (b) TOML parsing, (c) cross-platform file locking, (d) predicate evaluation. GE-N3 requires no third-party dependencies on the predicate path.</p>
+    <p><strong>Options considered:</strong></p>
+    <ol>
+      <li><strong>Python 3.11+</strong> — <code>tomllib</code> (stdlib, 3.11+), <code>json</code>, <code>fcntl</code>, <code>pathlib</code>. Universal on macOS/Linux dev machines. Hook script invoked as <code>python -m gvm_hooks.runtime</code>.</li>
+      <li><strong>Bash + jq</strong> — minimal install but jq is a third-party dep, predicate language would be string-only, no test framework.</li>
+      <li><strong>Go</strong> — single binary, stdlib JSON, but build/distribution adds friction; skill authors writing predicates in Go is hostile to GE-23 (custom predicates).</li>
+    </ol>
+    <p><strong>Decision:</strong> Python 3.11+. <code>tomllib</code> lands in 3.11 stdlib so manifest parsing requires zero dependencies. Practitioners writing custom predicates use the same language they already use to author skills.</p>
+    <p><strong>Consequences:</strong> Sets the floor at Python 3.11 — older Python users must upgrade. <code>pyproject.toml</code> declares <code>requires-python = ">=3.11"</code>. CI runs against 3.11, 3.12, 3.13.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-002">ADR-CC-002 — Manifest format: TOML <span class="adr-status">Accepted</span></summary>
+    <p><strong>Context:</strong> Three requirements jointly constrain the format:</p>
+    <ul>
+      <li><strong>GE-17</strong> — parseable with Python stdlib only; hand-editable; git-diff readable.</li>
+      <li><strong>GE-N3</strong> — no third-party dependencies on the predicate (load) path.</li>
+      <li><strong>GE-N6</strong> — skill authors edit manifests by hand without a generator. This is the deciding criterion among formats that survive GE-17 + GE-N3.</li>
+    </ul>
+    <p><strong>Options considered:</strong></p>
+    <ol>
+      <li><strong>TOML</strong> — stdlib <code>tomllib</code> (3.11+), comments survive in source, trailing commas tolerated, native arrays + nested tables for predicate config, line-oriented git diffs. Established hand-edited config format in Python (<code>pyproject.toml</code>) and Rust (<code>Cargo.toml</code>) — skill authors already know it.</li>
+      <li><strong>JSON</strong> — stdlib but no comments; trailing-comma errors hostile to hand-editing; <code>"event": "PreToolUse:Read"</code> syntax becomes a sea of quotes and braces under predicate config nesting. Fails GE-N6 even though it passes GE-17 + GE-N3.</li>
+      <li><strong>ConfigParser (INI)</strong> — stdlib but too flat. <code>tool_sequence</code> predicate needs a list of tool names plus a temporal-ordering config; INI sections don't nest natively. Fails GE-N6 on structural fit.</li>
+      <li><strong>YAML</strong> — <code>pyyaml</code> is third-party (violates GE-N3); whitespace-sensitive errors confuse hand-editors.</li>
+    </ol>
+    <p><strong>Decision:</strong> TOML. Manifest filename: <code>SKILL.rules.toml</code> at the skill root.</p>
+    <p><strong>Consequences:</strong> Schema enforced by hand-rolled validator (no Pydantic — GE-N3). Parse errors must surface line numbers (<code>tomllib</code> raises <code>TOMLDecodeError</code> with positions). <code>tomllib</code> is read-only in 3.11 stdlib — manifests cannot be programmatically mutated by the runtime without adding <code>tomli-w</code> (third-party, dev-time only). Accepted: manifests are authored by hand, not generated.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-003">ADR-CC-003 — Audit log format: append-only JSONL at <code>~/.claude/gvm/hook-audit.jsonl</code> <span class="adr-status">Accepted</span></summary>
+    <p><strong>Context:</strong> GE-N7/N8/N9 require integrity-checked, atomically-appended audit records. GE-13 requires Stop hook to query audit state. GE-24..27 require post-hoc analysis.</p>
+    <p><strong>Options considered:</strong></p>
+    <ol>
+      <li><strong>JSONL</strong> — one record per line, line-oriented locking, <code>tail</code>/<code>grep</code> friendly, stdlib <code>json</code> for read/write.</li>
+      <li><strong>SQLite</strong> — query power but binary file (hostile to git/grep), additional file-locking semantics, overkill for append+scan workload.</li>
+      <li><strong>CSV</strong> — fragile under nested structure (predicate context).</li>
+    </ol>
+    <p><strong>Decision:</strong> JSONL at <code>~/.claude/gvm/hook-audit.jsonl</code>. Each line: a single JSON object terminated by <code>\n</code>. Schema defined in <code>observability.md</code> §4.</p>
+    <p><strong>Consequences:</strong> Concurrent writes need OS-level locking (ADR-CC-004). Corruption detection means inspecting the last byte of the file before append (must be <code>\n</code> or file empty). Log rotation is OOS for v1.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-004">ADR-CC-004 — Concurrency primitive: platform-conditional stdlib locking <span class="adr-status">Accepted</span></summary>
+    <p><strong>Context:</strong> GE-N9 requires line-granularity atomicity under concurrent writers (two terminals, parallel subagents). POSIX <code>O_APPEND</code> alone does not guarantee atomicity for writes &gt;PIPE_BUF (4096 bytes). Practitioners run macOS, Linux, AND Windows; all three must be supported (no <code>fcntl</code> on Windows).</p>
+    <p><strong>Options considered:</strong></p>
+    <ol>
+      <li><strong>Platform-conditional stdlib (<code>fcntl.flock</code> on POSIX, <code>msvcrt.locking</code> on Windows)</strong> — both are stdlib; both provide exclusive locks. Wrapped behind a <code>_platform</code> module so callers see one helper.</li>
+      <li><strong>Per-record lockfile</strong> — separate <code>.lock</code> file with <code>O_CREAT|O_EXCL</code>. Cross-platform but adds inode churn and stale-lock recovery complexity.</li>
+      <li><strong><code>O_APPEND</code> only</strong> — relies on writes ≤PIPE_BUF. Predicate context can exceed 4096 bytes; insufficient.</li>
+      <li><strong>Third-party <code>portalocker</code></strong> — clean cross-platform API but violates GE-N3 (no third-party deps).</li>
+    </ol>
+    <p><strong>Decision:</strong> Option 1. New module <code>gvm_hooks/_platform.py</code> exposes a four-function surface plus a <code>Cancellable</code> protocol. Each function dispatches on <code>sys.platform</code> at import time (not per call — branch decided once). All four use stdlib only.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Kind</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>Cancellable</code></td>
+          <td>Protocol</td>
+          <td>Single method <code>cancel()</code> returning <code>None</code>; returned by <code>set_timeout</code> so callers can abort a pending callback.</td>
+        </tr>
+        <tr>
+          <td><code>acquire_exclusive_lock</code></td>
+          <td>function</td>
+          <td>Takes an open file descriptor; blocks until the exclusive lock is held; raises <code>TimeoutError</code> once the platform-specific poll deadline elapses.</td>
+        </tr>
+        <tr>
+          <td><code>release_lock</code></td>
+          <td>function</td>
+          <td>Takes a file descriptor; releases the previously-acquired exclusive lock.</td>
+        </tr>
+        <tr>
+          <td><code>set_timeout</code></td>
+          <td>function</td>
+          <td>Takes a duration (seconds) and a zero-arg callback; schedules the callback on a background timer and returns a <code>Cancellable</code>.</td>
+        </tr>
+        <tr>
+          <td><code>spawn_detached</code></td>
+          <td>function</td>
+          <td>Takes an argv list; spawns a fully detached child process with stdio redirected to the null device.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p><strong>POSIX implementation (DR3-C13 — non-blocking + poll, NOT signal-interrupt):</strong></p>
+    <p>Why not <code>signal.alarm</code> / <code>signal.setitimer</code>: PEP 475 (Python 3.5+) makes most blocking syscalls auto-retry on EINTR. On Linux, <code>fcntl.flock</code> is among the retried calls — a <code>SIGALRM</code> interrupt does NOT actually return control to the caller; the kernel retries the lock acquisition transparently. The <code>setitimer</code> callback fires in the signal handler but the main thread stays blocked in <code>flock</code> until the lock holder releases. Solution: use non-blocking lock acquisition plus a poll loop, same shape as the Windows path.</p>
+    <p>Contract for the POSIX path (implementation lives in <code>gvm_hooks/_platform.py</code>):</p>
+    <ul>
+      <li><code>acquire_exclusive_lock</code> calls <code>fcntl.flock</code> in non-blocking exclusive mode inside a poll loop. On <code>BlockingIOError</code>, it sleeps for a short interval and retries until a monotonic deadline elapses, at which point it raises <code>TimeoutError</code>. The poll-deadline and poll-interval values are module-level constants defined in <code>_platform.py</code>; they are not magic numbers in the spec.</li>
+      <li><code>release_lock</code> calls <code>fcntl.flock</code> with the unlock flag.</li>
+      <li><code>set_timeout</code> wraps a daemon <code>threading.Timer</code> in a small adapter exposing <code>cancel()</code>; the timer cancels the polling loop indirectly by letting the deadline check raise <code>TimeoutError</code>, never by interrupting a blocking syscall.</li>
+      <li><code>spawn_detached</code> invokes <code>subprocess.Popen</code> with <code>start_new_session=True</code>, <code>close_fds=True</code>, and all three stdio streams redirected to the null device.</li>
+    </ul>
+    <p><strong>Windows implementation:</strong></p>
+    <p>Contract for the Windows path (implementation lives in <code>gvm_hooks/_platform.py</code>):</p>
+    <ul>
+      <li><code>acquire_exclusive_lock</code> uses <code>msvcrt</code>'s non-blocking byte-range lock variant over a fixed range starting at offset 0. Range length, safety margin, poll deadline, and poll interval are named constants in <code>_platform.py</code>; the lock-range length is twice the rotation threshold (per DR6-IM-DUAL-25, giving substantial headroom over <code>AUDIT_ROTATE_THRESHOLD_BYTES</code> defined in observability ADR-OB-005). Before acquiring, the function checks that the current file size is below the lock range minus the safety margin; if not, it raises <code>AuditLockError</code> naming the rotation threshold — this invariant catches a misconfigured or missing rotation step (without it, appends past the lock range would silently lose the concurrency guarantee). The non-blocking-mode constant name + integer value live in <code>_platform.py</code> (DR7-D-06 — no spec-level code; the implementation file is the canonical source).</li>
+      <li><code>release_lock</code> seeks to offset 0 and calls <code>msvcrt.locking</code> with the unlock flag over the same range.</li>
+      <li><code>set_timeout</code> matches the POSIX shape: daemon <code>threading.Timer</code> with a <code>cancel()</code> adapter.</li>
+      <li><code>spawn_detached</code> invokes <code>subprocess.Popen</code> with the Windows-only <code>creationflags</code> combining <code>DETACHED_PROCESS</code> and <code>CREATE_NEW_PROCESS_GROUP</code>, plus <code>close_fds=True</code> and stdio redirected to the null device. The <code>creationflags</code> kwarg is Windows-only — passing it on POSIX raises <code>TypeError</code>, which is why the dispatch happens at import time.</li>
+    </ul>
+    <p><strong>Why the Windows lock path polls.</strong> <code>msvcrt.locking</code> in blocking mode blocks for up to 10 seconds with internal C-level retry, NOT interruptible by <code>threading.Timer</code> (the Timer callback runs in a separate thread but the main thread is blocked in the C call). Polling the non-blocking variant plus sleep gives us cooperative timeout. The same <code>set_timeout</code>/<code>Cancellable</code> API still works on top because the runtime's outer retry logic in ADR-RT-007 sits above <code>acquire_exclusive_lock</code>.</p>
+    <p><strong>Consequences:</strong> Three-OS support (macOS, Linux, Windows). CI matrix expands accordingly. Network-mounted home directories (NFS on POSIX, SMB on Windows) remain unsupported: advisory locks degrade silently in both. Document this as a known limitation and add a startup check that refuses to run if <code>~/.claude</code> is detected as a network mount (planned v1 check).</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-005">ADR-CC-005 — Project structure <span class="adr-status">Accepted</span></summary>
+    <p><strong>Decision:</strong></p>
+    <pre><code>gvm-hooks/                        # repo root
+├── pyproject.toml                # python&gt;=3.11, no runtime deps
+├── src/gvm_hooks/
+│   ├── __init__.py
+│   ├── runtime.py                # entry: hook invocation
+│   ├── manifest.py               # TOML load + schema validation
+│   ├── predicates/               # predicate library
+│   │   ├── __init__.py
+│   │   ├── tool_sequence.py
+│   │   ├── side_effect.py
+│   │   ├── artefact_existence.py
+│   │   ├── content_shape.py
+│   │   ├── parallel_dispatch.py
+│   │   ├── paired_file.py
+│   │   ├── citation_extraction.py
+│   │   └── triage_bypass.py
+│   ├── audit/                    # JSONL writer + reader
+│   │   ├── writer.py             # atomic append, integrity check
+│   │   └── query.py              # exit-assertion API
+│   ├── host_adapter/             # ALL Claude-Code-specific symbols
+│   │   └── claude_code.py        # hook payload parsing, registration
+│   ├── observability/
+│   │   ├── drift.py
+│   │   └── cli.py
+│   └── cross_skill/
+│       └── discovery.py          # SKILL.rules.toml enumeration
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── stress/                   # GE-N9 concurrent-write tests
+└── SKILL.rules.toml              # framework's own manifest (self-enforcement)</code></pre>
+    <p><strong>Consequences:</strong> <code>host_adapter/claude_code.py</code> is the ONLY module that imports or references Claude-Code hook payload field names. GE-N5 fit criterion is grep-verifiable: <code>grep -rn "tool_use_id\|hook_event_name" src/gvm_hooks/ | grep -v host_adapter/</code> MUST return zero matches.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-006">ADR-CC-006 — Error model <span class="adr-status">Accepted</span></summary>
+    <p><strong>Decision:</strong> Seven exception classes, all in <code>gvm_hooks.errors</code>:</p>
+    <p><strong>Complete error hierarchy (single source of truth for <code>errors.py</code>):</strong></p>
+    <ul>
+      <li><code>GvmError(Exception)</code> — base class for all framework errors. Never raised directly; subclasses only.</li>
+      <li><code>ManifestError(GvmError)</code> — parse failure, schema violation, unknown predicate type. Surfaced at manifest load time, not at hook fire. Carries <code>path</code>, <code>line</code>, <code>column</code> from <code>tomllib</code>.</li>
+      <li><code>ConfigError(ManifestError)</code> — raised by a predicate's <code>validate_config(config)</code> when a rule's predicate-config block is malformed (wrong type, missing required key, value out of range). Subclass of <code>ManifestError</code> so the stage-4 caller's existing <code>except ManifestError</code> catches it cleanly. Carries <code>rule_name</code>, <code>predicate_type</code>, <code>field_name</code>, <code>reason</code>. Per DR3-I9 / PB-06-BLIND.</li>
+      <li><code>EnforcementError(GvmError)</code> — predicate evaluation failure or rule violation. Carries <code>rule_name</code>, <code>event</code>, <code>context_snapshot</code>. Behaviour at hook fire: fail-closed by default (block tool); per-rule <code>on_error = "continue"</code> opt-in surfaces a warning and proceeds.</li>
+      <li><code>AuditCorruptError(GvmError)</code> — <code>verify_tail()</code> (ADR-RT-006) detected an invalid audit-log tail (wrong byte, malformed JSON, wrong shape, unknown outcome). Carries <code>audit_path</code>, <code>failing_check</code> ∈ {<code>last-byte-not-newline</code>, <code>not-parseable-json</code>, <code>missing-required-field</code>, <code>unknown-outcome</code>}. Triggers fail-closed BLOCK + stderr surface.</li>
+      <li><code>AuditLockError(GvmError)</code> — 5× retry exhausted on the audit-write lock (ADR-RT-007). Carries <code>audit_path</code>, <code>retries_attempted</code>. Triggers fail-closed BLOCK + stderr.</li>
+      <li><code>RegistryCorruptError(GvmError)</code> — <code>registered-skills.json</code> is malformed or has duplicate skill_id (ADR-RT-009). Carries <code>registry_path</code>, <code>failing_check</code>. Triggers fail-closed BLOCK.</li>
+      <li><code>PromotionBlockedError(ManifestError)</code> — raised at manifest-load stage 4 when a rule's <code>enforcement = "block"</code> follows a previously-recorded <code>"warn"</code> for the same <code>(skill_id, rule_name)</code> pair AND <code>~/.claude/gvm/config.toml</code>'s <code>[visibility].surface_ready</code> is not <code>true</code> (runtime-substrate ADR-RT-017 / GE-34). Subclass of <code>ManifestError</code> so the stage-4 caller's existing <code>except ManifestError</code> catches it cleanly (same pattern as <code>ConfigError</code>). Carries <code>rule_name</code>, <code>skill_id</code>, <code>prior_enforcement</code> (<code>"warn"</code>), <code>proposed_enforcement</code> (<code>"block"</code>), <code>manifest_path</code>. Triggers fail-closed BLOCK + stderr surface naming the offending rule and the CLI remediation command (<code>gvm-hooks visibility confirm-ready</code>).</li>
+    </ul>
+    <p>Predicates themselves do NOT raise. They return a <code>PredicateResult</code> value (canonical definition: cross-cutting §4.3 — 4 fields: <code>passed</code>, <code>reason</code>, <code>context</code>, <code>pass_kind</code>). The runtime translates <code>passed=False</code> into either block-or-warn per the rule's <code>enforcement</code> field.</p>
+    <p><strong>Consequences:</strong> Per Clean Code Ch. 7 — no swallowed errors. Per Code Complete Ch. 8 — fail at startup (manifest load) if anything is wrong; fail-closed at runtime.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-007">ADR-CC-007 — Testing approach: pytest + TDD <span class="adr-status">Accepted</span></summary>
+    <p><strong>Decision:</strong> <code>pytest</code> (the only dev-time third-party dependency, declared in <code>pyproject.toml [project.optional-dependencies] dev</code>). Tests organised by Phase-Chunk: <code>tests/unit/test_&lt;module&gt;.py</code>, <code>tests/integration/test_&lt;phase&gt;.py</code>, <code>tests/stress/test_concurrent_writes.py</code> for the GE-N9 stress test.</p>
+    <p>Per Beck and Percival — write the failing test before the implementation. Per Metz — test the public API of each module, mock at boundaries (<code>fcntl</code>, file system) only when the test would otherwise be too slow or non-deterministic.</p>
+    <p><strong>Consequences:</strong> Predicate library is the easiest TDD target (pure functions). Hook integration needs subprocess-level integration tests against a fake hook payload (fixture in <code>tests/fixtures/</code>). GE-N1 (≤200ms p95) is verified by a benchmark test under <code>tests/stress/</code>.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-008">ADR-CC-008 — Naming and conventions <span class="adr-status">Accepted</span></summary>
+    <p><strong>Decision:</strong></p>
+    <ul>
+      <li><strong>Modules:</strong> snake_case, singular (<code>predicate.py</code> not <code>predicates.py</code> — but the directory is plural).</li>
+      <li><strong>Predicate types:</strong> snake_case in TOML (<code>tool-sequence</code> becomes <code>tool_sequence</code> module). Manifest type strings use kebab-case for hand-editability.</li>
+      <li><strong>Rule IDs:</strong> the rule's <code>name</code> field in TOML is free text but must be unique within a skill. The runtime composes a global ID as <code>{skill_id}/{rule_name}</code>.</li>
+      <li><strong>Skill ID:</strong> the directory name of the skill (resolves OQ-3). Discovered by <code>cross_skill/discovery.py</code> walking up from each <code>SKILL.rules.toml</code> to its containing directory.</li>
+    </ul>
+  </details>
+
+  <details class="adr" open>
+    <summary id="ADR-CC-009">ADR-CC-009 — Methodology ADR citations (ADR-MH-*) <span class="adr-status">Accepted</span></summary>
+    <p><strong>Context:</strong> Build handovers carry exemption markers (e.g. <code>TDD-1 exempted: &lt;reason&gt; (ADR-MH-04)</code>, <code>Hard Gate 8 exempted: ...</code>) that cite ADRs of the form <code>ADR-MH-NN</code>. These are <strong>methodology ADRs</strong> — they live in the GVM build skill (<code>gvm-build/SKILL.md</code>), not in this project's <code>specs/</code> tree. The MH prefix means "Methodology Helper" and namespaces them away from project-local ADRs (<code>ADR-CC-*</code>, <code>ADR-RT-*</code>, <code>ADR-RA-*</code>, <code>ADR-OB-*</code>, <code>ADR-CS-*</code>).</p>
+    <p><strong>Decision:</strong> Authorities for the most-cited methodology ADRs:</p>
+    <table>
+      <thead>
+        <tr><th>ADR</th><th>Subject</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>ADR-MH-02</td><td>Wrapper-as-SUT exemption (TDD-2 mock-budget)</td><td><code>gvm-build/SKILL.md</code> § TDD-2</td></tr>
+        <tr><td>ADR-MH-03</td><td><code>.cross-chunk-seams</code> severity escalation (TDD-2)</td><td><code>gvm-build/SKILL.md</code> § TDD-2</td></tr>
+        <tr><td>ADR-MH-04</td><td>Pure-internal-helper exemption (TDD-1 + Hard Gate 8)</td><td><code>gvm-build/SKILL.md</code> §§ Hard Gates 5 + 8</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Consequences:</strong> A reviewer who cannot find <code>ADR-MH-04</code> by grepping <code>specs/</code> should consult <code>gvm-build/SKILL.md</code>. This ADR exists so the citation chain in handovers does not look broken. New methodology ADR citations should be added to the table above when first used.</p>
+  </details>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="4-data-contracts">4. Data Contracts (cross-cutting)</h2>
+
+  <h3>4.1 Manifest type (parsed from <code>SKILL.rules.toml</code>)</h3>
+
+  <p>Three frozen value types defined in <code>gvm_hooks.manifest</code>. Constructed by the TOML loader; consumed by the runtime dispatcher and predicate library.</p>
+
+  <p><strong><code>RuleManifest</code></strong> — top-level parsed manifest.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>skill_id</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Derived from the manifest's containing directory.</td>
+      </tr>
+      <tr>
+        <td><code>schema_version</code></td>
+        <td>integer</td>
+        <td>no</td>
+        <td>Currently <code>1</code>.</td>
+      </tr>
+      <tr>
+        <td><code>rules</code></td>
+        <td>tuple of <code>Rule</code></td>
+        <td>no</td>
+        <td>Rules declared by the skill.</td>
+      </tr>
+      <tr>
+        <td><code>tail_checks</code></td>
+        <td>tuple of <code>TailCheckSpec</code></td>
+        <td>yes (default empty)</td>
+        <td>Tail-check assertions consumed by <code>tail_check.run_all</code> at Stop. <strong><code>TailCheckSpec</code> is defined canonically in <code>cross-skill-contracts.md §5.1</code></strong> — fields and semantics live there (shared rule 29).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>Rule</code></strong> — one declared rule.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>name</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Unique within the manifest.</td>
+      </tr>
+      <tr>
+        <td><code>event</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Hook event the rule binds to (e.g. <code>PreToolUse:Read</code>, <code>Stop</code>).</td>
+      </tr>
+      <tr>
+        <td><code>predicate</code></td>
+        <td><code>PredicateSpec</code></td>
+        <td>no</td>
+        <td>Predicate type plus its config.</td>
+      </tr>
+      <tr>
+        <td><code>enforcement</code></td>
+        <td>enum {<code>block</code>, <code>warn</code>}</td>
+        <td>no</td>
+        <td>What the runtime does when the predicate fails.</td>
+      </tr>
+      <tr>
+        <td><code>on_error</code></td>
+        <td>enum {<code>fail-closed</code>, <code>continue</code>}</td>
+        <td>yes (default <code>fail-closed</code>)</td>
+        <td>Behaviour when the predicate itself raises.</td>
+      </tr>
+      <tr>
+        <td><code>failure_mode</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Methodology failure classification (<code>silent-skip</code>, <code>schema-discipline</code>, <code>triage-bypass</code>, <code>protocol-drift</code>, <code>attribution-loss</code>, <code>contract-drift</code>, <code>coverage-gap</code>, <code>other</code>). Carried into <code>AuditRecord.failure_mode</code> at stage 6 for audit-trail grouping. Per GE-15 + rule-authoring ADR-RA-001. DR7-CF-8.</td>
+      </tr>
+      <tr>
+        <td><code>gated_artefact_or_tool</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Names the artefact or tool this rule gates (e.g. <code>shared-rules.md</code>, <code>Bash</code>, <code>*</code>). Surfaced verbatim in <code>AuditRecord.context.gated_artefact_or_tool</code> at stage 6 (NOT a top-level audit field — it lives inside <code>context</code> to avoid bloating the schema). Per GE-15. DR7-CF-8.</td>
+      </tr>
+      <tr>
+        <td><code>description</code></td>
+        <td>string</td>
+        <td>yes</td>
+        <td>Surfaced in stderr when the rule blocks/warns.</td>
+      </tr>
+      <tr>
+        <td><code>source_section</code></td>
+        <td>string</td>
+        <td>yes</td>
+        <td>Pre-commit-hook traceability tag — normalised section name correlating the rule to its rule-bearing-file source per rule-authoring ADR-RA-001.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>PredicateSpec</code></strong> — predicate identity and configuration.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>type</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>One of GE-7's eight built-in predicate types, or <code>custom:&lt;dotted.path&gt;</code>.</td>
+      </tr>
+      <tr>
+        <td><code>config</code></td>
+        <td>mapping (string → any)</td>
+        <td>no</td>
+        <td>Predicate-type-specific config; validated by the predicate module's <code>validate_config</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 Audit record (one JSON object per line)</h3>
+
+  <p><strong>Canonical schema lives in <code>observability.md</code> §5.1 (15 fields).</strong> Per shared rule 29, every consumer reads observability §5.1 directly; this section does NOT restate the schema. Any change to the audit-record shape must be made in observability §5.1 first; cross-cutting just points at it.</p>
+
+  <h3 id="4-3">4.3 PredicateResult — canonical type (single source of truth)</h3>
+
+  <p>Frozen value type returned by every predicate. Defined in <code>gvm_hooks._types</code> (re-exported from <code>gvm_hooks.predicates</code>). Every other spec MUST reference this section rather than restating field names or counts (shared rule 29).</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>passed</code></td>
+        <td>boolean</td>
+        <td>no</td>
+        <td><code>True</code> iff the predicate's contract is satisfied.</td>
+      </tr>
+      <tr>
+        <td><code>reason</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Human-readable reason; required even on pass, to support drift analysis.</td>
+      </tr>
+      <tr>
+        <td><code>context</code></td>
+        <td>mapping (string → any)</td>
+        <td>yes (default empty)</td>
+        <td>Predicate-specific evidence captured for the audit record. <strong>Bounded to 4 KB</strong> (per ADR-OB-001 truncation rule); large evidence is summarised.</td>
+      </tr>
+      <tr>
+        <td><code>pass_kind</code></td>
+        <td>enum {<code>active</code>, <code>vacuous</code>}</td>
+        <td>yes (default <code>active</code> when <code>passed=True</code>; ignored when <code>passed=False</code>)</td>
+        <td>GE-25 distinction. <code>active</code> = predicate's precondition fired and the agent satisfied it. <code>vacuous</code> = no precondition matched (e.g., a tool-sequence predicate against an event whose tool isn't in the window). Surfaced in the end-of-run summary as "active passes" vs "pass-throughs" (ADR-OB-004 step 4).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 id="4-4">4.4 <code>KNOWN_OUTCOMES</code> — canonical audit-record outcome enum (single source of truth)</h3>
+
+  <p>The canonical immutable set lives in <code>gvm_hooks.audit.outcomes</code> (module name <code>KNOWN_OUTCOMES</code>). Every consumer of the audit <code>outcome</code> field MUST import this set rather than re-declaring values:</p>
+
+  <ul>
+    <li><code>audit.writer.verify_tail</code> step 7 (integrity check)</li>
+    <li><code>observability</code> ADR-OB-001 schema validator</li>
+    <li><code>runtime.dispatch</code> stage 6 (record construction)</li>
+    <li><code>audit.query.iter_records</code> (filter validation)</li>
+    <li><code>drift.py</code> (degrading / stopped-firing computation)</li>
+    <li><code>status.py</code> (totals counters)</li>
+  </ul>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Outcome value</th>
+        <th>Source</th>
+        <th>Meaning</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>pass</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Rule selected; predicate passed.</td>
+      </tr>
+      <tr>
+        <td><code>block</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Rule selected; predicate failed and enforcement = block.</td>
+      </tr>
+      <tr>
+        <td><code>warn</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Rule selected; predicate failed and enforcement = warn.</td>
+      </tr>
+      <tr>
+        <td><code>error</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Any error path (manifest, predicate, registry, audit, lock, config).</td>
+      </tr>
+      <tr>
+        <td><code>outside-enabled-roots</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Stage 1.5 short-circuit.</td>
+      </tr>
+      <tr>
+        <td><code>explicitly-no-rules</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Stage 2 <code>SKILL.no-rules</code> marker.</td>
+      </tr>
+      <tr>
+        <td><code>registered-no-match</code></td>
+        <td>runtime-substrate ADR-RT-011</td>
+        <td>Stage 5: no rule matched the event.</td>
+      </tr>
+      <tr>
+        <td><code>tail-check-pass</code></td>
+        <td>cross-skill-contracts ADR-CS-006</td>
+        <td>Stop fire; tail-check assertion passed.</td>
+      </tr>
+      <tr>
+        <td><code>tail-check-fail</code></td>
+        <td>cross-skill-contracts ADR-CS-006</td>
+        <td>Stop fire; tail-check assertion failed.</td>
+      </tr>
+      <tr>
+        <td><code>tail-check-not-yet-run</code></td>
+        <td>cross-skill-contracts ADR-CS-006</td>
+        <td>Consumer fired before producer had run any tail-check.</td>
+      </tr>
+      <tr>
+        <td><code>proceeding-with-stale-upstream</code></td>
+        <td>cross-skill-contracts ADR-CS-006</td>
+        <td>Consumer ran with <code>accept-stale</code> override consumed.</td>
+      </tr>
+      <tr>
+        <td><code>producer-session-started</code></td>
+        <td>cross-skill-contracts ADR-CS-007</td>
+        <td>First hook fire of a producing skill's session — busy-producer liveness signal (GE-36). Informational; exit 0; never blocks the fire.</td>
+      </tr>
+      <tr>
+        <td><code>visibility-emitted</code></td>
+        <td>observability ADR-OB-006 + runtime-substrate ADR-RT-016</td>
+        <td><code>UserPromptSubmit</code> fire; <code>gvm-hooks visibility emit</code> surfaced ≥1 recent <code>warn</code>/<code>block</code>/<code>error</code> record to the LLM via <code>additionalContext</code>. R10 SP-C2 fix — preserves the ADR-RT-011 "one audit record per fire" invariant for reserved event kinds.</td>
+      </tr>
+      <tr>
+        <td><code>visibility-empty</code></td>
+        <td>observability ADR-OB-006 + runtime-substrate ADR-RT-016</td>
+        <td><code>UserPromptSubmit</code> fire; lookback window contained no in-scope records; no <code>additionalContext</code> injected. R10 SP-C2 fix.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Rule:</strong> any spec extending the enum (e.g., a future Domain 5 adding new outcomes) MUST update this set in cross-cutting.md §4.4. The extending ADR cross-references this section and lists its additions; downstream consumers automatically pick them up.</p>
+
+  <p><strong>Wire format:</strong> every value is the kebab-case JSON string written to the audit log's <code>outcome</code> field verbatim. Underscored variants in JSON keys (e.g., <code>outside_enabled_roots</code> in <code>status --json</code> totals) are JSON key normalisations of these wire values; the conversion is <code>value.replace("-", "_")</code>.</p>
+
+  <h3 id="4-5">4.5 <code>~/.claude/gvm/config.toml</code> schema — <code>[visibility]</code> table (LLM-actor visibility surface)</h3>
+
+  <p>The <code>[visibility]</code> table configures the LLM-actor visibility surface (GE-33 + GE-34). The table is OPTIONAL; absent keys fall back to the defaults stated below. Loader contract lives in <code>gvm_hooks/config.py</code>; this section is the schema.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Key</th>
+        <th>Type</th>
+        <th>Default</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>lookback_duration</code></td>
+        <td>string (duration grammar)</td>
+        <td><code>"1h"</code></td>
+        <td>Time window for the visibility hook's audit-log scan. Grammar: see <strong>Canonical duration grammar</strong> subsection below in this same §4.5 (R11 SP-R11-B3 fix — prior in-row reference to "observability §5.3" was the dangling pointer the MP-3 fix was meant to eliminate; §5.3 is the <code>status --json</code> output schema, not the grammar definition). Values exceeding 7 days SHOULD be rejected at load time (the visibility surface is a short-term feedback loop, not a long-term audit query).</td>
+      </tr>
+      <tr>
+        <td><code>surface_ready</code></td>
+        <td>boolean</td>
+        <td><code>false</code></td>
+        <td>Practitioner-confirmed flag declaring that the LLM-visibility hook is wired and operational for the active host. ONLY <code>gvm-hooks visibility confirm-ready</code> (observability §5.5) MAY set this to <code>true</code>; any other path (manual edit, scripted write) is functionally honoured but represents a discipline gap — the framework's manifest-load guard (runtime-substrate ADR-RT-017) reads the value verbatim and trusts it. The contract is enforced socially via the CLI; the field's defect class (silent-true) is documented as a known authoring hazard.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Loader behaviour:</strong></p>
+
+  <ul>
+    <li>Absent <code>[visibility]</code> table → both keys take their defaults (<code>lookback_duration="1h"</code>, <code>surface_ready=false</code>).</li>
+    <li>Absent individual key → that key takes its default; the other key is honoured.</li>
+    <li>Malformed <code>lookback_duration</code> (does not match the <strong>canonical duration grammar</strong> declared below) → loader raises <code>ConfigError</code> at startup; the manifest-load path exits 1 with a stderr message naming the offending key (per ADR-RT-005 fail-closed posture).</li>
+    <li><code>surface_ready</code> set to a non-boolean (e.g. <code>"true"</code> quoted as a string) → same <code>ConfigError</code> treatment.</li>
+  </ul>
+
+  <p><strong>Canonical duration grammar (DRY — single source of truth, R10 MP-3 fix):</strong> <code>&lt;int&gt;(s|m|h|d)</code> where the integer part is a positive integer (<code>[1-9]\d*</code> — no leading zero, no decimal, no negative, no zero) and the unit suffix is one of <code>s</code> (seconds), <code>m</code> (minutes), <code>h</code> (hours), <code>d</code> (days). Examples: <code>30s</code>, <code>30m</code>, <code>24h</code>, <code>7d</code>. Rejected: <code>0h</code> (zero quantity), <code>1.5h</code> (decimal), <code>30 m</code> (whitespace), <code>30M</code> (uppercase), <code>1h30m</code> (compound), <code>infinity</code>. Consumers MUST cite this section rather than other locations: prior cross-references to "observability §5.3" or "ADR-OB-004 <code>--since DUR</code> row" are dangling pointers (§5.3 defines the <code>status --json</code> output schema; the ADR-OB-004 row uses the grammar but does not define it). Canonical grammar lives here.</p>
+
+  <p><strong><code>config.write</code> contract (R10 MP-4 fix):</strong> the runtime needs to write <code>[visibility].surface_ready = true</code> from the <code>gvm-hooks visibility confirm-ready</code> CLI (observability §5.5). Per ADR-CC-002, <code>tomllib</code> is read-only in stdlib; programmatic mutation requires either (a) a third-party writer (<code>tomli-w</code>) or (b) structured string assembly. The framework's existing <code>gvm-hooks enable</code> precedent uses structured string assembly via <code>_atomic.atomic_write_bytes</code> (P9-C03) — read the existing file, parse with <code>tomllib</code>, mutate in memory, serialise back as a TOML string, write atomically. <strong>Decision (binding for the <code>[visibility]</code> table writes — and for any future runtime config-mutation CLI):</strong> use the established <code>_atomic.atomic_write_bytes</code> pattern; do NOT add <code>tomli-w</code> as a runtime dependency (cross-cutting ADR-CC-001 zero-runtime-deps constraint). The writer module is <code>gvm_hooks/config.py::write_config_keys(keys: Mapping[str, Any], section: str) -> None</code>; the implementation owns: (1) read + parse existing config via <code>tomllib</code>; (2) apply key mutations under the named <code>[section]</code>; (3) re-serialise full document as TOML string via structured assembly (table headers preserved, key ordering preserved within sections, comments dropped — acknowledged limitation); (4) atomic write via <code>atomic_write_bytes(config_path, body, mode=0o600)</code>. Atomicity: temp-file write + <code>os.rename</code> (POSIX atomic). Locking: NOT under <code>flock</code> — config writes are operator-initiated, single-process, infrequent (one write per <code>confirm-ready</code> invocation); two concurrent operators is not a use case (Reinertsen flow). Error surface: <code>ConfigError</code> on parse/serialise failure; <code>OSError</code> on filesystem failure (both propagate to the CLI handler, which surfaces stderr + exit 1). The "drop comments" limitation is acceptable for now — users hand-edit comments back if needed; future v2 could adopt <code>tomlkit</code> (a comment-preserving third-party parser) as a dev-time dep if comment preservation becomes load-bearing.</p>
+
+  <p><strong>Consequences:</strong></p>
+
+  <ul>
+    <li>The <code>[visibility]</code> table is the single source of truth for visibility-hook configuration. Observability ADR-OB-006 references this section; runtime-substrate ADR-RT-017 reads <code>surface_ready</code> from this table.</li>
+    <li>The canonical duration grammar in this section replaces all prior dangling cross-references in observability §5.3 / ADR-OB-004 (R10 MP-3 fix).</li>
+    <li>The <code>config.write</code> contract in this section is the single source of truth for runtime config mutation; future config-writing CLIs (e.g. <code>gvm-hooks set &lt;key&gt; &lt;value&gt;</code>) extend the same <code>write_config_keys</code> API rather than introducing parallel write paths.</li>
+    <li>Adding future visibility configuration (e.g. lookback override per host, sentinel-tag override) extends this table per the same loader contract.</li>
+  </ul>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="5-integration-points">5. Integration Points</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Boundary</th>
+        <th>Direction</th>
+        <th>Contract</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Claude Code hooks → runtime</td>
+        <td>inbound</td>
+        <td>Hook payload JSON on stdin; exit code controls block/allow</td>
+      </tr>
+      <tr>
+        <td>runtime → audit log</td>
+        <td>outbound</td>
+        <td>JSONL append via <code>audit.writer</code></td>
+      </tr>
+      <tr>
+        <td>runtime → predicates</td>
+        <td>inbound (function call)</td>
+        <td><code>PredicateResult</code></td>
+      </tr>
+      <tr>
+        <td>skill author → manifest</td>
+        <td>authoring</td>
+        <td>TOML file at skill root</td>
+      </tr>
+      <tr>
+        <td>observability CLI → audit log</td>
+        <td>inbound (read)</td>
+        <td>Stream-parse JSONL</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="6-error-handling">6. Error Handling &amp; Edge Cases</h2>
+
+  <ul>
+    <li><strong>Skill folder with no <code>SKILL.rules.toml</code> AND no <code>SKILL.no-rules</code> marker:</strong> runtime exits 1 BLOCK; stderr names both CLI fixes (<code>gvm_hooks init</code> or <code>gvm_hooks opt-out</code>). Per ADR-RT-008b — implicit opt-in by absence-of-file is forbidden. See runtime-substrate spec §3 ADR-RT-008b for the full state table.</li>
+    <li><strong>Malformed manifest:</strong> runtime exits 1 with full <code>tomllib</code> error to stderr. Hook is BLOCKED (manifest error is a programmer error, not a runtime drift).</li>
+    <li><strong>Predicate raises:</strong> caught by runtime; treated as <code>EnforcementError</code>. Per-rule <code>on_error</code> decides block vs continue.</li>
+    <li><strong>Audit log corrupt:</strong> GE-N8 — refuse append, surface to user, BLOCK the tool call (fail-closed; the audit is load-bearing for GE-13 exit assertions).</li>
+    <li><strong>Audit log lock contention:</strong> retry up to 5× with 10ms backoff; then BLOCK with explicit error. (Should never happen in practice; safety net.)</li>
+    <li><strong>Audit dir missing:</strong> create <code>~/.claude/gvm/</code> with mode 0700 on first write. Log creation at info level.</li>
+  </ul>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="7-testing-strategy">7. Testing Strategy</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Concern</th>
+        <th>Test class</th>
+        <th>Tests reference</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Manifest load + schema</td>
+        <td>unit</td>
+        <td>TC-GE-14-*, TC-GE-15-*, TC-GE-17-*</td>
+      </tr>
+      <tr>
+        <td>Predicate library (each type)</td>
+        <td>unit</td>
+        <td>TC-GE-7-*, TC-GE-8-*</td>
+      </tr>
+      <tr>
+        <td>Hook payload parsing</td>
+        <td>unit (host_adapter)</td>
+        <td>TC-GE-N5-*</td>
+      </tr>
+      <tr>
+        <td>Fail-closed end-to-end</td>
+        <td>integration</td>
+        <td>TC-GE-4-*, TC-GE-5-*</td>
+      </tr>
+      <tr>
+        <td>Concurrent-write atomicity</td>
+        <td>stress</td>
+        <td>TC-GE-N9-01</td>
+      </tr>
+      <tr>
+        <td>Latency</td>
+        <td>benchmark</td>
+        <td>TC-GE-N1-*</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2 id="changelog">Changelog</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Change</th>
+        <th>Rationale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>R11 confirmation re-review fix applied (SP-R11-B3 Important).</strong> §4.5 <code>lookback_duration</code> key-table row's "Grammar" cell still pointed at "observability §5.3" even though the §4.5 canonical-grammar subsection 10 lines below explicitly labels that pointer as dangling — the MP-3 fix missed this self-referential row. <strong>Fix:</strong> row now points to the canonical-grammar subsection below in the same §4.5. Paired HTML sibling updated.</td>
+        <td>R11 design review (2026-05-24) — Panel B isolated the residual dangling pointer that R10's MP-3 fix did not catch. The cross-spec fix-propagation pattern recurred at a within-section site, motivating the BC-4 promotion in this round.</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>R10 design-review fixes applied (Critical + Important + Minor — "Fix all").</strong> (1) ADR-CC-006 hierarchy extended with <strong><code>PromotionBlockedError(ManifestError)</code></strong> — closes MP-2 (3-panel-confirmed Critical: error class was named in ADR-RT-017 + wiring matrix but missing from the canonical hierarchy). (2) §4.5 extended with <strong>Canonical duration grammar</strong> subsection — closes MP-3 (2-panel-confirmed Important: <code>&lt;int&gt;(s|m|h|d)</code> was cross-referenced as "observability §5.3" but §5.3 is the <code>status --json</code> output shape; grammar now lives canonically here). (3) §4.5 extended with <strong><code>config.write</code> contract</strong> — closes MP-4 (2-panel-confirmed Important: the <code>confirm-ready</code> CLI needs to write <code>surface_ready=true</code> but <code>tomllib</code> is read-only; the spec was silent on the write strategy). Decision: structured string assembly + <code>_atomic.atomic_write_bytes</code>, no <code>tomli-w</code> runtime dep. New module function: <code>gvm_hooks/config.py::write_config_keys(keys, section)</code>.</td>
+        <td>R10 design review surfaced 2 Critical + 11 Important + 14 Minor findings across 4 panels; user disposition "Fix all". Fixes landed in this round before calibration update.</td>
+      </tr>
+      <tr>
+        <td>2026-05-24</td>
+        <td><strong>§4.5 added — <code>[visibility]</code> table in <code>~/.claude/gvm/config.toml</code>: <code>lookback_duration</code> (default <code>1h</code>) + <code>surface_ready</code> (default <code>false</code>).</strong> The table is the single source of truth for LLM-actor visibility configuration; observability ADR-OB-006 and runtime-substrate ADR-RT-017 reference this section. Paired HTML sibling updated.</td>
+        <td>GE-33 + GE-34 promoted to <code>requirements.md</code> on 2026-05-24. The config keys named in those requirements need a canonical home in the cross-cutting config schema, not buried in observability or runtime specs (Hunt &amp; Thomas: single source of truth).</td>
+      </tr>
+      <tr>
+        <td>2026-05-14</td>
+        <td>Initial draft</td>
+        <td>Resolves OQ-1, OQ-2 from requirements; sets stack and conventions for all domain specs</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+</body>
+</html>

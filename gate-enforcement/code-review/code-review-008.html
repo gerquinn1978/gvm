@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review #008 (R16)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  h3 { font-weight: 500; margin-top: 1.5em; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #2e7d32; background: #f0f8f0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #2e7d32; }
+  .verdict-text { font-size: 1.1em; font-weight: 500; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  td.severity-min { color: #506050; }
+  td.severity-sug { color: #607080; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  .meta-finding { background: #fff8e7; border-left: 4px solid #b07c00; padding: 0.8em 1em; margin: 1em 0; }
+  .gvm-attribution { text-align: center; font-style: italic; font-size: 0.85em; color: #888; margin-top: 4em; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #008 (R16)</h1>
+<p class="subtitle">Phase-level review of <strong>P4-C07</strong> (citation-extraction predicate, Slice B) + <strong>P4-C07b</strong> (manifest stage-4 predicate validation). Eighth code review overall.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-22 &nbsp; | &nbsp; <strong>Type:</strong> code &nbsp; | &nbsp; <strong>Round:</strong> 16 &nbsp; | &nbsp; <strong>Criterion:</strong> strict (R2+) &nbsp; | &nbsp; <strong>Scope:</strong> P4-C07 + P4-C07b &nbsp; | &nbsp; <strong>Range:</strong> <code>0c701b6^..d5c5766</code></p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span></p>
+  <p class="verdict-text">Merge</p>
+  <p>Zero Critical. One Important (cross-panel-confirmed by Panels A and C) and five Minor findings — all six resolved this cycle on practitioner "Fix all" disposition. <strong>545/545 unit tests passing</strong> (one new test added for the Panel B coverage gap, +1 over the post-build baseline of 544). Ruff clean. Each chunk underwent its own 3-pass intra-chunk independent review loop at build time (both converging at 0 Critical/0 Important); this phase-level review is the orthogonal-defect-class sweep across both chunks together.</p>
+</div>
+
+<h2>Panels &amp; Method</h2>
+<p>Five defect-class panels, orthogonally partitioned (Basili — non-overlapping scanning mandates). Sonnet panel agents, two passes each (systematic + cross-reference). Expert assignments: Hunt &amp; Thomas, McConnell, Python stack (A); Fairbanks, Clements, Beck, Metz (B); Fagan, McConnell, Martin, Beck, Bach &amp; Bolton (C); Brooks, Fowler (D); honesty-triad heuristics (E).</p>
+
+<p><strong>Single-pass dispatch rationale (shared rule 16 nuance):</strong> The dual-review mandate (calibrated + blind reviewers) is structured to correct bias build-up in long calibrated review streams. P4-C07 and P4-C07b each underwent 3 intra-chunk independent review loops at build time (4 separate fresh-context sonnet dispatches across the two chunks). The orthogonal-panel coverage at this phase-level review provides the cross-checks; the recent intra-chunk independent passes provided bias correction. No separate blind track was dispatched.</p>
+
+<p><strong>Capture-recapture:</strong> R2+ strict criterion applied; capture-recapture is an R1-only instrument and is not reported.</p>
+
+<table>
+<thead><tr><th>Panel</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A — References &amp; Dependencies</td><td>0</td><td>1</td><td>1</td></tr>
+<tr><td>B — Contracts &amp; Interfaces</td><td>0</td><td>0</td><td>1</td></tr>
+<tr><td>C — Logic &amp; Completeness</td><td>0</td><td>1*</td><td>0</td></tr>
+<tr><td>D — Naming &amp; Spec Compliance</td><td>0</td><td>0</td><td>3</td></tr>
+<tr><td>E — Stub Detection</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td><strong>Total unique (post-dedup)</strong></td><td><strong>0</strong></td><td><strong>1</strong></td><td><strong>5</strong></td></tr>
+</tbody>
+</table>
+<p style="font-size:0.88em;color:#555;">*Panel A and Panel C independently surfaced the same partial-import defect in <code>_load_resolver_modules</code>. Per skill rule 5 multi-panel confirmation, severity stays Important and the issue is treated as cross-panel-validated.</p>
+
+<h2>Cross-cutting themes</h2>
+
+<div class="meta-finding">
+<p><strong>Cross-tree-import contract drift risk.</strong> Two of the six findings (R16-1 and R16-6) trace to the ADR-402 cross-tree-import pattern shared by <code>citation_extraction.py</code> and <code>roster_validation.py</code>. The pattern is load-bearing but its sibling implementations have small divergences (field names, import ordering) that accumulate as risk. The P35-C02 forward-note now carries a recommendation to normalise the field name; the import-ordering fix in this round documents the sys.modules-retention contract inline. A future chunk that adds a third cross-tree adapter should explicitly consult both siblings for symmetry.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Build-time review converged each chunk individually; phase-level review caught what intra-chunk loops could not see.</strong> Both P4-C07 and P4-C07b converged at 0 Critical / 0 Important in their build-time loops. R16's phase-level review nonetheless surfaced one Important — the partial-import ordering issue — because the defect only becomes visible when reviewing the predicate in the context of the sibling <code>roster_validation.py</code>. Intra-chunk loops review a chunk's diff in isolation; phase-level review is structurally needed for cross-chunk contract drift.</p>
+</div>
+
+<h2>Critical findings</h2>
+<p>None.</p>
+
+<h2>Important findings (1 — resolved this cycle)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Panel</th><th>File:Line</th><th>Issue</th><th>Disposition</th></tr></thead>
+<tbody>
+<tr><td class="severity-imp">R16-1</td><td>A + C</td><td><code>src/gvm_hooks/predicates/citation_extraction.py:485–508</code></td><td><code>_load_resolver_modules</code> imported <code>_citation_resolver</code> then <code>_roster_parser</code> sequentially inside one <code>try</code>. On second-import failure, the resolver persisted in <code>sys.modules</code> under a bare name while <code>sys.path</code> was cleaned up — silent state leak. Functionally safe today (cache miss path re-imports correctly) but the ordering assumption was undocumented and load-bearing for any future addition of a third cross-tree module.</td><td><strong>Fixed</strong> — reversed import order (parser first, since it is the prerequisite for <code>_load_roster_index</code>), captured both modules into local variables before the cache write, documented the sys.modules-retention contract inline. The <code>added</code> flag re-entrancy assumption (Panel A Minor) is now annotated alongside.</td></tr>
+</tbody>
+</table>
+
+<h2>Minor findings (5 — all resolved this cycle)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Panel</th><th>File:Line</th><th>Issue</th><th>Disposition</th></tr></thead>
+<tbody>
+<tr><td class="severity-min">R16-2</td><td>A</td><td><code>citation_extraction.py:490–491</code></td><td><code>added = resolved not in sys.path</code> race assumption undocumented; diverges from sibling <code>roster_validation._load_validate_file</code> without comment.</td><td><strong>Fixed</strong> — inline comment now documents synchronous-runtime assumption and sibling-pattern symmetry (folded into R16-1 fix).</td></tr>
+<tr><td class="severity-min">R16-3</td><td>B</td><td><code>tests/unit/test_manifest.py:300–311</code></td><td>Manifest-load path now calls every registered predicate's <code>validate_config</code>, but <code>test_manifest.py</code> only exercised that wrap for <code>tool-sequence</code>. A future change to <code>citation_extraction.validate_config</code>'s exception format could silently break the wrap with no test catching it.</td><td><strong>Fixed</strong> — added <code>test_load_manifest_surfaces_citation_extraction_validate_config_failure</code> driving an invalid <code>citation-extraction</code> config through <code>load_manifest</code> and asserting on the wrapped <code>ManifestError</code> message.</td></tr>
+<tr><td class="severity-min">R16-4</td><td>D</td><td><code>specs/rule-authoring.md:645</code></td><td>Spec §7 error-message text said <code>"(known: 8 built-ins or 'custom:&lt;path&gt;')"</code>; implementation produces <code>"registered types: [&lt;sorted REGISTRY keys&gt;]"</code>. Brooks: one concept, one name.</td><td><strong>Fixed</strong> — spec amended to match the implementation's dynamic-list form, with a forward note for the <code>custom:&lt;path&gt;</code> case landing in P5-C03.</td></tr>
+<tr><td class="severity-min">R16-5</td><td>D</td><td><code>build/handovers/P4-C07.md</code> Surfaced Requirements</td><td>SR-1/SR-2/SR-3 marked "open — awaiting triage" but the GE-18 changelog records same-day promotion (commit <code>298e0a3</code>). Stale on delivery.</td><td><strong>Fixed</strong> — handover updated to "closed — promoted to GE-18 acceptance criteria on 2026-05-22" with cross-references to the changelog row and TC-GE-18-04/06 test cases.</td></tr>
+<tr><td class="severity-min">R16-6</td><td>D</td><td><code>citation_extraction.py</code> vs <code>roster_validation.py</code></td><td>Sibling field-name asymmetry: <code>resolver_scripts_dir</code> (P4-C07) vs <code>roster_scripts_dir</code> (P35-C01). Same concept (ADR-402 cross-tree scripts directory), two names. Out of P4-C07 scope but a maintenance trap.</td><td><strong>Forward-noted</strong> — <code>specs/forward-notes.md</code> § "roster-validation cleanup" now carries a normalisation recommendation (option 1: adopt <code>resolver_scripts_dir</code> everywhere) for the gate-enforcement clean-up chunk that touches <code>roster_validation.py</code>. Naming note: an earlier draft incorrectly labelled this "P35-C02" (which is a chunk in the gvm plugin project, not gate-enforcement); corrected by user.</td></tr>
+</tbody>
+</table>
+
+<h2>Panel E — Stub Detection</h2>
+<p>Zero stubs detected across all five reviewed files. Project has no <code>STUBS.md</code> registry (honesty-triad not adopted). Panel E heuristics scanned for placeholder bodies masquerading as production code; all functions, methods, and constants in scope have substantive bodies. Test fixtures (<code>_event</code>, <code>_bash_record</code>, <code>_roster_file</code>, etc.) and the deliberate <code>SimpleNamespace</code> test substitute in <code>test_manifest.py</code> are correctly disqualified as test infrastructure.</p>
+
+<h2>Surfaced Requirements</h2>
+<p>None at this review. All R16 findings were code-quality / contract-discipline items, not requirement gaps. The three SRs from the P4-C07 build (resolver_scripts_dir, ${captured}=canonical, tail-window semantics) were already promoted to GE-18 acceptance criteria during the build session (commit <code>298e0a3</code>); R16-5 fixed the stale handover record of that promotion.</p>
+
+<h2>EBT phase-4 acknowledgement</h2>
+<p>Panel B emitted no EBT contract/collaboration violations (<code>kind="rainsberger"</code>, <code>kind="metz"</code>, or <code>kind="mock-budget"</code>). The monkeypatch substitution in <code>test_load_manifest_wraps_positional_config_error_with_fallback_labels</code> patches a registry entry (the public contract boundary between manifest loading and predicates), not an internal class — Metz wrapper-as-SUT exemption applies; no EBT-LINT-API violation surfaced.</p>
+
+<h2>Per-panel detail</h2>
+
+<h3>Panel A — References &amp; Dependencies</h3>
+<p>Verified: alphabetical REGISTRY insertion (artefact-existence &lt; citation-extraction &lt; roster-validation &lt; tool-sequence); no circular import (predicates → manifest is one-directional); <code>_ROSTER_SCRIPTS_DIR</code> in test file resolves to a real directory; <code>iter_records</code> signature matches; cross-tree module return-tuple order matches consumption order. Findings: R16-1 (partial-import sys.modules retention, Important), R16-2 (added-flag documentation, Minor).</p>
+
+<h3>Panel B — Contracts &amp; Interfaces</h3>
+<p>Verified: all <code>PredicateResult</code> constructions satisfy the <code>__post_init__</code> invariant (passed=True ⇒ pass_kind ∈ {active, vacuous}; passed=False ⇒ pass_kind=None); <code>evaluate</code> + <code>validate_config</code> signatures match the structural <code>Predicate</code> protocol; <code>ConfigError → ManifestError</code> wrap preserves <code>from exc</code> chain; <code>MappingProxyType(dict(config))</code> passed to <code>validate_config</code> is read-only-compatible across all four registered predicates; all three <code>Resolution.outcome</code> literals are handled in <code>evaluate</code>. Finding: R16-3 (manifest-load test-coverage gap for citation-extraction, Minor).</p>
+
+<h3>Panel C — Logic &amp; Completeness</h3>
+<p>Verified: every <code>evaluate</code> exit path returns or raises a typed value (no implicit None); <code>_resolve_source_paths</code> three-branch mutual exclusivity enforced upstream; <code>_load_roster_index</code> mtime read after FileNotFoundError check; <code>_window_has_log_call</code> short-circuit non-matches use <code>continue</code> not <code>return False</code> (mid-window malformed records do not mask later valid ones); <code>_validate_predicate</code> ordering correct (type-must-be-string before REGISTRY lookup); window-slice math <code>records[-window:]</code> with <code>len(records) &lt;= window</code> branch is correct at both edges. TDD-3 realistic-fixture mandate satisfied by <code>test_evaluate_citation_name_with_regex_metacharacters</code> covering Parsing-domain edge shapes. Finding: R16-1 (import ordering — same as Panel A; Important, cross-panel-confirmed).</p>
+
+<h3>Panel D — Naming &amp; Spec Compliance</h3>
+<p>Verified: <code>resolver_scripts_dir</code>, <code>${captured}</code>, <code>allowed_expert_roster_path</code>, <code>expected_log_command_match.command_regex</code>, <code>within_next_n_calls</code> all named identically across spec §4.7, GE-18, TC-GE-18-*, implementation, and tests; <code>_PREDICATE_REGISTRY</code> module-private alias used consistently in manifest.py; ADR-RT-008 AST-lint compliance confirmed (citation_extraction.py imports only <code>re</code>, <code>sys</code>, <code>pathlib</code>, <code>collections.abc</code>, <code>typing</code>, <code>gvm_hooks</code>); ADR-CC-006 ConfigError contract honoured; Hard Gate 8 exemption wording matches canonical form in both handovers. Findings: R16-4 (spec §7 error wording, Minor); R16-5 (stale handover SR status, Minor); R16-6 (sibling field-name asymmetry, Minor).</p>
+
+<h3>Panel E — Stub Detection</h3>
+<p>Zero findings. See Panel E section above.</p>
+
+<h2>Calibration</h2>
+<p>Calibration row appended to <code>reviews/calibration.md</code> per the CAL-PROCEDURE: round 16 entry recording 0 Critical, 1 Important, 5 Minor, all resolved, single-pass dispatch (rationale documented). No new build-checks promoted this round (R16 surfaced no recurring pattern not already covered by BC-1 / BC-2 / BC-3).</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+
+</body>
+</html>

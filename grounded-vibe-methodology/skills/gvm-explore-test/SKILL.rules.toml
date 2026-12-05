@@ -1,0 +1,52 @@
+schema_version = 1
+description = "Attestation rules for /gvm-explore-test (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge charter quality, defect severity, GWT clause quality, or HTML-escape correctness (those stay with the LLM / the practitioner per ADR-205). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 1 — "CHARTER VALIDATED BEFORE THE SESSION STARTS." Attests a
+# charter file EXISTS at Stop (must_exist = true) — not that its four ET-2
+# fields, schema_version, session_id, or runner actually validated correctly
+# (that is `_charter.load(path)`'s CharterError semantics, a judgement call
+# with no post-hoc artefact trace). Existence is the mechanical floor.
+[[rules]]
+name = "explore-test-charter-exists"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test/explore-NNN.charter.yml (charter exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 1 attestation: at Stop, a test/explore-*.charter.yml file must exist. Verifies a charter was written; does not judge whether _charter.load(path) actually validated the four ET-2 fields, schema_version, session_id, or runner."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "test/explore-*.charter.yml"
+must_exist = true
+
+# Hard Gate 2 — "PAIRED MD + HTML BEFORE DEBRIEF FINALISED." Attests the
+# pairing actually happened (every test/explore-NNN.md Write followed by the
+# matching .html Write within the window) — not that the HTML faithfully
+# renders the MD, and not Hard Gates 3/4/5 (defect-without-repro re-filing,
+# severity-is-the-practitioner's-call, HTML-escaping), which have no
+# artefact trace and stay judgement-only even though this rule (together
+# with the one above) clears the whole "Hard Gates" section per the
+# scanner's section-level matching.
+[[rules]]
+name = "explore-test-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test/explore-NNN.md <-> test/explore-NNN.html"
+source_section = "Hard Gates"
+description = "Hard Gate 2 attestation: every Write to test/explore-*.md must be followed by a Write to the matching test/explore-*.html within 20 Writes. Verifies MD-then-HTML pairing happened before debrief was announced closed; does not judge whether the HTML faithfully renders the MD or whether html.escape() was actually applied to every field."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "test/explore-*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20

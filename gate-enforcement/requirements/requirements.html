@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gate Enforcement Framework — Requirements</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+
+<h1>Gate Enforcement Framework — Requirements</h1>
+
+<p><em>May 2026 — Living Document</em></p>
+
+<p>Requirements for the GVM gate-enforcement framework: a hook-based runtime that mechanically enforces every GVM Hard Gate, mechanically-enforceable shared rule, and other mechanical methodology contract across all skill invocations, removing rule compliance from the LLM agent's discretion.</p>
+
+<p>Traceability: every in-scope requirement carries <code>[impact-deliverable: D-N]</code> linking to the upstream impact-map at <code>gate-enforcement/impact-map.md</code>.</p>
+
+<h2>Expert Panel</h2>
+
+<table>
+<thead>
+<tr>
+<th>Expert</th>
+<th>Work</th>
+<th>Role in This Document</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Karl Wiegers</td>
+<td><em>Software Requirements</em> (3rd ed.)</td>
+<td>Requirement classification, MoSCoW prioritisation, ambiguity elimination</td>
+</tr>
+<tr>
+<td>Gause & Weinberg</td>
+<td><em>Exploring Requirements</em></td>
+<td>Context-free questioning, assumption surfacing, naming-ambiguity probes</td>
+</tr>
+<tr>
+<td>Jeff Patton</td>
+<td><em>User Story Mapping</em></td>
+<td>Workflow decomposition for the skill-author journey</td>
+</tr>
+<tr>
+<td>Alan Cooper</td>
+<td><em>About Face</em> (4th ed.)</td>
+<td>Persona discipline (one human practitioner; the LLM agent is a runtime actor, not a persona)</td>
+</tr>
+<tr>
+<td>Clayton Christensen</td>
+<td><em>Competing Against Luck</em></td>
+<td>Job statement framing the methodology-discipline gap</td>
+</tr>
+<tr>
+<td>Bob Moesta</td>
+<td><em>Demand-Side Sales 101</em></td>
+<td>Four forces of progress (push/pull/anxiety/habit) clarifying motivation</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Purpose & Vision</h2>
+
+<p>Rules written as prose in <code>shared-rules.md</code> do not reliably constrain LLM agent behaviour. The motivating evidence is direct: in a heavy work session on 2026-05-13 the agent invoked <code>/gvm-doc-write</code> and <code>/gvm-doc-review</code> repeatedly, cited 10+ named experts in prose, and called the canonical activation-logging helper zero times. Shared rule 1 — the very first rule — was silently skipped despite being in context. The activation log captured roughly 1–3% of actual skill activity, and three different schema-discipline failures appeared across skills.</p>
+
+<p>The diagnosis: rules embedded in a workflow's primary artefact production get followed (calibration.md is a workflow output, so it gets written); rules that are side-effects on top of the primary workflow get skipped (logging is a side-effect, so it gets dropped). The agent's attention is on producing the artefact, not on the audit trail. Sharper prose is not a fix — the prose was already in context.</p>
+
+<p>The framework is the substrate that closes this gap. It mechanically enforces every GVM Hard Gate, mechanically-enforceable shared rule, and other mechanical methodology contract at the agent's tool-use boundary, removing rule compliance from the agent's discretion. The vision is methodology-on-itself: GVM building the enforcement layer GVM needs, with the same architecture later applicable to any autonomous AI agent system the practitioner builds.</p>
+
+<h2>Target User</h2>
+
+<p><strong>Gerard</strong> — GVM creator. Maintains 15+ GVM skills and 28 shared rules.</p>
+
+<ul>
+<li><em>End goal:</em> ship methodology that delivers on its claims.</li>
+<li><em>Experience goal:</em> stop second-guessing whether the agent followed rule N.</li>
+<li><em>Life goal:</em> be the kind of practitioner whose published work survives independent verification.</li>
+<li><em>Key frustration (concrete, recent):</em> during one session, wrote ~10 expert citations into prose and called the canonical logging helper zero times — the very rule the methodology relies on most.</li>
+<li><em>Context:</em> methodology is open-source; users include Gerard plus future adopters.</li>
+</ul>
+
+<p>The framework has a second runtime actor — the LLM agent itself (per impact-map A-1) — but that is not a Cooper persona. It is a runtime entity with non-human needs: low-latency hook dispatch, deterministic failure semantics, no spurious blocking. Its needs are captured in the Non-Functional Requirements section, not in the persona.</p>
+
+<h2>Job Statement</h2>
+
+<p><strong>Job (Christensen):</strong> When I write or maintain a GVM skill that contains mechanically-enforceable contracts, I want those contracts enforced at the agent's tool-use boundary by the runtime, so I can stop relying on the LLM's prose discipline and trust the methodology delivers what it claims.</p>
+
+<p><strong>Four forces (Moesta):</strong></p>
+
+<ul>
+<li><em>Push:</em> the methodology-as-written / methodology-as-executed gap is now visible enough to be embarrassing. Downstream work has stalled because the activation log behind it captured ~1–3% of real activity.</li>
+<li><em>Pull:</em> AgentSpec (ICSE 2026), DSPy Assertions, and SOCpilot demonstrate the (event, predicate, enforcement) substrate works. Claude Code already provides PreToolUse, PostToolUse, and Stop hooks.</li>
+<li><em>Anxiety:</em> the framework becomes ceremony that slows skill authorship rather than enforcing it; or it locks the methodology to one agent host.</li>
+<li><em>Habit:</em> writing prose rules in <code>shared-rules.md</code> and trusting the agent. This is the habit the framework displaces.</li>
+</ul>
+
+<p>The job's emotional dimension — confidence that the methodology survives scrutiny — drives more decisions than the functional dimension (mechanical enforcement). A framework that mechanically enforces but produces an audit trail no third party can verify still fails the emotional job.</p>
+
+<h2>Functional Domains</h2>
+
+<p>(placeholder — to be written)</p>
+
+<h3>Domain 1: Runtime Substrate</h3>
+
+<p>The runtime substrate is the execution layer at the agent's tool-use boundary. It loads per-skill rule manifests, dispatches hooks at the configured events (PreToolUse, PostToolUse, Stop), evaluates predicates, applies enforcement actions, and produces an audit trail of what fired. This domain covers D-1 (hook runtime), D-2 (predicate library), and D-3 (end-of-skill consistency verifier).</p>
+
+<p><strong>GE-1 (Must) [impact-deliverable: D-1]:</strong> the system shall provide a hook runtime that intercepts agent tool-use at three event classes — <code>PreToolUse</code> (before a tool call), <code>PostToolUse</code> (after a tool call), and <code>Stop</code> (skill completion) — using Claude Code's hook substrate.</p>
+
+<p><strong>GE-2 (Must) [impact-deliverable: D-1]:</strong> at skill entry, the runtime shall load the skill's companion rule manifest (per D-5) and resolve every rule into an executable <code>(event, predicate, enforcement)</code> triple before the first tool-use event fires. Every skill must explicitly declare its enforcement state via one of two marker files at the skill root: <code>SKILL.rules.toml</code> (opt in with rules) OR <code>SKILL.no-rules</code> (explicit opt out, intentionally no rules). A skill folder with neither file is BLOCKED — the runtime exits non-zero and surfaces a stderr message naming the two CLI commands to remediate (<code>gvm_hooks init</code> or <code>gvm_hooks opt-out</code>). Implicit opt-out by absence-of-file is not permitted; new-skill silence is the failure mode the framework exists to prevent (per GE-4 fail-closed posture; see ADR-RT-008b for the design realisation).</p>
+
+<p><strong>GE-3 (Must) [impact-deliverable: D-1]:</strong> when a predicate evaluates to a violation, the runtime shall execute the rule's configured enforcement action — at minimum: <code>block</code> (the tool call is prevented and a structured failure is surfaced to the agent and to the user) or <code>warn</code> (the tool call proceeds and the violation is recorded for the end-of-skill summary).</p>
+
+<p><strong>GE-4 (Must) [impact-deliverable: D-1]:</strong> the runtime shall fail-closed by default — if a predicate function or enforcement function raises an exception, the agent's tool call shall be blocked and the exception surfaced to the user with the offending rule name, predicate name, and stack trace.</p>
+
+<p><strong>GE-5 (Should) [impact-deliverable: D-1]:</strong> individual rules in the manifest shall be able to opt into fail-open behaviour via an explicit <code>on_error: continue</code> field. When set, a predicate or enforcement exception is logged but does not block the tool call. The default (omitted field) is fail-closed.</p>
+
+<p><strong>GE-6 (Must) [impact-deliverable: D-1]:</strong> the runtime shall record every rule evaluation — rule name, event class, tool name, predicate verdict (pass / violation / error), enforcement action taken, timestamp — to an append-only audit log at a known path (e.g. <code>~/.claude/gvm/hook-audit.jsonl</code>). This log is the substrate the observability domain consumes.</p>
+
+<p><strong>GE-7 (Must) [impact-deliverable: D-2]:</strong> the system shall provide a library of reusable predicate types covering at minimum the common rule patterns identified in the impact-map: <code>tool-sequence</code> (X must precede Y), <code>side-effect</code> (file X must be modified during the run), <code>artefact-existence</code> (file X exists at the time of event Y), <code>content-shape</code> (artefact contains required block / regex match), <code>parallel-dispatch</code> (multiple Agent calls in the same message), <code>paired-file</code> (MD + HTML in the same run), <code>citation-extraction</code> (named experts in output cross-checked against the canonical roster), and <code>triage-bypass</code> (deferred finding without preceding <code>AskUserQuestion</code>). The eight named patterns are the floor; additional built-in predicates may be added, and project-local custom predicates extend the library further (per GE-10).</p>
+
+<p><strong>GE-8 (Must) [impact-deliverable: D-2]:</strong> every predicate in the library shall implement a single defined signature accepting (a) the hook event payload provided by the runtime and (b) the rule's configuration block from the manifest, and returning a structured verdict (pass / violation with named offending data). Predicates are pure functions — no global state, no side effects beyond returning the verdict.</p>
+
+<p><strong>GE-9 (Must) [impact-deliverable: D-2]:</strong> every predicate in the library shall be unit-testable in isolation without invoking the runtime — the predicate accepts a synthetic event payload constructed by the test and returns a verdict the test can assert against.</p>
+
+<p><strong>GE-10 (Could) [impact-deliverable: D-2]:</strong> the system shall allow a project to register custom predicates from a project-local Python module without modifying the library. Custom predicates implement the same signature as built-in predicates and are referenced from the manifest by their import path.</p>
+
+<p><strong>GE-11 (Must) [impact-deliverable: D-3]:</strong> at the <code>Stop</code> event, the runtime shall execute the manifest's declared exit assertions (e.g., <code>cited count must equal loaded count</code>, <code>paired-file MD + HTML both written</code>, <code>calibration row appended</code>). Exit assertions are a distinct rule type from per-event predicates because they evaluate accumulated state across the entire run, not a single tool call.</p>
+
+<p><strong>GE-12 (Must) [impact-deliverable: D-3]:</strong> when an exit assertion fails, the runtime shall surface the failure to the user with the assertion name, the expected condition, the observed state, and a pointer to the manifest file declaring the assertion. Failure does not roll back the skill's outputs — they are already written; the failure is the signal that the next skill in the pipeline cannot trust the upstream artefact.</p>
+
+<p><strong>GE-13 (Must) [impact-deliverable: D-3]:</strong> exit assertions shall be able to reference state accumulated during the skill run via the audit log (GE-6). This is how a <code>cited count == loaded count</code> assertion works: the verifier queries the run's audit entries, not the agent's prose.</p>
+
+<p><strong>GE-32 (Must) [impact-deliverable: D-1]:</strong> the runtime shall detect when a previously-loaded manifest has been removed, renamed, or otherwise become unreadable, and fail-closed on subsequent invocations of that skill. A skill must explicitly opt out of enforcement (by replacing its manifest with a marker file declaring "no rules") rather than implicitly opt out by deleting the manifest. Fit criterion: the runtime maintains a registry recording every skill that has ever loaded a manifest; on hook fire, if a registered skill's manifest is missing at the recorded path, the runtime BLOCKs the tool call with a stderr message naming the registry record, the expected manifest path, and the explicit CLI command for intentional removal. This closes the silent-regression failure mode where a moved or deleted manifest would otherwise downgrade enforcement to opt-out without notice (the exact compounding-failure mode the framework exists to prevent, per GE-4).</p>
+
+<p><strong>GE-35 (Must) [impact-deliverable: D-1, D-5]: Global cross-cutting rules manifest (plugin-wide enforcement).</strong> Some rules are <em>cross-cutting</em> — they express a discipline binding every GVM skill, not one skill's artefacts. Shared rule 1 (<code>cited-expert-must-be-logged</code>) is the canonical case; an operator panic kill-switch is another. The per-skill manifest-loading model (GE-2) loads exactly one manifest per hook fire — the <code>SKILL.rules.toml</code> in the skill folder enclosing the working directory — so a cross-cutting rule authored in one skill's manifest does not fire when the working directory is under a sibling skill. The system shall provide a single, framework-owned <strong>global rules manifest</strong> that the runtime loads <em>in addition to</em> the per-skill manifest and evaluates against the same hook events, so cross-cutting rules enforce wherever the framework is active without being duplicated into every skill's manifest — extending the single-source manifest posture of GE-16/GE-17 from per-skill universality to cross-cutting universality. Fit criteria:</p>
+<ul>
+<li>(a) <strong>Discovery.</strong> The runtime shall load a framework-owned global rules manifest from a fixed path under the GVM home (<code>~/.claude/gvm/global.rules.toml</code>), once per hook fire, <em>after</em> the in-scope / skill-folder resolution (GE-2 and the <code>enabled_roots</code> gate). The global manifest widens <em>which rules apply within already-enforced directories</em>, never the enforcement surface itself — a session outside every enabled root stays out of scope.</li>
+<li>(b) <strong>Grammar reuse.</strong> The global manifest shall use the same manifest grammar as <code>SKILL.rules.toml</code> (GE-17, GE-18) — the same predicate types, event classes, and enforcement modes — and carry per-event rule entries only. Cross-skill producer/consumer exit-assertions remain the contract registry's responsibility (Domain 4, D-12); a tail-check declaration in the global manifest shall be rejected at load.</li>
+<li>(c) <strong>Composition.</strong> When both manifests contribute rules to a fire, each rule shall be evaluated and recorded as its own audit entry (GE-6), with global-manifest records tagged by source. A per-skill rule whose name collides with a global rule shall override it (most-specific-wins), and the override shall be recorded — never silently shadowed. Evaluation order shall be deterministic (per-skill rules, then non-overridden global rules) because order is observable for fail-closed short-circuit (GE-3, GE-4).</li>
+<li>(d) <strong>Absence and malformation.</strong> Absence of the global manifest shall be an explicit, audited state with a first-seen stderr notice (no silent allow, per the GE-4 fail-closed posture); a malformed global manifest shall fail-closed.</li>
+<li>(e) <strong>Promotion safety.</strong> Promotion of any global rule from <code>warn</code> to <code>block</code> shall remain subject to the block-mode promotion-safety precondition (GE-34).</li>
+</ul>
+<p>This closes the propagation gap surfaced at dogfood completion: the eight live dogfood rules enforce only under gate-enforcement's own folder, so making cross-cutting disciplines enforce plugin-wide would otherwise require duplicating one rule set across every skill's manifest — the single-source violation the framework's own discipline (shared rule 29) exists to prevent. <em>(Design realisation: runtime-substrate ADR-RT-018; build decomposition: implementation-guide Phase 41 / Slice K.)</em></p>
+
+<h3>Domain 2: Rule Authoring</h3>
+
+<p>The authoring domain is how a human creates, declares, and onboards rules into the runtime. It covers the rule schema (D-4), the per-skill manifest format that wires rules to skills (D-5), bulk migration of existing prose Hard Gates (D-6), the new-rule template that gates new authoring (D-7), and a pre-commit guard that flags mechanical-sounding contracts written without an enforceable counterpart (D-8).</p>
+
+<p><strong>GE-14 (Must) [impact-deliverable: D-4]:</strong> every mechanically-enforceable rule shall be expressed using a structured <code>(event, predicate, enforcement)</code> schema in addition to its prose statement, regardless of which file declares it. Rule-bearing files include — non-exhaustively — <code>shared-rules.md</code>, every skill's SKILL.md (Hard Gates and skill-local rules), and skill-local reference files under <code>~/.claude/skills/*/references/</code> (e.g., <code>review-reference.md</code>, <code>ebt-boundaries-defaults.md</code>, scoring methodology files). The prose explains why; the schema is what the runtime executes. Rules requiring human judgement remain prose-only and are tagged as such.</p>
+
+<p><strong>GE-15 (Must) [impact-deliverable: D-4]:</strong> every enforceable rule entry shall declare the artefact or tool it gates and the failure-mode classification (e.g., <code>silent-skip</code>, <code>schema-discipline</code>, <code>triage-bypass</code>). The classification is the audit-trail label that ties a runtime violation back to a methodology failure mode.</p>
+
+<p><strong>GE-16 (Must) [impact-deliverable: D-5]:</strong> every SKILL.md shall have a companion rule-manifest file (e.g., <code>&lt;skill&gt;.rules.json</code> or <code>.rules.toml</code>) declaring which rules the runtime must enforce when the skill executes — drawn from any rule-bearing file in scope (per GE-14): shared rules, skill-local Hard Gates, or rules declared in reference files the skill loads. The runtime loads the manifest at skill entry (per GE-2). The manifest is the per-skill universality mechanism: every skill enforces explicitly, no implicit defaults.</p>
+
+<p><strong>GE-17 (Must) [impact-deliverable: D-5]:</strong> the manifest format shall be human-readable, hand-editable, version-controlled alongside SKILL.md, and parseable by the runtime without custom tooling beyond the standard library. Fit criteria: (a) parseable using only the Python standard library — no third-party schema parser or external dependency required; (b) a reviewer can edit a manifest directly in a text editor without a generator or GUI; (c) <code>git diff</code> of a manifest change is human-readable text (no binary blobs, no whitespace-only churn introduced by auto-formatters). Manifests are reviewed in pull requests like any other source file.</p>
+
+<p><strong>GE-18 (Must) [impact-deliverable: D-5]:</strong> the manifest shall support per-rule configuration: which predicate type to apply, predicate-specific arguments (e.g., the canonical roster path for <code>citation-extraction</code>, the required block regex for <code>content-shape</code>), the enforcement action (<code>block</code> / <code>warn</code>), and the optional <code>on_error</code> override (per GE-5).</p>
+
+<p><strong>GE-19 (Must) [impact-deliverable: D-6]:</strong> the system shall provide a migration script that scans every rule-bearing file in scope (per GE-14) — shared-rules.md, every SKILL.md, and skill-local reference files — identifies prose Hard Gates and rule references that are mechanically enforceable, and generates a draft manifest for each skill. The script flags rules requiring human judgement as not-migrate-candidates (they remain prose-only).</p>
+
+<p><strong>GE-20 (Should) [impact-deliverable: D-6]:</strong> the migration script shall produce a per-skill report listing (a) Hard Gates auto-migrated, (b) Hard Gates flagged as judgement-only, (c) ambiguous Hard Gates requiring human disambiguation. The report is the audit trail of the migration pass — it shows what the framework can and cannot enforce mechanically across the existing skill corpus.</p>
+
+<p><strong>GE-21 (Must) [impact-deliverable: D-7]:</strong> the system shall provide a rule-authoring template — a structured form (markdown skeleton or interactive prompt) that any new shared rule or Hard Gate must use. The template requires the prose statement, the <code>(event, predicate, enforcement)</code> triple if mechanically enforceable, the failure-mode classification, and the artefact or tool gated. Rules added without using the template are flagged by the pre-commit hook (GE-22).</p>
+
+<p><strong>GE-22 (Must) [impact-deliverable: D-8]:</strong> a pre-commit hook on changes to any rule-bearing file (per GE-14: shared-rules.md, any SKILL.md, any skill-local reference file under <code>~/.claude/skills/*/references/</code>) shall scan the diff for mechanical-sounding contract language (<code>must</code>, <code>always</code>, <code>before</code>, <code>never</code>, <code>do not</code>) and verify each match either has a corresponding manifest entry or is explicitly tagged as judgement-only. Matches without either are surfaced as commit-time warnings, not silent acceptances.</p>
+
+<p><strong>GE-23 (Must) [impact-deliverable: D-8]:</strong> the pre-commit hook shall also verify that any rule referenced in a manifest exists in one of the rule-bearing files (per GE-14): shared-rules.md, the relevant SKILL.md, or a skill-local reference file. No manifest entries pointing at nothing.</p>
+
+<h3>Domain 3: Observability</h3>
+
+<p>The observability domain converts the audit log produced by the runtime (GE-6) into something the practitioner and the methodology itself can act on. Two surfaces: end-of-run summaries that arrive at the moment of decision (D-9), and a queryable historical record for retrospective analysis and methodology improvement (D-10).</p>
+
+<p><strong>GE-24 (Must) [impact-deliverable: D-9]:</strong> at the end of every skill run, the runtime shall surface a structured summary to the user containing (a) rules evaluated, (b) predicate verdicts (pass / violation), (c) enforcement actions taken (block / warn / no-op), (d) exit assertion results (pass / fail). The summary is shown inline at skill completion, not buried in a log file the practitioner must hunt for.</p>
+
+<p><strong>GE-25 (Must) [impact-deliverable: D-9]:</strong> the end-of-run summary shall distinguish between expected pass-throughs (rules whose preconditions did not fire) and active passes (rules that fired and the agent satisfied). A summary that hides "no rules fired" by treating it as success is indistinguishable from a runtime that did not load the manifest at all.</p>
+
+<p><strong>GE-26 (Must) [impact-deliverable: D-10]:</strong> the system shall provide an audit-query script that answers historical questions over the audit log: "show rule-N invocations in the last N days", "show all enforcement-action <code>block</code> events by skill", "show the trend of violations by skill over time". The script reads the audit log directly — no database required.</p>
+
+<p><strong>GE-27 (Should) [impact-deliverable: D-10]:</strong> the audit-query script shall surface drift signals: a rule whose evaluation count drops from a previously-established cadence (fit criterion: rule fired at least once per run in the prior 5 runs but has fired zero times in the last 3 consecutive runs — flag as <code>stopped-firing</code>), or a rule whose violation rate rises (fit criterion: violation rate in the last 5 runs is at least 1.5× the rate of the preceding 5 runs, with at least 10 evaluations in each window — flag as <code>degrading</code>). The thresholds are conservative starting values.</p>
+
+<p><strong>GE-27a (Could) [impact-deliverable: D-10]: Drift threshold configurability.</strong> Drift signal thresholds (the 5-run cadence, the 3 zero-firing window, the 1.5× rate ratio, the 10-evaluation minimum) shall be readable from <code>~/.claude/gvm/config.toml</code> keys under a <code>[drift]</code> table; absent keys fall back to the defaults stated in GE-27. The practitioner can tune false-positive rate without code changes.</p>
+
+<p><strong>GE-33 (Must) [impact-deliverable: D-13]: LLM-actor visibility surface.</strong> The framework's actor model names two actors: the human practitioner (A-2) and the LLM agent (A-1). Existing observability deliverables (D-9 end-of-run summary, D-10 audit-query) surface state to the practitioner. The LLM actor — the actor that issues the gated tool calls — sees the audit log only by explicitly querying it via tool use, which means <code>warn</code>, <code>block</code>, and <code>error</code> outcomes from the runtime's own rules are invisible to the LLM in real time. A gate the actor cannot see is structurally equivalent to no gate at all (the phantom-gate failure mode the framework exists to prevent — I-1). The system shall provide a per-turn context-injection surface that makes recent runtime outcomes visible to the LLM agent before it acts. Fit criterion: a hook bound to the agent host's per-turn context event (e.g. Claude Code <code>UserPromptSubmit</code>) shall, on every user turn, read the audit log for <code>warn</code>, <code>block</code>, and <code>error</code> outcomes within a configurable lookback window (default 1 hour, configurable via <code>~/.claude/gvm/config.toml</code> <code>[visibility]</code> table key <code>lookback_duration</code> using the existing duration grammar <code>&lt;int&gt;(s|m|h|d)</code>), format them as a structured context block via the host's documented context-injection mechanism, and emit the block so it is visible to the LLM on its next turn. The block shall name <code>rule_name</code>, <code>outcome</code>, <code>session_id</code>, <code>ts</code>, and <code>reason</code> per surfaced record, and be wrapped in a sentinel marker that distinguishes it from user-authored content. Empty windows produce no block — no signal → no prompt bloat.</p>
+
+<p><strong>GE-34 (Must) [impact-deliverable: D-1]: Block-mode promotion-safety precondition.</strong> The enforcement lifecycle promotes rules from <code>warn</code> to <code>block</code> as accumulated active-pass evidence justifies (per the dogfood policy in <code>SKILL.rules.toml</code>). Promotion to <code>block</code> rejects the gated tool call outright — without the LLM-actor visibility surface (GE-33), a <code>block</code> outcome reaches the LLM only as a tool error stripped of its methodological context (rule name, reason, source manifest), giving the actor no way to self-correct, retry intelligently, or surface a coherent message to the practitioner. No rule shall be promoted from <code>warn</code> to <code>block</code> in any skill's manifest until the LLM-actor visibility surface is operational for the active host environment. Fit criterion: the manifest-load path (GE-2) shall reject any manifest whose <code>enforcement = "block"</code> value was previously <code>enforcement = "warn"</code> for the same <code>rule_name</code> unless <code>~/.claude/gvm/config.toml</code> records <code>[visibility]</code> table key <code>surface_ready = true</code> for the active host. The flag is set explicitly by the practitioner after verifying the visibility surface is wired — never auto-discovered (Bach &amp; Bolton: silent-true is a defect class). On rejection, the runtime surfaces a stderr message naming the offending rule, the previous and proposed enforcement values, and the explicit CLI command to set the readiness flag.</p>
+
+<h3>Domain 4: Cross-Skill Contracts</h3>
+
+<p>The cross-skill domain enforces the producer/consumer contracts between adjacent pipeline phases. The single-skill enforcement domains (1, 2, 3) protect each skill's own outputs; this domain protects the seams where skill N hands off to skill N+1. Without it, a downstream skill would have to re-validate every upstream artefact, or trust an artefact whose producer's exit assertions silently failed.</p>
+
+<p><strong>GE-28 (Must) [impact-deliverable: D-11]:</strong> the system shall provide a tail-check script bound to each skill's manifest that, on <code>Stop</code>, verifies the artefact contract the next skill in the pipeline depends on (e.g., handover present, calibration row appended, paired MD + HTML both written, expected sections present in the output document). Tail-checks are the artefact-shape equivalent of unit tests at the pipeline seam.</p>
+
+<p><strong>GE-29 (Must) [impact-deliverable: D-11]:</strong> the tail-check shall produce a contract-pass / contract-fail signal that is recorded in the audit log (GE-6) and surfaced in the end-of-skill summary (GE-24). A contract-fail does not roll back the skill; it marks the artefact as not-trusted-by-downstream, which the contract registry (GE-30) consumes.</p>
+
+<p><strong>GE-30 (Should) [impact-deliverable: D-12]:</strong> the system shall maintain a contract registry declaring producer/consumer artefact pairs across the pipeline (e.g., <code>/gvm-requirements</code> produces <code>requirements/requirements.md</code>; <code>/gvm-test-cases</code> consumes it). The registry is a single file the runtime reads.</p>
+
+<p><strong>GE-31 (Should) [impact-deliverable: D-12]:</strong> when a skill is invoked that consumes an upstream artefact, the runtime shall consult the contract registry, locate the upstream skill's last tail-check result for that artefact, and block the consuming skill if the upstream tail-check failed and was not explicitly overridden by the practitioner. This is the cross-skill equivalent of fail-closed (GE-4) at the pipeline seam.</p>
+
+<p><strong>GE-36 (Should) [impact-deliverable: D-12, D-14]:</strong> the consumer-block wait (GE-31) shall distinguish a producer that is <em>not running this session</em> from a producer that is <em>running but has not yet completed its tail-check</em>, and adapt its wait accordingly. To make the distinction observable, each producing skill shall emit a <code>producer_session_started</code> audit record at the first hook fire of its session, carrying the producer's <code>skill_id</code>. When the runtime is blocked pending an upstream producer's tail-check and observes <strong>no</strong> <code>producer_session_started</code> for that producer this session, it shall proceed under the existing basic first-run tolerance (GE-31) without extending the wait; when it observes a <code>producer_session_started</code> for that producer with no terminal tail-check result yet, it shall extend its wait deadline by the configured <code>wait_extend_for_busy_producer_ms</code> budget rather than proceeding or blocking. If, after the extension elapses, the producer's tail-check still has not completed, the runtime shall record a <code>tail-check-not-yet-run</code> audit outcome, surface a producer-busy warning to stderr, and then apply the GE-31 fail-closed disposition. Fit criterion: a consumer invoked while its producer is mid-run waits up to <code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code> before it stops waiting, not the bare <code>wait_timeout_ms</code>; a consumer whose producer is absent this session is unaffected by the extension and behaves exactly as GE-31 basic polling. The polling-wait interval is excluded from the GE-N1 dispatch-latency budget (documented QA-scenario exception, architecture-overview §5), consistent with the basic-polling wait already shipped for GE-31.</p>
+
+<h2>Non-Functional Requirements</h2>
+
+<p>These NFRs apply across all four domains. The runtime actor (A-1, the LLM agent) is most sensitive to performance and determinism; the human practitioner (A-2) is most sensitive to maintainability and audit fidelity.</p>
+
+<p><strong>GE-N1 (Must) [impact-deliverable: D-1]: Performance.</strong> Hook dispatch overhead added by the runtime shall be ≤200 ms p95 per intercepted tool call. Measurement: end-to-end wall-clock from hook entry to hook exit, excluding the predicate's own compute (which is the rule author's budget, not the runtime's). Cold-start cost for a fresh Python 3.11 process is ~50–80 ms on POSIX hardware (M-series macOS / modern Linux); the remaining ~120 ms covers manifest load, predicate evaluation, audit-log lock+verify+fsync. Above 200 ms p95, the agent's perceived responsiveness degrades and the framework risks adoption resistance.</p>
+
+<p><strong>GE-N2 (Must) [impact-deliverable: D-1]: Determinism.</strong> A predicate evaluated against the same event payload and the same manifest configuration shall produce the same verdict on every invocation. No predicate may consult network state, system clock, or random number generator. Determinism is what makes the audit log replay-correct: a violation logged today must be reproducible tomorrow.</p>
+
+<p><strong>GE-N3 (Must) [impact-deliverable: D-4]: Maintainability.</strong> The rule schema and manifest format shall be hand-editable by a human reviewer in a text editor without specialised tooling. A manifest that requires a GUI or generator to edit defeats the version-control review path.</p>
+
+<p><strong>GE-N4 (Must) [impact-deliverable: D-6]: Audit fidelity.</strong> The audit log shall record every rule evaluation regardless of verdict — passes, violations, and errors. A log that only records violations cannot answer "did rule N fire at all?" — which is the diagnostic question that motivated the framework. <strong>Exception:</strong> when the audit log itself is the failure surface (corrupt log per ADR-RT-006 verify_tail or lock-acquisition exhaustion per ADR-RT-007), the runtime cannot append to it; the error is surfaced to stderr instead. The absence of an audit record is itself the signal — observable via the next status check or the next successful tool call. DR7-PA-BLIND-R7-01.</p>
+
+<p><strong>GE-N5 (Should) [impact-deliverable: D-1]: Portability foundation.</strong> Although this round targets Claude Code only (per Constraint C-1), the runtime shall keep host-specific code isolated. Fit criterion: every Claude-Code-specific symbol — hook event-payload field names, hook registration syntax, host process IPC details — appears in exactly one module (the host adapter); no other module imports anything Claude-Code-specific. Verifiable by <code>grep</code> against the codebase. A future port to another agent host (Copilot CLI, MCP-based runtime, custom agent) is then an extension (add a second adapter) rather than a rewrite.</p>
+
+<p><strong>GE-N6 (Must) [impact-deliverable: D-1]: Operational safety.</strong> The runtime shall not modify the user's project files except where a rule's enforcement explicitly requires it (e.g., appending to the audit log, writing a violation marker). The runtime is an inspection layer, not a refactoring layer.</p>
+
+<p><strong>GE-N7 (Must) [impact-deliverable: D-6]: Audit-log integrity.</strong> The audit log shall be append-only and human-readable (JSONL). Append-only is essential to replay correctness — a log a process can rewrite is a log that can erase its own evidence of failure. Rotation, archival, and retention policies remain out of scope this round (OOS-6); the practitioner manages the log file with standard shell tools.</p>
+
+<p><strong>GE-N8 (Must) [impact-deliverable: D-6]: Audit-log corruption detection.</strong> On append, the runtime shall verify the audit log is structurally valid (file exists at the expected path, last line ends in a newline, last record is parseable JSON). If any check fails, the runtime shall refuse the append, surface the corruption to the user with the file path and the failing check, and block the current tool call (fail-closed per GE-4). Appending to a corrupted audit log silently is the exact failure mode the framework exists to prevent — a methodology rule's enforcement record cannot rest on a log the runtime didn't notice was broken.</p>
+
+<p><strong>GE-N9 (Must) [impact-deliverable: D-6]: Concurrent-write atomicity.</strong> When two skill invocations run concurrently (two terminals, two Claude Code sessions, parallel subagent dispatch) and both attempt to append to the same audit log, writes shall be atomic at line granularity. Two records may interleave between lines but never within a line. Fit criterion: under a stress test of N concurrent processes each appending M records, the resulting log parses cleanly with exactly N×M valid JSONL records, no partial lines, no merged records.</p>
+
+<p><strong>GE-N10 (Must) [impact-deliverable: D-1]: Configuration path validation + first-seen warning.</strong> Framework configuration that references filesystem paths (the <code>enabled_roots</code> list declaring which directory trees enforcement applies to) shall be validated on every hook fire; if any referenced path no longer exists or is unreadable, the runtime BLOCKs with a clear stderr message and a CLI affordance for repair. Additionally, the first time any new cwd-root produces an "outside scope" outcome, the runtime shall surface a one-time stderr warning naming the path and the CLI command to enable it; subsequent fires from the same cwd-root are quiet (recorded in a per-host registry). Fit criterion: deleting an <code>enabled_roots</code> entry surfaces a BLOCK at the next hook fire, not at the operator's next manual log inspection; a new project directory produces exactly one stderr warning per cwd-root, then quiet. This closes two silent-failure modes: (a) path drift downgrading enforcement coverage without notice, (b) a practitioner working in an unfamiliar directory assuming the framework is enforcing when it is not.</p>
+
+<p><strong>GE-N12 (Must) [impact-deliverable: D-6]: Automatic audit-log rotation.</strong> When the audit log reaches 100 MB, the runtime shall atomically rename it (inside the same <code>flock</code> window as a normal append) to <code>hook-audit-&lt;YYYYMMDD-HHMMSS&gt;.jsonl</code>, create a fresh empty audit file, and spawn a detached background subprocess to compress the rotated archive to <code>hook-audit-&lt;YYYYMMDD-HHMMSS&gt;.jsonl.gz</code>. The synchronous rename + create must complete within the GE-N1 latency budget (~µs scale). The background compression must not delay any subsequent hook fire. If the background compressor crashes, the operator must find an uncompressed <code>.jsonl</code> archive that remains readable by the streaming reader; no data loss. Replaces and removes OOS-6.</p>
+
+<p><strong>GE-N11 (Must) [impact-deliverable: D-9]: Active surfacing via CI-compatible status command.</strong> The framework shall provide a <code>status</code> CLI subcommand that, given a <code>--exit-on-error</code> flag and a time-window argument, exits non-zero if (a) any <code>error</code> outcome appears in the audit log within the window, OR (b) any registered skill is in a BLOCKED state (missing both manifest and explicit no-rules marker), OR (c) any <code>enabled_roots</code> entry is missing on disk. Fit criterion: the command is suitable for invocation in CI pipelines, pre-commit hooks, and shell startup scripts; a non-zero exit fails the surrounding workflow, surfacing degradation without requiring manual audit-log inspection. This extends GE-25 (status report on framework health) from a passive read surface to an active assertion the practitioner can wire into their workflow — necessary because audit-log records are passive (operators don't habitually read them), and silent degradation defeats the framework's enforcement purpose.</p>
+
+<h2>Assumptions</h2>
+
+<ul>
+<li><strong>A-1.</strong> Claude Code's <code>PreToolUse</code>, <code>PostToolUse</code>, and <code>Stop</code> hook substrate is stable enough across versions that the runtime can target it without per-version adapters. If Claude Code introduces a breaking change, the host-adapter module (per GE-N5) absorbs it.</li>
+<li><strong>A-2.</strong> Every methodology rule the framework needs to enforce is expressible as a deterministic predicate over the hook event payload plus optional file-system reads (no network, no LLM-as-judge needed for this round). LLM-as-judge predicates are an explicit later-round consideration.</li>
+<li><strong>A-3.</strong> The user's environment has Python 3 available — consistent with existing GVM scripts in <code>~/.claude/skills/gvm-design-system/scripts/</code>. No additional runtime is introduced.</li>
+<li><strong>A-4.</strong> The audit log lives on local disk under <code>~/.claude/gvm/</code>. Remote shipping, dashboards, or multi-machine aggregation is out of scope.</li>
+<li><strong>A-5.</strong> A skill's identity at runtime can be reliably determined from the prompt context or <code>.claude/settings.json</code> metadata (this is an implementation question; the assumption is that some mechanism exists).</li>
+<li><strong>A-6.</strong> The practitioner accepts the trade-off that fail-closed defaults will occasionally block legitimate actions during the framework's own development, in exchange for never silently allowing a methodology violation through (per the failure-mode answer recorded in the discovery session).</li>
+</ul>
+
+<h2>Constraints</h2>
+
+<ul>
+<li><strong>C-1.</strong> Target host this round is Claude Code only. Multi-host portability is deferred to a later round; the host-adapter module (GE-N5) keeps the door open.</li>
+<li><strong>C-2.</strong> Implementation language is Python 3 + standard library. Third-party packages are permitted only where the standard library cannot reasonably cover the need.</li>
+<li><strong>C-3.</strong> No external services (no database, no message queue, no remote API). The runtime, audit log, and query script all run locally against local files.</li>
+<li><strong>C-4.</strong> The framework must coexist with the existing GVM skill installation under <code>~/.claude/skills/</code> and the existing GVM data directory under <code>~/.claude/gvm/</code>. It must not require restructuring either.</li>
+<li><strong>C-5.</strong> The framework must not require any modification to the LLM agent itself — it operates entirely at the hook substrate the agent host already provides.</li>
+</ul>
+
+<h2>Out of Scope</h2>
+
+<p>Items explicitly deferred or excluded from this round of requirements. Each is a candidate for a future round, not a permanent exclusion unless noted.</p>
+
+<ul>
+<li><strong>OOS-1.</strong> Multi-host runtimes (Copilot CLI, Cursor, generic MCP). Foundation kept open via GE-N5; actual ports deferred.</li>
+<li><strong>OOS-2.</strong> LLM-as-judge predicates (predicates that delegate the decision to a separate LLM call). Deterministic Python predicates only this round.</li>
+<li><strong>OOS-3.</strong> Auto-remediation — the runtime flags and blocks; it does not auto-fix violations.</li>
+<li><strong>OOS-4.</strong> Remote audit-log aggregation, dashboards, multi-machine roll-up. Audit log is local-disk-only.</li>
+<li><strong>OOS-5.</strong> Per-user or multi-tenant audit-log separation. The framework runs in a single user's local environment.</li>
+<li><del><strong>OOS-6.</strong> Audit-log rotation, archival, and retention policies.</del> — <strong>Lifted 2026-05-14 by GE-N12.</strong> Rotation is now in-scope and automatic at 100 MB with async gzip compression.</li>
+<li><strong>OOS-7.</strong> A graphical UI for manifest authoring. Manifests are text files edited in the practitioner's editor of choice (per GE-N3).</li>
+<li><strong>OOS-8.</strong> Backward-compatibility shims for skills that pre-date this framework. Pre-framework skills must explicitly opt in (write <code>SKILL.rules.toml</code>) or opt out (write <code>SKILL.no-rules</code>); a skill folder with neither file is BLOCKED at every hook fire until remediated (per amended GE-2 and ADR-RT-008b). Migration to manifested form is the path forward; the <code>migrate</code> CLI (ADR-RA-009) scaffolds the draft manifest.</li>
+</ul>
+
+<h2>Open Questions</h2>
+
+<p>All six open questions raised in the initial requirements round were resolved during <code>/gvm-tech-spec</code> (2026-05-14). Each is recorded below with the resolving spec section. New open questions would appear here in future rounds.</p>
+
+<table>
+<thead>
+<tr>
+<th>OQ</th>
+<th>Resolution</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OQ-1 — Manifest format</td>
+<td><strong>TOML.</strong> Stdlib <code>tomllib</code> (3.11+); comments + nested tables survive hand-editing; established convention via <code>pyproject.toml</code>.</td>
+<td><code>specs/cross-cutting.md</code> ADR-CC-002</td>
+</tr>
+<tr>
+<td>OQ-2 — Audit-log path</td>
+<td><strong>Single global file</strong> <code>~/.claude/gvm/hook-audit.jsonl</code>.</td>
+<td><code>specs/cross-cutting.md</code> ADR-CC-003</td>
+</tr>
+<tr>
+<td>OQ-3 — Skill-id discovery</td>
+<td>Runtime walks parent directories from cwd until it finds a folder containing <code>SKILL.md</code>, <code>SKILL.rules.toml</code>, or <code>SKILL.no-rules</code>. That folder's basename is the skill id.</td>
+<td><code>specs/architecture-overview.md</code> §3.1; <code>specs/cross-cutting.md</code> ADR-CC-008</td>
+</tr>
+<tr>
+<td>OQ-4 — Predicate filesystem access</td>
+<td><strong>Read-only</strong>, sandboxed to cwd + <code>~/.claude/gvm/</code> via three explicit config forms (<code>path</code> / <code>path_glob</code> / <code>path_in_payload</code>); no <code>..</code> traversal.</td>
+<td><code>specs/rule-authoring.md</code> ADR-RA-007</td>
+</tr>
+<tr>
+<td>OQ-5 — Self-enforcement</td>
+<td><strong>Yes</strong> — framework ships its own <code>SKILL.rules.toml</code> evaluated by the same runtime (dogfood).</td>
+<td><code>specs/architecture-overview.md</code> §3.4</td>
+</tr>
+<tr>
+<td>OQ-6 — Rule-bearing file enumeration</td>
+<td>Any <code>*.md</code> under the skill directory tree, addressable via <code>path_glob</code> (typically <code>SKILL.md</code> and <code>references/**/*.md</code>). The migration script is OOS for v1; explicit enumeration not needed since rules target files by glob.</td>
+<td><code>specs/rule-authoring.md</code> ADR-RA-007</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Requirements Index</h2>
+
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Domain</th>
+<th>Summary</th>
+<th>Priority</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GE-1</td>
+<td>Runtime</td>
+<td>Hook runtime intercepts PreToolUse / PostToolUse / Stop on Claude Code</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-2</td>
+<td>Runtime</td>
+<td>Manifest loaded at skill entry; neither SKILL.rules.toml nor SKILL.no-rules marker = BLOCK</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-3</td>
+<td>Runtime</td>
+<td>Enforcement actions block / warn on violation</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-4</td>
+<td>Runtime</td>
+<td>Fail-closed default on predicate / enforcement exception</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-5</td>
+<td>Runtime</td>
+<td>Per-rule <code>on_error: continue</code> opt-in</td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-6</td>
+<td>Runtime</td>
+<td>Append-only audit log of every rule evaluation</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-7</td>
+<td>Runtime</td>
+<td>Predicate library covers eight common patterns</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-8</td>
+<td>Runtime</td>
+<td>Predicates implement defined pure-function signature</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-9</td>
+<td>Runtime</td>
+<td>Predicates unit-testable in isolation</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-10</td>
+<td>Runtime</td>
+<td>Custom predicates registrable from project-local Python</td>
+<td>Could</td>
+</tr>
+<tr>
+<td>GE-11</td>
+<td>Runtime</td>
+<td>Stop event runs declared exit assertions</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-12</td>
+<td>Runtime</td>
+<td>Exit assertion failure surfaced with state and source pointer</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-13</td>
+<td>Runtime</td>
+<td>Exit assertions reference accumulated audit-log state</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-32</td>
+<td>Runtime</td>
+<td>Manifest-disappearance detection (registry); explicit opt-out marker required</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-35</td>
+<td>Runtime</td>
+<td>Global cross-cutting rules manifest — framework-owned, loaded alongside per-skill manifest for plugin-wide enforcement</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-14</td>
+<td>Authoring</td>
+<td>Mechanically-enforceable rules use (event, predicate, enforcement) schema across all rule-bearing files</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-15</td>
+<td>Authoring</td>
+<td>Rules declare gated artefact / tool and failure-mode classification</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-16</td>
+<td>Authoring</td>
+<td>Every SKILL.md has a companion rule-manifest file</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-17</td>
+<td>Authoring</td>
+<td>Manifest is human-readable, hand-editable, version-controlled</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-18</td>
+<td>Authoring</td>
+<td>Manifest supports per-rule predicate config and enforcement override</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-19</td>
+<td>Authoring</td>
+<td>Migration script generates draft manifests from existing prose rules</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-20</td>
+<td>Authoring</td>
+<td>Migration produces per-skill report (auto / judgement / ambiguous)</td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-21</td>
+<td>Authoring</td>
+<td>Rule-authoring template required for new rules</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-22</td>
+<td>Authoring</td>
+<td>Pre-commit hook flags mechanical-sounding contracts without manifest</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-23</td>
+<td>Authoring</td>
+<td>Pre-commit hook flags manifest entries pointing at non-existent rules</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-24</td>
+<td>Observability</td>
+<td>End-of-run summary surfaces evaluations / verdicts / actions / assertions</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-25</td>
+<td>Observability</td>
+<td>Summary distinguishes pass-throughs from active passes</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-26</td>
+<td>Observability</td>
+<td>Audit-query script answers historical questions over the log</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-27</td>
+<td>Observability</td>
+<td>Audit-query surfaces drift signals</td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-27a</td>
+<td>Observability</td>
+<td>Drift thresholds configurable via config.toml <code>[drift]</code> table</td>
+<td>Could</td>
+</tr>
+<tr>
+<td>GE-33</td>
+<td>Observability</td>
+<td>LLM-actor visibility surface: per-turn context injection of recent warn/block/error records</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-34</td>
+<td>Observability</td>
+<td>Block-mode promotion-safety precondition: visibility surface must be ready before any rule promotes warn→block</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-28</td>
+<td>Cross-skill</td>
+<td>Tail-check verifies downstream artefact contract on Stop</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-29</td>
+<td>Cross-skill</td>
+<td>Tail-check result recorded in audit log and end-of-run summary</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-30</td>
+<td>Cross-skill</td>
+<td>Contract registry declares producer/consumer artefact pairs</td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-31</td>
+<td>Cross-skill</td>
+<td>Consuming skill blocked when upstream tail-check failed</td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-36</td>
+<td>Cross-skill</td>
+<td>Consumer-block wait adapts to a busy (currently-running) producer via <code>producer_session_started</code></td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-N1</td>
+<td>NFR</td>
+<td>Hook dispatch overhead ≤200 ms p95</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N2</td>
+<td>NFR</td>
+<td>Predicate determinism (no clock / network / RNG)</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N3</td>
+<td>NFR</td>
+<td>Schema and manifest hand-editable in a text editor</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N4</td>
+<td>NFR</td>
+<td>Audit log records every evaluation (passes too, not only violations)</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N5</td>
+<td>NFR</td>
+<td>Host-specific code isolated in a thin host-adapter</td>
+<td>Should</td>
+</tr>
+<tr>
+<td>GE-N6</td>
+<td>NFR</td>
+<td>Runtime is inspection-only; does not modify project files outside enforcement</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N7</td>
+<td>NFR</td>
+<td>Audit log is append-only JSONL (integrity); rotation in scope via GE-N12</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N8</td>
+<td>NFR</td>
+<td>Runtime detects audit-log corruption on append; fail-closed</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N9</td>
+<td>NFR</td>
+<td>Concurrent appends to the audit log are atomic at line granularity</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N10</td>
+<td>NFR</td>
+<td>Config-path validation on every fire + first-seen stderr warning for new cwd-roots</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N11</td>
+<td>NFR</td>
+<td><code>status --exit-on-error</code> CLI subcommand for active CI-compatible surfacing</td>
+<td>Must</td>
+</tr>
+<tr>
+<td>GE-N12</td>
+<td>NFR</td>
+<td>Automatic 100 MB log rotation with async gzip; replaces OOS-6</td>
+<td>Must</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Priority Model</h2>
+
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Must</strong></td>
+<td>Non-negotiable. The framework fails its purpose without this.</td>
+</tr>
+<tr>
+<td><strong>Should</strong></td>
+<td>Expected behaviour. Omit only with explicit justification.</td>
+</tr>
+<tr>
+<td><strong>Could</strong></td>
+<td>Desirable enhancement. Include if effort is low.</td>
+</tr>
+<tr>
+<td><strong>Won't</strong></td>
+<td>Explicitly deferred to a future round (see Out of Scope).</td>
+</tr>
+</tbody>
+</table>
+
+<h2>Changelog</h2>
+
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Change</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-06-04</td>
+<td>Added <strong>GE-36</strong> (Should, D-12 + D-14) to Domain 4: the consumer-block wait adapts to a busy (currently-running) producer — producing skills emit a <code>producer_session_started</code> audit record on first hook fire, and the consumer extends its wait by <code>wait_extend_for_busy_producer_ms</code> when the producer is mid-run rather than timing out. Added matching deliverable <strong>D-14</strong> (producer-side session-liveness signal) under I-8 in <code>impact-map.md</code>. Index row added in the Cross-skill group; total now <strong>50 requirements</strong>.</td>
+<td>Promotion of P7-C10c (the busy-producer remainder of GE-31), per shared rule 27. P7-C10b (2026-06-04) shipped GE-31 basic polling and left <code>wait_extend_for_busy_producer_ms</code> validated-but-inert plus the <code>_polling.wait_for_upstream</code> deadline seam; the busy-producer distinction was deferred because no code emits <code>producer_session_started</code> — a genuinely new producer-side mechanism. Framed as its own GE-NN rather than acceptance criteria on GE-31 (the producer emission is new capability, not a clarification of the existing block), at user direction. Should, matching parent GE-31: it prevents a consumer from racing a concurrently-running producer, a correctness refinement at the seam rather than a cosmetic optimisation.</td>
+</tr>
+<tr>
+<td>2026-05-29</td>
+<td>Added <strong>GE-35</strong> (global cross-cutting rules manifest — plugin-wide enforcement, Must, D-1 + D-5) to Domain 1 (Runtime Substrate), continuing the GE-NN sequence. Index row added in the Runtime group; total now <strong>49 requirements</strong>.</td>
+<td>Dogfood-completion surfacing, promoted through the full pipeline per shared rule 27 (matching the GE-33/34 precedent). With the dogfood spine complete (GE-7 8/8 — all eight predicate types have a live warn-mode rule in <code>gate-enforcement/SKILL.rules.toml</code>), the deferred "enforce everywhere the plugin installs" work was scoped in <code>/gvm-tech-spec</code> (2026-05-29). The scoping found the per-skill manifest-loading model (GE-2) fires a cross-cutting rule only when the working directory is under the skill whose manifest carries it — so shared rule 1 and the other cross-cutting disciplines do NOT enforce plugin-wide. User chose the global-manifest design (ADR-RT-018) over per-skill duplication (the latter being the single-source/DRY violation shared rule 29 exists to prevent), then directed that the propagation be backed by a formal requirement before <code>/gvm-build</code> executes Phase 41 — this entry is that requirement. Must per the framework's core purpose (a discipline that enforces only under one skill is not "universal enforcement").</td>
+</tr>
+<tr>
+<td>2026-05-24</td>
+<td>Added <strong>GE-33</strong> (LLM-actor visibility surface, Must, D-13) and <strong>GE-34</strong> (block-mode promotion-safety precondition, Must, D-1) to Domain 3. Added matching deliverable <strong>D-13</strong> to <code>impact-map.md</code>. Total now <strong>48 requirements</strong> (per coverage-audit §6 reconciled count).</td>
+<td>Mid-build surfacing during P6-C06-audit (<code>gvm-hooks audit</code> query CLI). The live triage-bypass rule shipped in P4-C08-wire was firing <code>warn</code> correctly on the audit log; the practitioner could see them via <code>gvm-hooks audit</code>, but the LLM actor executing the build could not see them in real time — only post-hoc when the practitioner pointed them out. The framework was reproducing the phantom-gate failure mode it exists to prevent: a gate that fires but is invisible to the actor required to act on it. The original requirement set scoped observability to the practitioner surface (GE-24/25/26 — end-of-run summary + status CLI + audit query); the LLM-as-actor visibility loop was structurally missing. GE-34 closes the safety gap: promoting any rule to <code>block</code> mode before LLM visibility exists would hard-fail the agent's tool calls with no actionable feedback. Both Must per <code>feedback_user_decides_triage</code> + the user's explicit "the whole point of a structured approach" directive (2026-05-15).</td>
+</tr>
+<tr>
+<td>2026-05-14</td>
+<td>Design-review fixes (round 1): amended GE-N1 latency target from &lt;100ms to ≤200ms (acknowledges Python fresh-process cold-start arithmetic in ADR-RT-001); amended GE-2 to state the explicit opt-in/out file contract (SKILL.rules.toml OR SKILL.no-rules; neither = BLOCK), removing the "silent no-op" contradiction; added GE-27a (Could) splitting the drift-threshold configurability clause from GE-27; added GE-N12 (Must, automatic 100 MB rotation with async gzip); lifted OOS-6. Total now 45 requirements (33 Must / 8 Should / 2 Could).</td>
+<td>Design review 001 critical findings DR-C2, DR-C4 (GE-2 prong), DR-I7, DR-I14. Three user-confirmed decisions: relax latency target rather than redesign for daemon; promote both rotation and drift-config; write the missing Domain 2 ADRs.</td>
+</tr>
+<tr>
+<td>2026-05-14</td>
+<td>Tech-spec-derived requirements promotion: added GE-32 (manifest-disappearance detection, Must), GE-N10 (config-path validation + first-seen warning, Must), GE-N11 (<code>status --exit-on-error</code> active surfacing, Must). All six open questions OQ-1..OQ-6 marked Resolved with their resolving spec ADR references. Total then 43 requirements (32 Must / 8 Should / 1 Could).</td>
+<td><code>/gvm-tech-spec</code> coverage audit surfaced three orphan ADRs (RT-008c, RT-009, RT-012) that addressed real failure modes raised by the practitioner during spec review ("I want no silent failures") but had no upstream requirement. Promoted now per shared rule 27 to give the build phase explicit acceptance criteria.</td>
+</tr>
+<tr>
+<td>2026-05-14</td>
+<td>Health-report fixes: tightened fit criteria on GE-17 / GE-27 / GE-N5; reworded GE-7 with "at minimum"; added GE-N8 (audit-log corruption detection, Must) and GE-N9 (concurrent-write atomicity, Must).</td>
+<td><code>/gvm-test-cases</code> Phase 1 health report H-1…H-6. Two were missing-coverage gaps under the no-fail / compounding lens; the rest were weak fit-criteria the test phase would have had to invent values for.</td>
+</tr>
+<tr>
+<td>2026-05-13</td>
+<td>Priority pass under no-fail / compounding-failure lens — 13 requirements promoted (9 Should→Must, 1 Could→Must, 2 Could→Should, 1 Could→Must with rewrite). GE-N7 reframed as audit-log integrity (Must) with rotation explicitly OOS-6.</td>
+<td>Practitioner instruction: "Due to the no fail and compounding nature of anything going wrong with this please consider the shoulds and coulds in the requirements in case they would be better as musts." Anything that, if absent, allows silent skip / undetectable drift / cross-skill compounding was promoted.</td>
+</tr>
+<tr>
+<td>2026-05-13</td>
+<td>Finalised: 4 functional domains (31 requirements), 7 NFRs, 6 open questions</td>
+<td>Phase 5 finalize: IM-4 / RA-3 / IM-6 gates clean; rule-bearing-file scope broadened beyond <code>shared-rules.md</code> per practitioner correction</td>
+</tr>
+<tr>
+<td>2026-05-13</td>
+<td>Initial scaffold + Expert Panel</td>
+<td>Discovery output of <code>/gvm-requirements</code> against <code>gate-enforcement/impact-map.md</code></td>
+</tr>
+</tbody>
+</table>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<p><em>Developed using the Grounded Vibe Methodology</em></p>
+
+<p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+
+</body>
+</html>

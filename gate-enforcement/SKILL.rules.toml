@@ -1,0 +1,141 @@
+schema_version = 1
+description = "Dogfood manifest for gate-enforcement — PROJECT-LOCAL rules only. The cross-cutting subset (shared rule 1 activation-logging × 2, shared rule 28 triage, phantom-gate write check, specs MD<->HTML pairing + Changelog) was migrated to the framework-shipped global manifest in P41-C04 (ADR-RT-018, Slice K closure) and now fires plugin-wide via `~/.claude/gvm/global.rules.toml` (run `python -m gvm_hooks init-global` to activate). What remains here is gate-enforcement-local: the parallel-dispatch rule (held local pending refinement), the output.md author-attribution tail-check (tail-checks cannot be global — ADR-RT-018 §2), and the two self-dogfood test-after-source-edit rules (P7-C03 — the framework enforces its own §5 Test Co-location discipline against its own development). WARN-mode only."
+
+# ---------------------------------------------------------------------
+# Rule: parallel-dispatch on PreToolUse:Agent (Slice E wiring).
+#
+# RETAINED PROJECT-LOCAL in P41-C04 (user decision 2026-05-30 — "leave it but
+# make a note so we come back to it"). Its cross-cutting INTENT is real (panel
+# parallelism in /gvm-code-review, /gvm-design-review, /gvm-doc-review), but its
+# predicate warns on ANY PreToolUse:Agent that is not part of a >=2 concurrent
+# batch — so a legitimate single-agent dispatch (e.g. /gvm-build's review loop)
+# warns. As a GLOBAL rule that would flood every project's audit log plugin-wide.
+# REVISIT globalising once the "first-fire-of-batch exempt" refinement ships
+# (see specs/forward-notes.md §P41-C04). Until then it stays here, scoped to
+# gate-enforcement's own dogfood.
+#
+# Motivation: the framework relies on parallel Agent dispatch in multiple
+# places. The discipline is observable from the audit log: when an Agent batch
+# fires, multiple PreToolUse:Agent records appear with ts values within ~10ms
+# of each other. This rule confirms parallelism HAPPENED at least once per
+# session — closing the phantom-gate loop for "panel dispatch was supposedly
+# parallel" claims.
+#
+# Window: the operator-tunable
+# `[predicates] parallel_dispatch_batch_window_ms` in ~/.claude/gvm/config.toml
+# controls the temporal threshold (default 100ms). within_n_calls = 50 is the
+# upper safety cap on session records the predicate scans for clustering.
+#
+# Enforcement = "warn" / on_error = "continue" / failure_mode = "coverage-gap".
+
+[[rules]]
+name = "expect-parallel-agent-dispatch"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "Agent (panel dispatch parallelism)"
+description = "Every PreToolUse:Agent must observe >= 2 concurrent Agent dispatches in the same batch (window via [predicates].parallel_dispatch_batch_window_ms, default 100ms). Closes the phantom-gate loop for /gvm-code-review + /gvm-design-review panel-parallelism claims (Hard Gate 1 in those skills). Project-local pending the first-fire-of-batch-exempt refinement (forward-notes §P41-C04)."
+
+[rules.predicate]
+type = "parallel-dispatch"
+
+[rules.predicate.config]
+min_concurrent_agents = 2
+within_n_calls = 50
+
+
+# ---------------------------------------------------------------------
+# Rules: self-dogfood test-after-source-edit (P7-C03, Slice "Self-Dogfood").
+#
+# The framework's own Test Co-location Rule (impl-guide §5) says every
+# `src/gvm_hooks/<module>.py` pairs with a `tests/unit/test_<module>.py`. The
+# framework did not enforce that discipline against its OWN development until
+# this slice. The exact file-pairing form (src/X.py <-> tests/unit/test_X.py)
+# is NOT expressible by any shipped predicate — paired-file derives the
+# companion by suffix-swap only (same stem, same directory), and tool-sequence
+# has no expected-side path filter. The cross-directory companion-derivation
+# gap is recorded as a surfaced requirement in specs/forward-notes.md §P7-C03.
+#
+# What IS expressible — and captures the TDD-discipline core — is "don't touch
+# a source module without exercising the test suite": after a Write/Edit of a
+# `src/gvm_hooks/*.py` module, expect a Bash `pytest` within 50 calls. Same
+# shape as the live Slice A `Read -> Bash log-expert.py` rule.
+#
+# Two rules because tool-sequence's `after_tool` is singular: source modules
+# are CREATED with Write and EDITED with Edit; both must anchor. They are
+# intentional twins, not duplication.
+#
+# Enforcement = "warn" / on_error = "continue" / failure_mode = "coverage-gap".
+# within_next_n_calls = 50: a generous window (counts ALL session records, not
+# just Writes) keeps warn-mode false positives low for read/edit-heavy TDD
+# sessions where several files are touched before the suite is run.
+
+[[rules]]
+name = "run-pytest-after-source-edit"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "pytest (test-after-source-edit)"
+description = "After an Edit of a src/gvm_hooks/*.py module, expect a Bash pytest within 50 calls. Self-dogfood of the framework's own §5 Test Co-location discipline (P7-C03). WARN-mode."
+
+[rules.predicate]
+type = "tool-sequence"
+
+[rules.predicate.config]
+after_tool = "Edit"
+after_arg_match = { path_regex = "src/gvm_hooks/.*\\.py$" }
+within_next_n_calls = 50
+expected_tool = "Bash"
+expected_command_match = { command_regex = "pytest" }
+
+
+[[rules]]
+name = "run-pytest-after-source-write"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "pytest (test-after-source-write)"
+description = "After a Write of a src/gvm_hooks/*.py module, expect a Bash pytest within 50 calls. Twin of run-pytest-after-source-edit covering module creation (P7-C03). WARN-mode."
+
+[rules.predicate]
+type = "tool-sequence"
+
+[rules.predicate.config]
+after_tool = "Write"
+after_arg_match = { path_regex = "src/gvm_hooks/.*\\.py$" }
+within_next_n_calls = 50
+expected_tool = "Bash"
+expected_command_match = { command_regex = "pytest" }
+
+
+# ---------------------------------------------------------------------
+# Tail-check: Slice I live tail-check (P7-C09 dogfood).
+#
+# RETAINED PROJECT-LOCAL by construction: the global manifest is [[rules]]-only
+# (ADR-RT-018 §2) — tail-checks cannot migrate. At Stop, assert that any
+# output.md shipped by this session bears the documented author-attribution
+# prefix on each line. WARN-mode — Slice I is wiring + visibility, not promotion.
+
+[[tail_check]]
+name = "output-md-author-attribution"
+artefact = "output.md"
+description = "When output.md exists at Stop, every [Author: <name>] line must conform to the documented attribution form. WARN-mode — Slice I dogfood."
+
+[tail_check.assertion]
+type = "content-shape"
+
+[tail_check.assertion.config]
+# Regex matches the well-formed pattern. content-shape's must_match_regex
+# fires `passed=True` when ANY line matches; the full cross-reference
+# (every [Author: X] traces to a log-expert.py --name=X invocation) is
+# the broader predicate forward-noted for a future custom assertion.
+must_match_regex = "\\[Author: [a-zA-Z][\\w \\-&]+\\]"
+# Conditional-on-existence: the description says "WHEN output.md exists at
+# Stop". gate-enforcement sessions do not always produce output.md, so a
+# missing artefact must SKIP (pass), not fail — otherwise this tail-check
+# false-fails on every Stop (surfaced once the live hooks were turned on,
+# 2026-06-05). Opt-in; default-off preserves missing=fail for other tail-checks.
+skip_if_absent = true

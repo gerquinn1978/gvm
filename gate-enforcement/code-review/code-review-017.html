@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Review 017 — gate-enforcement (P7-C03 + P9-C07)</title>
+<style>
+  :root { --ink:#111; --muted:#6b6b6b; --rule:#ddd; --green:#1a7f37; --amber:#9a6700; --red:#b3261e; --bg:#fffff8; }
+  html { font-size:15px; }
+  body { font-family:-apple-system,Georgia,"Times New Roman",serif; color:var(--ink); background:var(--bg);
+         max-width:760px; margin:0 auto; padding:3rem 1.5rem 6rem; line-height:1.5; }
+  h1 { font-size:1.7rem; font-weight:600; line-height:1.2; margin:0 0 .2rem; }
+  h2 { font-size:1.2rem; font-weight:600; margin:2.4rem 0 .6rem; border-bottom:1px solid var(--rule); padding-bottom:.2rem; }
+  h3 { font-size:1rem; font-weight:600; margin:1.4rem 0 .3rem; }
+  .sub { color:var(--muted); font-size:.95rem; margin:0 0 1.6rem; }
+  table { border-collapse:collapse; width:100%; font-size:.9rem; margin:1rem 0; }
+  th,td { text-align:left; padding:.4rem .6rem; border-bottom:1px solid var(--rule); vertical-align:top; }
+  th { font-weight:600; border-bottom:2px solid #bbb; }
+  code { font-family:"SF Mono",Menlo,Consolas,monospace; font-size:.82rem; background:#f4f4ee; padding:.05rem .3rem; border-radius:3px; }
+  .verdict { border:2px solid var(--green); border-radius:6px; padding:1rem 1.2rem; margin:1.4rem 0; background:#f3faf4; }
+  .verdict .label { font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; color:var(--green); font-weight:700; }
+  .verdict .call { font-size:1.35rem; font-weight:600; margin:.15rem 0 .3rem; color:var(--green); }
+  .pill { display:inline-block; font-size:.72rem; font-weight:700; padding:.08rem .45rem; border-radius:10px; color:#fff; }
+  .crit { background:var(--red); } .imp { background:var(--amber); } .min { background:#5a6b7a; } .ok { background:var(--green); }
+  .muted { color:var(--muted); }
+  .finding { border-left:3px solid #5a6b7a; padding:.3rem 0 .3rem .9rem; margin:1rem 0; }
+  ul { padding-left:1.2rem; } li { margin:.2rem 0; }
+  .scorecard td.n { font-variant-numeric:tabular-nums; text-align:center; }
+</style>
+</head>
+<body>
+
+<h1>Code Review 017 — gate-enforcement</h1>
+<p class="sub">Scope: this session's build (P7-C03 self-dogfood manifest rules + P9-C07 registry <code>schema_version</code> guard). Range <code>ff2b438..HEAD</code> · 6 files, +447/−2 (mostly tests). Round 32 · strict (R2+) criteria · 2026-06-04.</p>
+
+<div class="verdict">
+  <div class="label">Verdict</div>
+  <div class="call">Merge</div>
+  <div>Zero Critical, zero Important findings across all six panels. Four Minor polish items, all optional and non-blocking. The code is committed, fully green (1827 unit tests), and was independently reviewed twice during the build (P7-C03 converged <code>[(1,3),(2,0)]</code>; P9-C07 <code>[(1,0)]</code>).</div>
+</div>
+
+<h2>Panel summary</h2>
+<table>
+<thead><tr><th>Panel</th><th>Defect class</th><th>Critical</th><th>Important</th><th>Minor</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>References &amp; Dependencies</td><td class="n">0</td><td class="n">0</td><td class="n">1*</td><td><span class="pill ok">clean</span></td></tr>
+<tr><td>B</td><td>Contracts &amp; Interfaces (+ EBT lint)</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td><span class="pill ok">clean</span></td></tr>
+<tr><td>C</td><td>Logic &amp; Completeness</td><td class="n">0</td><td class="n">0</td><td class="n">1</td><td><span class="pill ok">clean</span></td></tr>
+<tr><td>D</td><td>Naming &amp; Spec Compliance</td><td class="n">0</td><td class="n">0</td><td class="n">2</td><td><span class="pill ok">clean</span></td></tr>
+<tr><td>E</td><td>Concurrency &amp; Timing</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td><span class="pill ok">clean</span></td></tr>
+<tr><td>F</td><td>Stub Detection (honesty-triad)</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td><span class="pill ok">clean</span></td></tr>
+</tbody>
+</table>
+<p class="muted">* Panel A's Minor was self-marked "no action needed" (an <code>F401</code>-safe import that is genuinely used). Not carried forward.</p>
+
+<h2>Round configuration &amp; deviation</h2>
+<p>Round 32. Per shared rule 16, dual review (a blind panel set in parallel with the calibrated set) is mandated at round 3+. <strong>Deviation (user-authorised):</strong> the practitioner elected a single calibrated panel set (6 agents, no blind set) given the scope was small (447 lines, mostly tests) and already independently reviewed twice at build time. Recorded in <code>reviews/calibration.md</code>. Capture-recapture is N/A under strict single-set R2.</p>
+
+<h2>Findings (all Minor — optional)</h2>
+
+<div class="finding">
+<h3><span class="pill min">Minor</span> C-M1 — <code>False</code> not pinned by the bool-rejection tests</h3>
+<p><strong>Expert:</strong> Fagan (path completeness) · <strong>Panel C</strong> · <code>tests/unit/test_registry.py</code> + <code>tests/unit/test_registry_v2_migration.py</code></p>
+<p><strong>Issue:</strong> The two guards reject both <code>True</code> and <code>False</code> (<code>isinstance(False, bool)</code> is True), but only <code>True</code> is in the parametrize lists. A future refactor of <code>isinstance(schema_version, bool)</code> to <code>schema_version is True</code> would pass every existing test while letting <code>False</code> fall to the wrong error class — the exact subtype-confusion this fix exists to close.</p>
+<p><strong>Fix:</strong> add <code>False</code> to <code>test_load_registry_non_int_schema_version_raises</code> and <code>test_migrate_rejects_non_int_schema_version_at_peek</code> parametrize lists.</p>
+</div>
+
+<div class="finding">
+<h3><span class="pill min">Minor</span> D-M1 — guard ordering diverges from the sibling idiom</h3>
+<p><strong>Expert:</strong> Brooks (conceptual integrity) · <strong>Panel D</strong> · <code>src/gvm_hooks/registry.py:413</code></p>
+<p><strong>Issue:</strong> <code>_validate_registry</code>'s guard reads <code>isinstance(v, bool) or (v is not None and not isinstance(v, int))</code>; the siblings (<code>config.py</code>, <code>manifest.py</code>) use <code>not isinstance(v, int) or isinstance(v, bool)</code>. Logically identical for non-<code>None</code> inputs (the <code>None</code> carve-out is legitimate and must stay, since registry tolerates a missing key), but the inner type-check ordering differs without need.</p>
+<p><strong>Fix (optional):</strong> restructure to isolate the <code>None</code> exception then use the canonical idiom: <code>if v is not None and (not isinstance(v, int) or isinstance(v, bool)):</code>. (Note: this changes the missing-key behaviour back toward the siblings — verify the <code>None</code>→"unknown" path is preserved; the current form deliberately keeps it.)</p>
+</div>
+
+<div class="finding">
+<h3><span class="pill min">Minor</span> D-M2 — test name breaks the pre-check grep pattern</h3>
+<p><strong>Expert:</strong> Fowler (intention-revealing, discoverable names) · <strong>Panel D</strong> · <code>tests/unit/test_registry_v2_migration.py</code></p>
+<p><strong>Issue:</strong> the new test is named <code>..._at_peek</code>; the three sibling migration pre-check tests use <code>..._at_pre_check</code>. A maintainer grepping <code>pre_check</code> to find all pre-check tests misses this one.</p>
+<p><strong>Fix:</strong> rename to <code>test_migrate_rejects_non_int_schema_version_at_pre_check</code>.</p>
+</div>
+
+<h2>What was verified clean</h2>
+<ul>
+<li><strong>Contracts (B):</strong> both authored manifest rules pass <code>tool_sequence.validate_config</code>; tool strings in <code>_RECOGNISED_TOOLS</code>; cross-axis <code>expected_command_match</code>⇒<code>expected_tool</code> satisfied; <code>PredicateResult.pass_kind</code> assertions match <code>__post_init__</code>. EBT mock-budget = 0 (real <code>tmp_path</code> I/O, no internal mocks).</li>
+<li><strong>Logic (C):</strong> full value-class enumeration of both guards (bool / int / None / str / float / list) — all handled; valid 1/2 pass; the two guards' different missing-key semantics (<code>None</code>→"unknown" vs default-1→migrate) both correct. Parsing-domain realistic-fixture coverage present (string/float/list variants).</li>
+<li><strong>Concurrency (E):</strong> the pre-lock peek guard introduces no new TOCTOU — no writer in the codebase emits a non-int <code>schema_version</code> (<code>_atomic_write</code> always serialises a validated int); the in-lock re-check is still protected by <code>_with_exclusive_lock</code>'s pre-yield <code>_validate_registry</code>.</li>
+<li><strong>Stubs (F):</strong> no new stubs; both guard blocks are real validation logic; the one registered stub (<code>stubs/sessions_registry.py</code>) is pre-existing, unexpired.</li>
+</ul>
+
+<h2>Score card</h2>
+<table class="scorecard">
+<thead><tr><th>Dimension</th><th>Score (1–10)</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Coverage</td><td class="n">8</td><td>Realistic-fixture variants present; <code>False</code> path untested (C-M1)</td></tr>
+<tr><td>Contracts</td><td class="n">9</td><td>Manifest↔predicate and guard↔error contracts all hold</td></tr>
+<tr><td>Structure</td><td class="n">8</td><td>Sibling-pattern parity strong; minor ordering/name divergences (D-M1/D-M2)</td></tr>
+<tr><td>Implementability</td><td class="n">9</td><td>Committed, green, two prior build-time review passes</td></tr>
+<tr><td><strong>Overall</strong></td><td class="n"><strong>8.5</strong></td><td>Clean small maintenance + dogfood diff</td></tr>
+</tbody>
+</table>
+
+<p class="muted">Panels grounded in: Hunt&amp;Thomas, McConnell (A); Beck, Clements, Keeling + EBT-lint (B); Fagan, Beck, McConnell, Martin (C); Brooks, Fowler (D); Goetz, Lamport (E); honesty-triad heuristics (F). HTML-only report per shared rule 13; findings carried forward in <code>reviews/calibration.md</code>.</p>
+
+</body>
+</html>

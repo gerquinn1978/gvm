@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cross-Skill Consumer-Block — Decision Core (P7-C10a)</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.6;
+      padding: 2rem 1rem 6rem; max-width: 1480px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem;
+         color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.7; margin-bottom: 0.8rem; max-width: 660px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    .subtitle { font-size: 1.1rem; font-style: italic; color: #555; margin-bottom: 2.5rem; max-width: 660px; }
+    .date { font-size: 0.9rem; color: #888; margin-bottom: 0.2rem; }
+
+    nav.toc {
+      position: fixed; top: 2rem; left: 2rem; width: 220px; max-height: calc(100vh - 4rem);
+      overflow-y: auto; background: #fffff8; border-right: 2px solid #ddd; padding: 1rem 1rem 1rem 0;
+      font-size: 0.82rem; line-height: 1.6; z-index: 100;
+    }
+    nav.toc .toc-title { font-weight: 600; font-size: 0.75rem; text-transform: uppercase;
+      letter-spacing: 0.08em; color: #999; margin-bottom: 0.6rem; }
+    nav.toc a { color: #555; text-decoration: none; display: block; padding: 0.15rem 0; transition: color 0.15s; }
+    nav.toc a:hover { color: #111; }
+    nav.toc a.active { color: #111; font-weight: 600; }
+    nav.toc .toc-h3 { padding-left: 0.8rem; font-size: 0.78rem; color: #888; }
+    main { margin-left: 260px; }
+
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.86rem;
+      background: #f0f0e8; padding: 0.1rem 0.35rem; border-radius: 2px; }
+
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.5;
+      width: auto; min-width: 480px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0;
+      border-bottom: 2px solid #333; color: #111; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #e8e8e8; vertical-align: top; }
+    tbody tr:last-child td { border-bottom: 2px solid #333; }
+    tbody tr:nth-child(even) { background: #f9f9f4; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+
+    figure { margin: 2rem 0 2.4rem; max-width: 1040px; }
+    figure svg { width: 100%; height: auto; display: block; }
+    figcaption { font-style: italic; font-size: 0.88rem; color: #666; margin-top: 0.5rem; max-width: 1040px; }
+
+    .note { background: #fff8f0; border-left: 3px solid #e8a850; padding: 0.8rem 1rem;
+      margin: 1.2rem 0; max-width: 660px; }
+    .note p { margin-bottom: 0.3rem; }
+    .keypoint { background: #f7f7f0; border-left: 3px solid #669; padding: 0.8rem 1rem;
+      margin: 1.2rem 0; max-width: 660px; }
+    .status { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em;
+      padding: 0.12rem 0.5rem; border-radius: 2px; vertical-align: middle; margin-left: 0.4rem; }
+    .status.shipped { background: #2f7d4f; color: #fff; }
+    .status.next { background: #c98a2b; color: #fff; }
+    .status.deferred { background: #ddd; color: #555; }
+
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center;
+      margin-top: 3rem; margin-bottom: 0; max-width: none; }
+
+    @media (max-width: 1200px) {
+      nav.toc { position: static; width: 100%; max-height: none; border-right: none;
+        border-bottom: 1px solid #ddd; padding: 1rem 0; margin-bottom: 2rem; }
+      main { margin-left: 0; }
+      figure, figcaption { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+  </nav>
+
+  <main>
+    <p class="date">June 2026 — Engineering note</p>
+    <h1>Cross-Skill Consumer-Block</h1>
+    <p class="subtitle">The decision core (chunk P7-C10a): how a downstream skill is held back when an
+      upstream skill's most-recent output check failed — and how a single-use override relaxes that hold.</p>
+
+    <h2 id="what">What this is</h2>
+    <p>P7-C10a is the <em>decision half</em> of the cross-skill consumer-block. Given the contract
+      registry, a consumer skill's identifier, the audit log, and the <code>accept-stale</code> override
+      store, it answers one question per contract the consumer depends on: <strong>may this consumer run,
+      or must it be blocked because an upstream producer's most-recent tail-check failed?</strong></p>
+    <p>It ships as the module <code>gvm_hooks/consumer_block.py</code>: the decision function, the
+      <code>AcceptStaleOverride</code> value type, the override-file read and consume primitives, and the
+      audit query that finds a producer's most-recent tail-check outcome. It is committed to <code>main</code>
+      (Green <code>b009563</code>, fail-open fix <code>ff2b438</code>).</p>
+    <p>It deliberately stops short of the live wiring. The decision core does not run inside the dispatch
+      hot path, does not poll while an upstream is mid-run, and does not expose the <code>accept-stale</code>
+      command line. Those are P7-C10b, the wiring chunk, covered in <a href="#split">What is built versus
+      what is next</a>. This split mirrors the loader-versus-wiring division used for the contract registry
+      in P7-C04.</p>
+
+    <div class="keypoint">
+      <p><strong>The one-line summary:</strong> a contract names a producer, the artefact it owns, and the
+      consumers that depend on it. If the producer's last tail-check on that artefact failed, the consumer is
+      blocked — fail-closed — unless a valid, time-bounded, single-use override says otherwise.</p>
+    </div>
+
+    <h2 id="why">Why it exists</h2>
+    <p>The gate-enforcement framework already checks an artefact when the skill that produces it finishes:
+      the <em>tail-check</em> records a <code>tail-check-pass</code> or <code>tail-check-fail</code> in the
+      audit log. The gap that GE-31 (ADR-CS-004) closes is the next step: nothing stopped a
+      <em>different</em> skill from consuming that artefact after its producer's check had failed. A review
+      skill could run against a document whose write-time check had just failed, and never know.</p>
+    <p>The danger is not that the consumer errors loudly — it is that it proceeds quietly. A skill that reads
+      a failed-check artefact and produces a confident result is the worst outcome the framework exists to
+      prevent: a gate that looks enforced but is not. The consumer-block is the cross-skill enforcement that
+      turns "the producer's check failed" into "the consumer does not run."</p>
+    <p>One nuance shaped the whole design. The earliest committed version of this query keyed on the wrong
+      field — it looked for the contract name in the audit record's top-level <code>rule_name</code>, but the
+      producer writes <code>rule_name = null</code> and carries the name in <code>context.tail_check_name</code>.
+      Against real records the query never matched, so the consumer always proceeded: a fail-<em>open</em>
+      defect inside the feature whose job is to fail closed. It passed its tests only because the test fixtures
+      encoded the same wrong assumption as the code. The fix (<code>ff2b438</code>) corrected both the query
+      and the fixtures; the producer↔consumer linkage below is the part that defect taught us to state
+      precisely.</p>
+    <h2 id="linkage">The producer&rarr;consumer linkage</h2>
+    <p>A <code>Contract</code> is the join between two skills. It names the <strong>producer</strong>, the
+      <strong>artefact</strong> that producer owns, the <strong>consumers</strong> that depend on it, and a
+      <strong>name</strong>. The name is the linchpin: by §5.3 it equals the producer's
+      <code>tail_check.name</code>, so the contract name <em>is</em> the producer's
+      <code>tail_check_name</code> in the audit log.</p>
+    <p>When the decision core needs the producer's last verdict, it scans the audit log for records where
+      <code>skill_id == producer</code> (filtered by <code>iter_records</code>) and
+      <code>context.tail_check_name == contract.name</code> (matched in Python, because the name is nested in
+      <code>context</code> and the iterator filters only top-level fields). It keeps the two terminal outcomes
+      &mdash; <code>tail-check-pass</code> and <code>tail-check-fail</code> &mdash; and returns the last match
+      in chronological order, or <code>None</code> when no terminal record exists yet.</p>
+
+    <div class="keypoint">
+      <p><strong>The linkage is the field that bit us.</strong> The name lives in
+      <code>context.tail_check_name</code>, not the top-level <code>rule_name</code> (which the producer sets
+      to <code>null</code> &mdash; "tail-checks are not rules"). Matching on the wrong field is a silent
+      fail-open: the query returns nothing, the decision reads "no record," and the consumer proceeds.</p>
+    </div>
+
+    <figure>
+      <svg viewBox="0 0 1120 480" role="img" aria-label="Producer to consumer linkage through the contract registry and audit log">
+        <defs>
+          <marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+          <marker id="ahd" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#777"/>
+          </marker>
+        </defs>
+        <style>
+          .bx { stroke-width: 1.5; }
+          .ttl { font-family: Palatino, Georgia, serif; font-size: 23px; fill: #111; }
+          .lbl { font-family: Palatino, Georgia, serif; font-size: 17px; fill: #444; }
+          .fld { font-family: Menlo, Consolas, monospace; font-size: 18px; fill: #222; }
+          .fail { font-family: Menlo, Consolas, monospace; font-size: 18px; fill: #b3261e; }
+          .flow { stroke: #333; stroke-width: 2; fill: none; }
+          .read { stroke: #777; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+        </style>
+
+        <rect class="bx" x="50" y="60" width="250" height="90" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="ttl" x="175" y="98" text-anchor="middle">Producer skill</text>
+        <text class="lbl" x="175" y="124" text-anchor="middle">e.g. gvm-doc-write</text>
+
+        <rect class="bx" x="470" y="40" width="420" height="150" rx="6" fill="#fffdf5" stroke="#999"/>
+        <text class="ttl" x="490" y="70">Audit tail-check record</text>
+        <text class="fld" x="490" y="100">skill_id = "gvm-doc-write"</text>
+        <text class="fld" x="490" y="124">outcome  = <tspan class="fail">"tail-check-fail"</tspan></text>
+        <text class="fld" x="490" y="148">context.tail_check_name = "doc-write-output"</text>
+        <text class="fld" x="490" y="172">rule_name = null</text>
+
+        <rect class="bx" x="50" y="300" width="350" height="130" rx="6" fill="#f3f0e8" stroke="#8a7f5f"/>
+        <text class="ttl" x="70" y="330">Contract (registry)</text>
+        <text class="fld" x="70" y="360">name      = "doc-write-output"</text>
+        <text class="fld" x="70" y="384">producer  = "gvm-doc-write"</text>
+        <text class="fld" x="70" y="408">consumers = ("gvm-doc-review",)</text>
+
+        <rect class="bx" x="620" y="310" width="320" height="110" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="ttl" x="780" y="348" text-anchor="middle">Consumer gate</text>
+        <text class="lbl" x="780" y="374" text-anchor="middle">evaluate(registry, consumer=&#8230;)</text>
+        <text class="lbl" x="780" y="398" text-anchor="middle">e.g. gvm-doc-review</text>
+
+        <path class="flow" d="M300,105 L465,105" marker-end="url(#ah)"/>
+        <text class="lbl" x="382" y="94" text-anchor="middle">runs tail-check &rarr; writes record</text>
+
+        <path class="flow" d="M660,190 L660,250 L225,250 L225,296" marker-end="url(#ah)"/>
+        <text class="lbl" x="442" y="222" text-anchor="middle">join: skill_id == producer</text>
+        <text class="lbl" x="442" y="241" text-anchor="middle">AND context.tail_check_name == contract.name</text>
+
+        <path class="flow" d="M400,365 L616,365" marker-end="url(#ah)"/>
+        <text class="lbl" x="508" y="354" text-anchor="middle">resolves contract</text>
+
+        <path class="read" d="M770,310 L770,194" marker-end="url(#ahd)"/>
+        <text class="lbl" x="786" y="246">most_recent_tail_check</text>
+        <text class="lbl" x="786" y="265">_outcome()  (read)</text>
+
+        <line x1="50" y1="458" x2="92" y2="458" class="flow"/>
+        <text class="lbl" x="100" y="463">control / data flow</text>
+        <line x1="320" y1="458" x2="362" y2="458" class="read"/>
+        <text class="lbl" x="370" y="463">read query (no mutation)</text>
+      </svg>
+      <figcaption>Figure 1 &mdash; The contract joins a producer's audit record to a consumer's gate. The
+        gate reads the producer's most-recent terminal outcome (dashed); the match is on
+        <code>skill_id</code> plus the nested <code>context.tail_check_name</code>, never the top-level
+        <code>rule_name</code>. Red marks the failing outcome that drives a block.</figcaption>
+    </figure>
+
+    <h2 id="decisions">The four terminal decisions</h2>
+    <p>For each contract the consumer depends on, <code>decide()</code> maps the producer's most-recent
+      outcome to one of four results. Three let the consumer proceed; one blocks it. The function is pure
+      &mdash; all I/O (the audit query, the override read) is resolved by the caller and passed in &mdash;
+      so every branch is unit-testable without a filesystem or a clock.</p>
+
+    <figure>
+      <svg viewBox="0 0 1100 660" role="img" aria-label="Decision flow from most-recent outcome to one of four terminal results">
+        <defs>
+          <marker id="ah2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .qn { fill: #f3f3ec; stroke: #888; stroke-width: 1.5; }
+          .proceed { fill: #e7f2ea; stroke: #2f7d4f; stroke-width: 1.5; }
+          .block { fill: #fbeae8; stroke: #b3261e; stroke-width: 1.5; }
+          .qt { font-family: Palatino, Georgia, serif; font-size: 22px; fill: #111; }
+          .ot { font-family: Menlo, Consolas, monospace; font-size: 21px; }
+          .ol { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #555; }
+          .el { font-family: Palatino, Georgia, serif; font-size: 17px; fill: #444; }
+          .ln { stroke: #333; stroke-width: 2; fill: none; }
+        </style>
+
+        <!-- query -->
+        <rect class="qn" x="360" y="24" width="380" height="64" rx="6"/>
+        <text class="qt" x="550" y="62" text-anchor="middle">most_recent_tail_check_outcome()</text>
+
+        <!-- Q1 record exists -->
+        <rect class="qn" x="405" y="140" width="290" height="58" rx="6"/>
+        <text class="qt" x="550" y="176" text-anchor="middle">terminal record found?</text>
+
+        <!-- Q2 outcome -->
+        <rect class="qn" x="405" y="256" width="290" height="58" rx="6"/>
+        <text class="qt" x="550" y="292" text-anchor="middle">outcome value?</text>
+
+        <!-- Q3 override -->
+        <rect class="qn" x="380" y="372" width="340" height="64" rx="6"/>
+        <text class="qt" x="550" y="411" text-anchor="middle">accept-stale override?</text>
+
+        <!-- terminals -->
+        <rect class="proceed" x="800" y="142" width="270" height="64" rx="6"/>
+        <text class="ot" x="935" y="170" text-anchor="middle" fill="#2f7d4f">NOT_YET_RUN</text>
+        <text class="ol" x="935" y="192" text-anchor="middle">proceed &mdash; first run</text>
+
+        <rect class="proceed" x="800" y="258" width="270" height="64" rx="6"/>
+        <text class="ot" x="935" y="286" text-anchor="middle" fill="#2f7d4f">PROCEED_PASS</text>
+        <text class="ol" x="935" y="308" text-anchor="middle">proceed</text>
+
+        <rect class="proceed" x="775" y="374" width="300" height="64" rx="6"/>
+        <text class="ot" x="925" y="400" text-anchor="middle" fill="#2f7d4f">PROCEED_STALE_</text>
+        <text class="ot" x="925" y="423" text-anchor="middle" fill="#2f7d4f">OVERRIDE</text>
+
+        <rect class="block" x="405" y="500" width="290" height="64" rx="6"/>
+        <text class="ot" x="550" y="528" text-anchor="middle" fill="#b3261e">BLOCK_FAIL</text>
+        <text class="ol" x="550" y="550" text-anchor="middle">consumer blocked</text>
+
+        <rect class="block" x="30" y="258" width="300" height="64" rx="6"/>
+        <text class="ot" x="180" y="286" text-anchor="middle" fill="#b3261e">BLOCK_FAIL</text>
+        <text class="ol" x="180" y="308" text-anchor="middle">fail-closed</text>
+
+        <!-- spine -->
+        <path class="ln" d="M550,88 L550,136" marker-end="url(#ah2)"/>
+        <path class="ln" d="M550,198 L550,252" marker-end="url(#ah2)"/>
+        <text class="el" x="565" y="228">yes</text>
+        <path class="ln" d="M550,314 L550,368" marker-end="url(#ah2)"/>
+        <text class="el" x="565" y="344">fail</text>
+        <path class="ln" d="M550,436 L550,496" marker-end="url(#ah2)"/>
+        <text class="el" x="565" y="470">no override</text>
+
+        <!-- branches right -->
+        <path class="ln" d="M695,169 L796,172" marker-end="url(#ah2)"/>
+        <text class="el" x="745" y="158" text-anchor="middle">no record</text>
+        <path class="ln" d="M695,285 L796,288" marker-end="url(#ah2)"/>
+        <text class="el" x="745" y="274" text-anchor="middle">pass</text>
+        <path class="ln" d="M720,404 L771,404" marker-end="url(#ah2)"/>
+        <text class="el" x="745" y="392" text-anchor="middle">override</text>
+
+        <!-- branch left: unrecognised -->
+        <path class="ln" d="M405,290 L334,290" marker-end="url(#ah2)"/>
+        <text class="el" x="368" y="278" text-anchor="middle">unknown</text>
+
+        <!-- legend -->
+        <rect class="proceed" x="30" y="610" width="26" height="20" rx="3"/>
+        <text class="el" x="64" y="626">consumer proceeds</text>
+        <rect class="block" x="300" y="610" width="26" height="20" rx="3"/>
+        <text class="el" x="334" y="626">consumer blocked</text>
+        <rect class="qn" x="560" y="610" width="26" height="20" rx="3"/>
+        <text class="el" x="594" y="626">decision point</text>
+      </svg>
+      <figcaption>Figure 2 &mdash; <code>decide()</code> per contract. A missing record is first-run tolerance,
+        a pass proceeds, a fail proceeds only with a valid override, and any value that is neither terminal
+        outcome blocks fail-closed. An override relaxes a <em>known failed</em> check &mdash; never an
+        unrecognised one, which signals a code or schema error.</figcaption>
+    </figure>
+
+    <table>
+      <caption>Table 1 &mdash; The four <code>ContractOutcome</code> results and their dispositions</caption>
+      <thead>
+        <tr><th>Outcome</th><th>Trigger</th><th>Disposition</th><th>Rationale</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>NOT_YET_RUN</code></td>
+          <td>No terminal tail-check record for the contract.</td>
+          <td>Proceed</td>
+          <td>First-run tolerance (§4.2) &mdash; the producer has not run yet; there is nothing to block on.</td>
+        </tr>
+        <tr>
+          <td><code>PROCEED_PASS</code></td>
+          <td>Most-recent outcome is <code>tail-check-pass</code>.</td>
+          <td>Proceed</td>
+          <td>The upstream artefact passed its check; the consumer is clear to run.</td>
+        </tr>
+        <tr>
+          <td><code>PROCEED_STALE_OVERRIDE</code></td>
+          <td>Most-recent outcome is <code>tail-check-fail</code> <em>and</em> a valid override is present.</td>
+          <td>Proceed</td>
+          <td>An operator accepted the stale upstream explicitly. The override is the only relaxation of the
+            block, and it is single-use and time-bounded.</td>
+        </tr>
+        <tr>
+          <td><code>BLOCK_FAIL</code></td>
+          <td>Most-recent outcome is <code>tail-check-fail</code> with no override &mdash; or any value that
+            is neither terminal outcome.</td>
+          <td>Block</td>
+          <td>The default. A failed upstream check, or an unrecognised state, holds the consumer back.
+            <code>blocked</code> is derived from the decisions, so a future block branch cannot forget to
+            register.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="override">The accept-stale override lifecycle</h2>
+    <p>The override is the one sanctioned way past a block. It is an <code>AcceptStaleOverride</code> marker
+      &mdash; a contract name, a capture timestamp, and an optional expiry &mdash; held in a small JSON store.
+      Three properties keep it from becoming a back door:</p>
+    <ul>
+      <li><strong>Time-bounded.</strong> An explicit <code>expires_at</code>, or 24 hours after capture by
+        default (§5.1). An override past its expiry is treated as absent. Critically, an override whose expiry
+        <em>cannot be computed</em> &mdash; a malformed timestamp &mdash; is denied, not granted permanently.</li>
+      <li><strong>Single-use.</strong> <code>consume_override</code> removes only the first matching marker, at
+        the point the consumer actually proceeds. The next run sees the block again.</li>
+      <li><strong>Fail-safe.</strong> A malformed store yields no matches and a loud stderr warning. A corrupt
+        file can only fail to grant an override; it can never silently grant one.</li>
+    </ul>
+    <p>Read and consume are deliberately separate. <code>evaluate()</code> only <em>reports</em>
+      <code>PROCEED_STALE_OVERRIDE</code> &mdash; it does not consume. Consuming is a destructive act that is
+      correct only when the consumer truly proceeds, which is a live-flow decision (P7-C10b). Keeping
+      <code>evaluate()</code> read-only means re-reading the decision never accidentally spends an override.</p>
+
+    <figure>
+      <svg viewBox="0 0 1140 460" role="img" aria-label="Override lifecycle from write through single-use consume">
+        <defs>
+          <marker id="ah3" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .b3x { stroke-width: 1.5; }
+          .t3 { font-family: Palatino, Georgia, serif; font-size: 22px; fill: #111; }
+          .s3 { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #555; }
+          .m3 { font-family: Menlo, Consolas, monospace; font-size: 16px; fill: #222; }
+          .l3 { font-family: Palatino, Georgia, serif; font-size: 17px; fill: #444; }
+          .ln3 { stroke: #333; stroke-width: 2; fill: none; }
+          .warn3 { font-family: Palatino, Georgia, serif; font-size: 16px; fill: #b3261e; }
+        </style>
+
+        <!-- B1 CLI -->
+        <rect class="b3x" x="40" y="50" width="210" height="110" rx="6" fill="#eef2f7" stroke="#46627d"/>
+        <text class="t3" x="145" y="92" text-anchor="middle">accept-stale CLI</text>
+        <text class="s3" x="145" y="116" text-anchor="middle">writes marker</text>
+        <text class="s3" x="145" y="138" text-anchor="middle">(P7-C10b)</text>
+
+        <!-- B2 store -->
+        <rect class="b3x" x="320" y="50" width="270" height="110" rx="6" fill="#fffdf5" stroke="#999"/>
+        <text class="t3" x="335" y="84">Override store</text>
+        <text class="m3" x="335" y="112">{ overrides: [ &#8230; ] }</text>
+        <text class="m3" x="335" y="134">marker = contract_name,</text>
+        <text class="m3" x="335" y="154">captured_at, expiry</text>
+
+        <!-- B3 read -->
+        <rect class="b3x" x="660" y="50" width="290" height="110" rx="6" fill="#e7f2ea" stroke="#2f7d4f"/>
+        <text class="t3" x="805" y="92" text-anchor="middle">evaluate(): find_override</text>
+        <text class="s3" x="805" y="116" text-anchor="middle">read-only &mdash; reports</text>
+        <text class="s3" x="805" y="138" text-anchor="middle">PROCEED_STALE_OVERRIDE</text>
+
+        <!-- B4 consume -->
+        <rect class="b3x" x="320" y="270" width="320" height="120" rx="6" fill="#f3f0e8" stroke="#8a7f5f"/>
+        <text class="t3" x="480" y="306" text-anchor="middle">consume_override</text>
+        <text class="s3" x="480" y="332" text-anchor="middle">flock &rarr; filter &rarr; atomic rename</text>
+        <text class="s3" x="480" y="356" text-anchor="middle">single-use (first match only)</text>
+
+        <!-- B5 gone -->
+        <rect class="b3x" x="720" y="270" width="240" height="120" rx="6" fill="#fbeae8" stroke="#b3261e"/>
+        <text class="t3" x="840" y="324" text-anchor="middle">Override gone</text>
+        <text class="s3" x="840" y="350" text-anchor="middle">block restored next run</text>
+
+        <!-- flows -->
+        <path class="ln3" d="M250,105 L316,105" marker-end="url(#ah3)"/>
+        <text class="l3" x="283" y="94" text-anchor="middle">write</text>
+
+        <path class="ln3" d="M590,105 L656,105" marker-end="url(#ah3)"/>
+        <text class="l3" x="623" y="94" text-anchor="middle">read each run</text>
+
+        <path class="ln3" d="M805,160 L805,220 L470,220 L470,266" marker-end="url(#ah3)"/>
+        <text class="l3" x="637" y="210" text-anchor="middle">consumer proceeds &rarr; consume</text>
+
+        <path class="ln3" d="M640,330 L716,330" marker-end="url(#ah3)"/>
+        <text class="l3" x="678" y="319" text-anchor="middle">rename commits</text>
+
+        <text class="warn3" x="40" y="430">Malformed store, or expiry that cannot be computed &rarr; override denied; block stands (no silent allow).</text>
+      </svg>
+      <figcaption>Figure 3 &mdash; The override is written by the (forthcoming) CLI, read non-destructively
+        each run, and consumed exactly once at the proceed point under an exclusive lock with an atomic
+        rename. Expiry and malformed-store handling both resolve to "denied," never to a silent grant.</figcaption>
+    </figure>
+
+    <p>The consume itself is the careful part. It opens the store, takes an exclusive lock, then re-checks that
+      the file descriptor still points at the live on-disk inode &mdash; a concurrent consumer's rename could
+      otherwise leave it mutating an orphaned file. If the inode keeps changing past a bounded retry budget,
+      the consume aborts fail-closed rather than risk two consumers spending the same single-use marker. This
+      reuses the contract registry's existing lock-and-re-stat pattern rather than inventing a new one.</p>
+
+    <h2 id="split">What is built versus what is next</h2>
+    <p>P7-C10a ships the decision logic and the primitives the live flow will call. It does not block anything
+      yet &mdash; nothing imports it on the dispatch path. The wiring is split out into P7-C10b for the same
+      reason the contract registry was: the decision core is fully unit-testable in isolation, while the
+      wiring carries the integration risk of the hot path and a polling clock.</p>
+
+    <figure>
+      <svg viewBox="0 0 1140 410" role="img" aria-label="Three-chunk build split: decision core shipped, wiring next, busy-producer deferred">
+        <defs>
+          <marker id="ah4" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#333"/>
+          </marker>
+        </defs>
+        <style>
+          .t4 { font-family: Palatino, Georgia, serif; font-size: 23px; fill: #111; }
+          .st4 { font-family: Palatino, Georgia, serif; font-size: 16px; font-weight: 600; }
+          .bl4 { font-family: Palatino, Georgia, serif; font-size: 17px; fill: #333; }
+          .ft4 { font-family: Menlo, Consolas, monospace; font-size: 15px; fill: #666; }
+          .ln4 { stroke: #333; stroke-width: 2; fill: none; }
+          .lbl4 { font-family: Palatino, Georgia, serif; font-size: 17px; fill: #444; }
+        </style>
+
+        <!-- A: shipped -->
+        <rect x="30" y="70" width="300" height="320" rx="6" fill="#e7f2ea" stroke="#2f7d4f" stroke-width="1.5"/>
+        <text class="t4" x="50" y="110">P7-C10a</text>
+        <text class="st4" x="50" y="138" fill="#2f7d4f">SHIPPED &mdash; decision core</text>
+        <text class="bl4" x="50" y="180">&bull; decide() &mdash; pure decision</text>
+        <text class="bl4" x="50" y="210">&bull; evaluate() &mdash; read-only</text>
+        <text class="bl4" x="50" y="240">&bull; most-recent outcome query</text>
+        <text class="bl4" x="50" y="270">&bull; consume_override() single-use</text>
+        <text class="bl4" x="50" y="300">&bull; value types + override store</text>
+        <text class="ft4" x="50" y="358">b009563 &middot; fix ff2b438</text>
+
+        <!-- B: next -->
+        <rect x="420" y="70" width="300" height="320" rx="6" fill="#fdf3e3" stroke="#c98a2b" stroke-width="1.5"/>
+        <text class="t4" x="440" y="110">P7-C10b</text>
+        <text class="st4" x="440" y="138" fill="#c98a2b">NEXT &mdash; wiring</text>
+        <text class="bl4" x="440" y="180">&bull; config [contracts] defaults</text>
+        <text class="bl4" x="440" y="210">&bull; _polling.py basic wait</text>
+        <text class="bl4" x="440" y="240">&bull; dispatch stage-3 wiring</text>
+        <text class="bl4" x="440" y="270">&bull; accept-stale CLI</text>
+
+        <!-- C: deferred -->
+        <rect x="810" y="70" width="300" height="320" rx="6" fill="#f2f2ee" stroke="#aaa" stroke-width="1.5"/>
+        <text class="t4" x="830" y="110">P7-C10c</text>
+        <text class="st4" x="830" y="138" fill="#777">DEFERRED &mdash; busy producer</text>
+        <text class="bl4" x="830" y="180">&bull; producer_session_started</text>
+        <text class="bl4" x="830" y="210">&bull; busy-producer poll extension</text>
+        <text class="bl4" x="830" y="240">&bull; busy-producer timeout config</text>
+
+        <path class="ln4" d="M330,230 L416,230" marker-end="url(#ah4)"/>
+        <text class="lbl4" x="375" y="218" text-anchor="middle">composes</text>
+        <path class="ln4" d="M720,230 L806,230" marker-end="url(#ah4)"/>
+        <text class="lbl4" x="765" y="218" text-anchor="middle">extends</text>
+      </svg>
+      <figcaption>Figure 4 &mdash; The three-chunk split. P7-C10a (committed) is the decision core; P7-C10b
+        composes its primitives into the live gate, the polling wait, and the CLI; P7-C10c adds the
+        busy-producer extension once the producer emits a session-start record. Colour encodes status, not
+        category.</figcaption>
+    </figure>
+
+    <p>P7-C10c is deferred because its busy-producer extension needs a <code>producer_session_started</code>
+      record that does not exist yet &mdash; the producer side has to emit it first. P7-C10b therefore ships
+      with basic polling only: re-query the most-recent outcome on a cadence until a terminal record or a
+      deadline.</p>
+
+    <h2 id="stances">Design stances worth keeping</h2>
+    <p>Four positions held throughout, each a direct consequence of the framework's fail-closed posture:</p>
+    <ul>
+      <li><strong>Read and consume are separate operations.</strong> Reporting that an override <em>would</em>
+        apply is safe to repeat; spending it is not. The read path has no side effects, so re-evaluation
+        cannot leak a single-use marker.</li>
+      <li><strong>No silent allow.</strong> Every path that cannot establish a clean "proceed" denies and says
+        why on stderr: a malformed store, an uncomputable expiry, an unrecognised outcome. The override is the
+        only relaxation, and it is explicit, time-bounded, and logged.</li>
+      <li><strong>Unknown is not the same as failed.</strong> A <code>tail-check-fail</code> can be overridden
+        &mdash; an operator can accept a known-stale upstream. An <em>unrecognised</em> outcome cannot: it
+        signals a code or schema error, and an override must not paper over it.</li>
+      <li><strong>The decision is a pure function.</strong> All I/O is resolved by the caller, so every branch
+        &mdash; including the fail-closed ones &mdash; is tested without a filesystem or a clock.</li>
+    </ul>
+    <div class="note">
+      <p><strong>The defect this chunk had to survive.</strong> The first committed version failed open
+        because its query keyed on the wrong audit field, and its tests passed because the fixtures shared the
+        same wrong assumption. The miss surfaced only when scoping the live wiring against real producer
+        records &mdash; the vertical-slice work exposing an integration gap that synthetic fixtures could not.
+        It is a fitting reminder that the chunk enforcing cross-skill fail-closed behaviour had to be held to
+        exactly that standard itself.</p>
+    </div>
+
+    <p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+  </main>
+
+  <script>
+  (function () {
+    const toc = document.getElementById('toc');
+    const headings = document.querySelectorAll('h2[id], h3[id]');
+    const links = [];
+    headings.forEach(function (h) {
+      const a = document.createElement('a');
+      a.href = '#' + h.id; a.textContent = h.textContent;
+      if (h.tagName === 'H3') a.classList.add('toc-h3');
+      toc.appendChild(a); links.push({ el: a, target: h });
+    });
+    function onScroll() {
+      let current = links[0];
+      for (let i = 0; i < links.length; i++) {
+        if (links[i].target.getBoundingClientRect().top <= 80) current = links[i];
+      }
+      links.forEach(function (l) { l.el.classList.remove('active'); });
+      if (current) current.el.classList.add('active');
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+  </script>
+</body>
+</html>

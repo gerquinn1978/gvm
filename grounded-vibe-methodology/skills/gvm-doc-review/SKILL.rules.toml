@@ -1,0 +1,153 @@
+schema_version = 1
+description = "Attestation rules for /gvm-doc-review (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge review quality, panel scanning mandates, scoring correctness, or the six-test/stopping-rule calculations (those stay with the LLM panels). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 1 — "DISPATCH PANELS IN PARALLEL". Attests the parallel-dispatch
+# actually happened (>=2 concurrent Agent calls), not that the panels found
+# the right defects or scanned the right defect class. Mirrors the proven
+# code-review parallel-dispatch rule; here scoped to doc-review's own panels
+# (A-E for pipeline or standalone documents).
+[[rules]]
+name = "doc-review-panels-dispatched-in-parallel"
+event = "PreToolUse:Agent"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "Agent (parallel panel dispatch)"
+source_section = "Hard Gates"
+description = "Hard Gate 1 attestation: every PreToolUse:Agent must observe >= 2 concurrent Agent dispatches in the same batch. Verifies panel parallelism HAPPENED; does not judge panel findings, panel composition, or dual-review reconciliation."
+
+[rules.predicate]
+type = "parallel-dispatch"
+
+[rules.predicate.config]
+min_concurrent_agents = 2
+within_n_calls = 50
+
+# Hard Gate 4 — "WRITE HTML BEFORE PRESENTING". Attests the review report
+# EXISTS at Stop (must_exist = true). Split from the verdict check below
+# because content-shape on a zero-match glob passes vacuously — so existence
+# needs its own artefact-existence rule, or "no report at all" would slip
+# through as a phantom pass.
+[[rules]]
+name = "doc-review-report-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "doc-review/*.html (report exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: at Stop, a doc-review/*.html report must exist. Verifies the report was produced before presenting findings; does not judge its content."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "doc-review/*.html"
+must_exist = true
+
+# Hard Gate 5 — "UPDATE CALIBRATION". Attests reviews/calibration.md exists at
+# Stop. Verifies the calibration step ran; does not judge whether the row
+# content, stopping-rule notes, or CAL-PROCEDURE steps are correct.
+[[rules]]
+name = "doc-review-calibration-updated"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "reviews/calibration.md (artefact exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 5 attestation: at Stop, reviews/calibration.md must exist. Verifies the review did not end without creating or updating calibration; does not judge the calibration row's content or the CAL-PROCEDURE steps."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "reviews/calibration.md"
+must_exist = true
+
+# Hard Gate 6 — "VERDICT". content-shape only fires when a report EXISTS but
+# lacks a Verdict (existence is Hard Gate 4's rule above's job). Attests a
+# verdict was recorded; does not judge whether the verdict (Publication-ready
+# / Proceed with named fixes / Restructure) is the correct one.
+[[rules]]
+name = "doc-review-verdict-present"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "doc-review/*.html Verdict"
+source_section = "Hard Gates"
+description = "Hard Gate 6 attestation: a doc-review/*.html report must contain a Verdict. Verifies a verdict was recorded; does not judge it."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path_glob = "doc-review/*.html"
+must_contain = "Verdict"
+
+# Process Step 6 — "Write report ... Output HTML only to doc-review/{...}.html".
+# Same mechanical trace as the Hard Gate 4 rule above, scoped to its own
+# section so Process's flagged lines (bootstrap, branch-mode decision,
+# panel-load steps, synthesis) clear independently of Hard Gates. Attests the
+# report artefact was produced by Process step 6; does not judge the summary
+# table, capture-recapture arithmetic, or synthesis quality.
+[[rules]]
+name = "doc-review-process-report-written"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "doc-review/*.html (report exists)"
+source_section = "Process"
+description = "Process Step 6 attestation: at Stop, a doc-review/*.html report must exist. Verifies the write-report step ran; does not judge the summary table, capture-recapture estimate, or synthesis quality."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "doc-review/*.html"
+must_exist = true
+
+# Process Step 7 — "Update calibration ... Run CAL-PROCEDURE". Same mechanical
+# trace as the Hard Gate 5 rule above, scoped to Process. Attests the
+# calibration artefact was produced; does not judge whether CAL-PROC-1
+# through CAL-PROC-9 were executed correctly.
+[[rules]]
+name = "doc-review-process-calibration-updated"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "reviews/calibration.md (artefact exists)"
+source_section = "Process"
+description = "Process Step 7 attestation: at Stop, reviews/calibration.md must exist. Verifies the calibration update step ran; does not judge whether CAL-PROC-1 through CAL-PROC-9 executed correctly."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "reviews/calibration.md"
+must_exist = true
+
+# Output section — "HTML-only output ... Report saved to doc-review/*.html".
+# Same mechanical trace, scoped to the Output section so its flagged line
+# clears independently. Attests the artefact lands in the documented
+# location; does not judge the HTML's design-system fidelity.
+[[rules]]
+name = "doc-review-output-html-produced"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "doc-review/*.html (report exists)"
+source_section = "Output"
+description = "Output attestation: at Stop, a doc-review/*.html report must exist at the documented output location. Verifies the artefact was produced; does not judge design-system fidelity or report structure."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path_glob = "doc-review/*.html"
+must_exist = true

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GVM v3.0.0 Release Notes</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+body { font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif; color: #111; background: #fffff8; line-height: 1.6; padding: 2rem 1rem 6rem; max-width: 980px; margin: 0 auto; }
+h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; }
+h2 { font-size: 1.4rem; font-weight: 400; font-style: italic; margin: 3rem 0 1rem; border-bottom: 1px solid #ccc; padding-bottom: 0.3rem; }
+h3 { font-size: 1.1rem; font-weight: 600; margin: 1.6rem 0 0.6rem; }
+p, li { font-size: 1rem; line-height: 1.7; margin-bottom: 0.7rem; max-width: 800px; }
+ul { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+.subtitle { font-size: 1.1rem; font-style: italic; color: #555; margin-bottom: 2.5rem; }
+.date { font-size: 0.9rem; color: #595959; }
+code { font-family: "Menlo", "Consolas", monospace; font-size: 0.88rem; background: #f0f0e8; padding: 0.1rem 0.35rem; border-radius: 2px; }
+.action-required { background: #fef3cd; border-left: 3px solid #d4a500; padding: 1rem 1.2rem; margin: 1.5rem 0 2rem; max-width: 800px; }
+.action-required strong { display: block; margin-bottom: 0.6rem; }
+.action-required ol { margin-left: 0; padding-left: 1.4rem; }
+table { border-collapse: collapse; max-width: 800px; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.92rem; }
+th, td { border: 1px solid #d4d4c8; padding: 0.4rem 0.7rem; text-align: left; vertical-align: top; }
+th { background: #f4f4ec; font-weight: 600; }
+.feature-block { background: #faf8f0; border-left: 3px solid #88712a; padding: 0.9rem 1.1rem; margin: 0.8rem 0; max-width: 800px; }
+.feature-block h3 { margin-top: 0; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+</style>
+</head>
+<body>
+
+<p class="date">2026-07-04</p>
+<h1>GVM v3.0.0</h1>
+<p class="subtitle">A major release: design review becomes a required, blocking phase, and the mechanical rule-enforcement framework ships cross-platform, including Windows.</p>
+
+<div class="action-required">
+<strong>Action required for existing users</strong>
+<ol>
+<li><strong>Design review is now required.</strong> Your next <code>/gvm-build</code> will refuse to proceed without a cleared design review or a recorded waiver for small changes (config-only, documentation-only, single-function edits). The waiver path is documented in the build output.</li>
+<li><strong>Migrate calibration files.</strong> Run <code>python -m gvm_migrate_calibration reviews/calibration.md</code> in your project directory. The migration verifies its own output and will refuse to complete if something goes wrong.</li>
+<li><strong>Expert rosters were migrated.</strong> No action needed on your part — rosters use a new schema this release. If you maintain a custom roster, refer to the migration guide in the release notes for structure details.</li>
+</ol>
+</div>
+
+<h2>Design review is now a required gate</h2>
+
+<p>In previous releases, you could skip <code>/gvm-design-review</code> or leave it unresolved. v3.0.0 makes it a blocking phase: <code>/gvm-build</code> will not proceed without a cleared design review or a recorded waiver for the narrow exempt cases.</p>
+
+<p>A design review clears when all Critical findings are resolved and the review verdict is "Build" or "Build with caveats". You can record a waiver for configuration-only changes, documentation-only changes, or single-function edits — annotate your chunk with <code>Design review waived: <your reason></code> and the build will proceed. Waivers are logged for audit purposes.</p>
+
+<p>This change tightens the methodology across all pipeline entry points: whether you reach this project through <code>/gvm-init</code>, <code>/gvm-site-survey</code>, <code>/gvm-doc-review</code>, or any other path, design review is now required before a build can complete.</p>
+
+<h2>Mechanical enforcement (gvm_hooks)</h2>
+
+<p>The gate-enforcement framework is new this release. Rather than relying on the model to police its own rules (a "phantom gate" where the model benefits from skipping the rule it's supposed to enforce), this framework runs under Claude Code hooks — mechanical validators that the harness executes, not the model.</p>
+
+<p>Rules are declared as TOML manifests: predicates (tool sequence patterns, session state, file shapes, artefact existence) trigger enforcement actions (blocking writes, audit logs, kill-switch halts). Every rule gets an audit trail (append-only, rotation-safe, queryable), and every rule violation surfaces explicitly — no silent suppression.</p>
+
+<p>The framework ships with rules built-in and is <strong>opt-in per project</strong>. To enable it, add a <code>gvm_hooks.toml</code> file to your project root and set which rules you want active. The hooks framework runs on macOS, Linux, and Windows — Windows support was a primary focus of this release cycle.</p>
+
+<p>A panic kill-switch is included (triggers on environmental guard violations) that halts all subsequent writes until you explicitly reset. This prevents cascading failures when a serious constraint is breached.</p>
+
+<h2>Documents get an AI-Speak review lens</h2>
+
+<p><code>/gvm-doc-review</code> now includes a dedicated panel for machine-generated prose tics: antithesis constructions that feel clever but mask vague claims, discourse padding (meta-statements about the document itself rather than content), hype adjectives that leak from marketing, and unnecessary formal framing.</p>
+
+<p>This panel runs a mechanical literal-sweep for known patterns, then a by-ear pass by a human reviewer experienced in technical writing. The same pass also checks self-consistency: does your document meet the standard it sets for others? Does the evidence base behind your claims match the rigour you're claiming?</p>
+
+<p>This addresses a real problem: AI systems produce prose that <em>reads</em> well — confidence, flow, structure all correct — but on close inspection contains vague claims, borrowed authority, or descriptions of unbuilt mechanisms. The new lens catches these before they ship in your published work.</p>
+
+<h2>Expert roster and review improvements</h2>
+
+<p>The expert roster now includes safety-engineering authorities (Shingo on continuous improvement, Leveson on system safety thinking). Design review panels are reground in ISO/IEC 25010:2011 quality attributes and ATAM (Architecture Tradeoff Analysis) methodology, and a conditional Security panel activates when your project includes authentication, cryptography, or external data handling.</p>
+
+<p><code>/gvm-requirements</code> now emits a companion <code>risk-assessment.html</code> alongside your requirements markdown, mapping each requirement to risk dimensions and quality attributes. This gives downstream design and test work a structured target.</p>
+
+<p><code>/gvm-status</code> now reports the GVM plugin version as its first line, so you can always see which release you're running at a glance.</p>
+
+<h2>Already shipped in v2.x — not new here</h2>
+
+<p>Four skills that sometimes get confused as new in this release shipped in v2.0.0 or v2.1.0 and remain unchanged:</p>
+
+<ul>
+<li><strong>/gvm-walking-skeleton</strong> wires a thin end-to-end thread through all your external boundaries (HTTP APIs, databases, cloud SDKs, the filesystem) before feature work begins. This has been available since v2.0.0.</li>
+<li><strong>/gvm-impact-map</strong> frames your problem as a causal chain — what change in the world are you trying to cause, and who needs to do something differently? Also shipped in v2.0.0.</li>
+<li><strong>/gvm-explore-test</strong> runs time-boxed exploratory testing against your built code, capturing defects through structured prompts. Available since v2.1.0.</li>
+<li><strong>MVP-1 ordering</strong> is a maturity framework for sequencing features by the minimal set needed to demonstrate value. This shipped in v2.1.0 and hasn't changed.</li>
+</ul>
+
+<p>These remain core to the methodology. This release note clarifies the record: they predate v3.0.0.</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+
+</body>
+</html>

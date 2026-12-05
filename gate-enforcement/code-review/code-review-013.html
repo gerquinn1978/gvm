@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Code Review 013 — P10-C04</title>
+<style>
+  body { font-family: et-book, Palatino, "Palatino Linotype", "Palatino LT STD", "Book Antiqua", Georgia, serif; max-width: 1000px; margin: 0 auto 4rem; padding: 1.5rem; color: #111; background: #fffff8; line-height: 1.5; }
+  h1, h2, h3 { font-weight: 400; line-height: 1.1; }
+  h1 { font-size: 2.4rem; margin-top: 1.5rem; }
+  h2 { font-size: 1.6rem; border-bottom: 1px solid #ccc; padding-bottom: .3rem; margin-top: 2.4rem; }
+  h3 { font-size: 1.2rem; margin-top: 1.6rem; }
+  p, li { max-width: 780px; }
+  code, pre { font-family: SF Mono, Menlo, monospace; font-size: 90%; }
+  pre { background: #f7f7f0; padding: .75rem 1rem; overflow-x: auto; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #ccc; padding: .4rem .8rem; vertical-align: top; }
+  th { background: #f0f0e0; font-weight: 600; }
+  .verdict { background: #f7f7f0; border-left: 4px solid #669; padding: 1rem 1.4rem; margin: 1.5rem 0; }
+  .verdict-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: #669; }
+  .verdict-text { font-size: 1.4rem; margin: .4rem 0; }
+  .verdict-basis { font-size: .95rem; color: #444; }
+  .panel-summary { background: #f7f7f0; padding: .8rem 1.2rem; border-radius: 4px; }
+  .severity-important { background: #fef3c7; padding: 1rem 1.4rem; border-left: 4px solid #b45309; margin: 1rem 0; }
+  .severity-critical { background: #fee2e2; padding: 1rem 1.4rem; border-left: 4px solid #991b1b; margin: 1rem 0; }
+  .severity-minor { background: #f3f4f6; padding: .6rem 1rem; border-left: 4px solid #6b7280; margin: .6rem 0; }
+  .meta { font-size: .9rem; color: #555; }
+</style>
+</head>
+<body>
+
+<h1>Code Review 013 — P10-C04</h1>
+<p class="meta">Round 23 (single-track, micro-chunk follow-up) · 2026-05-27 · gate-enforcement · scope: P10-C04 (`a0d98d1~1..354d8cb`)</p>
+
+<div class="verdict">
+  <p class="verdict-label">Verdict (post-triage)</p>
+  <p class="verdict-text">Merge</p>
+  <p class="verdict-basis"><strong>Post-triage:</strong> 0 Critical · 1 Important · 0 Minor across 5 panels (A/B/C/D/E). User triage 2026-05-27 selected <strong>Fix now</strong> for IMP-C-1; fix landed in the same review turn — <code>_safe_append</code> now flattens <code>str(exc)</code> newlines before interpolation, and regression test <code>test_emit_stderr_diagnostic_is_one_line_on_multiline_exc</code> pins the one-line guarantee. Test suite: 1674 → 1675 passed.</p>
+</div>
+
+<h2>Summary</h2>
+
+<table>
+  <thead><tr><th>Panel</th><th>Critical</th><th>Important</th><th>Minor</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>A — References &amp; Dependencies</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td>B — Contracts &amp; Interfaces</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td>C — Logic &amp; Completeness</td><td>0</td><td>1</td><td>0</td><td>IMP-C-1 (open)</td></tr>
+    <tr><td>D — Naming &amp; Spec Compliance</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td>E — Stub Detection (honesty-triad)</td><td>0</td><td>0</td><td>0</td><td>Clean</td></tr>
+    <tr><td><strong>Total</strong></td><td><strong>0</strong></td><td><strong>1</strong></td><td><strong>0</strong></td><td></td></tr>
+  </tbody>
+</table>
+
+<p>Round-23 criteria: STRICT (consumer-FAIL gate). Capture-recapture estimation is R1-only and not computed at R23.</p>
+
+<h2>Cross-cutting themes</h2>
+
+<p>None. The single Important finding is panel-local (Panel C) and concerns a contract-completeness gap on a specific format-string field (<code>&lt;message&gt;</code>). No other panel touched the same defect class — Panel B confirmed the format string matches the spec's <em>shape</em> verbatim but did not exercise the multi-line case. Worth noting as an audit-trail point: the convergence loop during <code>/gvm-build</code> ran the same scrutiny over two passes and did not surface this either; the R23 fresh-context review caught a coverage gap that two in-loop passes missed. This is the expected value of independent code review.</p>
+
+<h2>Critical findings</h2>
+
+<p>None.</p>
+
+<h2>Important findings</h2>
+
+<div class="severity-important">
+<h3>IMP-C-1 — Multi-line <code>str(exc)</code> breaks the one-line stderr contract</h3>
+
+<p><strong>Severity:</strong> Important &nbsp;·&nbsp; <strong>Panel:</strong> C — Logic &amp; Completeness &nbsp;·&nbsp; <strong>Experts:</strong> Beck (TDD coverage), McConnell (code construction — defensive programming)</p>
+
+<p><strong>File:Line:</strong> <code>src/gvm_hooks/observability/cli.py:340-343</code></p>
+
+<p><strong>Spec Reference:</strong> ADR-RT-001 § Carve-out (amended 2026-05-27) — Behaviour row mandates "<strong>One-line</strong> stderr diagnostic naming the audit path + error class + message".</p>
+
+<p><strong>Issue:</strong> The format string at line 340–343 interpolates <code>{exc}</code> raw via Python's <code>str(exc)</code> conversion. <code>OSError</code> messages produced by low-level OS calls (notably libc-derived errno messages with embedded context) can contain newline characters; the same applies to <code>ValueError</code> instances raised with multi-line messages by upstream code. When such an exception reaches <code>_safe_append</code>, the produced stderr write is no longer one line — the contract's "one-line" guarantee is silently broken. Downstream line-oriented log aggregators parsing stderr would see spurious continuation lines without the <code>gvm-hooks visibility:</code> prefix.</p>
+
+<p><strong>Consumer-failure path:</strong> an operator running journalctl / awk / a stderr-tail script that filters on the <code>gvm-hooks visibility:</code> prefix loses the message body's tail lines on multi-line OSError; partial diagnostics ship as the operator's signal. The defect re-introduces silent-degradation in the very domain ADR-RT-001's carve-out was authored to close.</p>
+
+<p><strong>Fix:</strong> sanitise <code>str(exc)</code> before interpolation so the stderr write is structurally guaranteed one line:</p>
+<pre><code>except (ValueError, OSError) as exc:
+    msg = str(exc).replace("\n", " ").replace("\r", " ")
+    sys.stderr.write(
+        f"gvm-hooks visibility: audit-write failed at "
+        f"{audit_path}: {type(exc).__name__}: {msg}\n"
+    )</code></pre>
+
+<p>Add a regression test asserting the format on a newline-bearing error message: monkeypatch <code>audit.writer.append</code> to raise <code>OSError("line1\nline2")</code>; assert <code>capsys.readouterr().err.count("\n") == 1</code> AND both <code>line1</code> and <code>line2</code> substrings appear (data preserved, just flattened).</p>
+
+<p><strong>Recommended disposition:</strong> Fix now. Spec-violation finding (rule 25); one-line edit; one regression test. Same-turn fix preserves the chunk-acceptance audit trail.</p>
+</div>
+
+<h2>Minor findings</h2>
+
+<p>None.</p>
+
+<h2>Out-of-scope observations (not findings)</h2>
+
+<p>Panel C noted that the <code>AuditCorruptError</code> and <code>AuditLockError</code> branches in <code>_safe_append</code> have the same multi-line-<code>str(exc)</code> risk. Both are explicitly out-of-scope under ADR-RT-001 § Carve-out's narrow-scope clause (user decision (b) on 2026-05-26: visibility CLI emit only). If IMP-C-1 is fixed, the parallel-site sweep (rule 26) for the same defect-class signature would surface these two siblings; their disposition would depend on whether the user wants to broaden the carve-out (a separate ADR amendment) or document them as exempt. The current chunk MUST NOT broaden the scope unilaterally.</p>
+
+<h2>Per-panel detail</h2>
+
+<h3>Panel A — References &amp; Dependencies (clean)</h3>
+<p>8 references enumerated; all 8 resolve. Monkeypatch target (<code>"gvm_hooks.audit.writer.append"</code>) correctly intercepts the call site (<code>_audit_writer.append</code>) because <code>cli.py</code> imports the module object, not the function name. ADR cross-reference resolves to the 2026-05-27 amendment.</p>
+
+<h3>Panel B — Contracts &amp; Interfaces (clean)</h3>
+<p>Format string contract verified verbatim against ADR-RT-001 § Carve-out Behaviour row. All four contract fields (<code>&lt;path&gt;</code>, <code>&lt;ErrorClass&gt;</code>, <code>&lt;message&gt;</code>, prefix) pinned by both tests independently. TDD-2 mock-budget analysis: ADR-RT-001 § Carve-out explicitly designates <code>audit.writer.append</code> as the seam under test, satisfying the ADR-MH-02 wrapper-as-SUT exemption — no <code>.cross-chunk-seams</code> entry required.</p>
+
+<h3>Panel C — Logic &amp; Completeness (1 Important)</h3>
+<p>All three <code>except</code> branches now surface stderr; no silent path survives. Single Important: IMP-C-1 above. TDD-3 catalogue check: error-handling is not in the three canonical known-edge-shape domains; no realistic-fixture mandate finding.</p>
+
+<h3>Panel D — Naming &amp; Spec Compliance (clean)</h3>
+<p>8 named concepts cross-referenced; all consistent across <code>cli.py</code>, <code>test_visibility_cli.py</code>, <code>runtime-substrate.md</code>, and <code>build/handovers/P10-C04.md</code>. <code>_safe_append</code> retains its caller-facing contract semantics; "fail-open" hyphenation consistent throughout.</p>
+
+<h3>Panel E — Stub Detection (clean)</h3>
+<p>0 unregistered / 0 expired / 0 namespace_violation. The <code>_raises_oserror</code> / <code>_raises_value</code> helper functions in the test file are deliberate fault-injection, not stubs; <code>raise OSError(...)</code> does not match the stub heuristic. The pre-chunk silent <code>except (ValueError, OSError): pass</code> pattern (which would have been a candidate stub signal) is now absent — verified gone.</p>
+
+<h2>EBT phase-4 acknowledgement</h2>
+
+<p>None to acknowledge — Panel B emitted no EBT contract/collaboration violations on this chunk.</p>
+
+<h2>Surfaced requirements</h2>
+
+<p>None. IMP-C-1 is a code-level contract gap, not a missing requirement. The carve-out spec already mandates "one-line" — the implementation just doesn't enforce it.</p>
+
+</body>
+</html>

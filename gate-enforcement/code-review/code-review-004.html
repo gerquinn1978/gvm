@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gate Enforcement — Code Review #004 (R11)</title>
+<style>
+  body { font-family: et-book, Palatino, Georgia, serif; max-width: 960px; margin: 2em auto; padding: 0 2em; color: #1a1a1a; line-height: 1.5; }
+  h1 { font-weight: 400; border-bottom: 2px solid #333; padding-bottom: 0.3em; }
+  h2 { font-weight: 400; margin-top: 2em; }
+  h3 { font-weight: 500; margin-top: 1.5em; }
+  .subtitle { color: #666; font-style: italic; }
+  .verdict-box { border: 2px solid #2c5e2c; background: #f0f7f0; padding: 1em 1.4em; margin: 1.5em 0; border-radius: 3px; }
+  .verdict-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.9em; color: #2c5e2c; }
+  .meta { font-size: 0.9em; color: #555; margin-bottom: 2em; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: 0.93em; }
+  th, td { padding: 0.5em 0.7em; text-align: left; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { background: #f5f5f5; font-weight: 600; }
+  tr:nth-child(even) { background: #fafafa; }
+  td.severity-crit { color: #a02020; font-weight: 600; }
+  td.severity-imp { color: #b07c00; font-weight: 500; }
+  td.severity-min { color: #506050; }
+  code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 2px; font-size: 0.92em; }
+  .resolved { color: #2c5e2c; font-weight: 500; }
+  .meta-finding { background: #fff8e7; border-left: 4px solid #b07c00; padding: 0.8em 1em; margin: 1em 0; }
+</style>
+</head>
+<body>
+<h1>Gate Enforcement — Code Review #004 (R11)</h1>
+<p class="subtitle">Fourth CODE review. Phase 3 incremental — strict R2+ criteria with R8-R10 calibration. All findings fixed in commit <code>88f1f4f</code>.</p>
+<p class="meta"><strong>Date:</strong> 2026-05-15 &nbsp; | &nbsp; <strong>Type:</strong> code &nbsp; | &nbsp; <strong>Round:</strong> 11 &nbsp; | &nbsp; <strong>Scope:</strong> P3 chunks C04b, C05, C07, C08, C06 (incremental on R8-R10 dual-review coverage of P3-C01..C05) &nbsp; | &nbsp; <strong>Range:</strong> <code>ac5d986^..0d328ee</code></p>
+
+<div class="verdict-box">
+  <p><span class="verdict-label">Verdict</span> &nbsp; <strong>Merge</strong></p>
+  <p>All 14 actionable findings (5 Critical, 7 Important, 2 Minor — plus 1 Minor recorded as out-of-scope) fixed in commit <code>88f1f4f</code>. 478 tests passing (was 471; +7 regression tests for the 5 Critical defects). The spec↔code drift class (D-1, D-2, D-3) was the most actionable — three documentation defects that would have misled a developer reading the spec; all closed at the spec level. The fd-lifecycle defects (C-1, C-2) were the highest-impact code defects — both involved silent fd/lock leakage on the rotation and TOCTOU mismatch paths; both fixed and regression-guarded.</p>
+</div>
+
+<h2>Summary</h2>
+
+<table>
+<thead><tr><th>Panel</th><th>Critical</th><th>Important</th><th>Minor</th><th>Total</th></tr></thead>
+<tbody>
+<tr><td>A — References &amp; Dependencies</td><td>1</td><td>1</td><td>1</td><td>3</td></tr>
+<tr><td>B — Contracts &amp; Interfaces</td><td>0</td><td>1</td><td>1</td><td>2</td></tr>
+<tr><td>C — Logic &amp; Completeness</td><td>2</td><td>4</td><td>2</td><td>8</td></tr>
+<tr><td>D — Naming &amp; Spec Compliance</td><td>2</td><td>1</td><td>0</td><td>3</td></tr>
+<tr><td>E — Stub Detection</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>5</strong></td><td><strong>7</strong></td><td><strong>4</strong></td><td><strong>16</strong></td></tr>
+</tbody>
+</table>
+
+<h2>Cross-cutting themes</h2>
+
+<div class="meta-finding">
+<p><strong>Spec↔code drift (D-1, D-2, D-3).</strong> ADR-CC-006 and observability.md were never updated when P3-C06 changed the <code>failing_check</code> discriminator design (Round 11 surfaced the gap). This is the same defect class R6/R8/R10 calibration flagged as "fix-propagation leak" — a code change that didn't follow through to the spec text. <strong>Three instances in one round</strong>: the failing_check enum (D-1), the AuditCorruptError attribute claim (D-2), and the session_id pre-stage-1 placeholder (D-3). Closure: all three specs corrected in this round; the calibration row for this round will name spec-drift as the dominant defect class.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>fd/lock lifecycle in concurrent code (C-1, C-2, C-3, C-5).</strong> The lock-write-fsync-rotation code in <code>audit/writer.py</code> + <code>audit/rotate.py</code> + <code>audit/query.py</code> is the project's highest-risk surface. Round 11 surfaced four defects in this code: stale fd on rotation churn (C-1), fd+lock leak on TOCTOU mismatch raise (C-2), unbounded archive-name collision loop (C-3), bare TimeoutError leakage from shared lock (C-5). All fixed with regression tests; the shared-lock conversion (C-5) mirrors the exclusive-lock pattern from R8 — Brooks conceptual integrity carried across the symmetric seam.</p>
+</div>
+
+<div class="meta-finding">
+<p><strong>Operator-visibility asymmetry (C-6 echo from P3-C06 R1 I-1).</strong> P3-C06 R1 fixed the <code>AuditCorruptError</code> silent-swallow on the fire path; R11 C-6 found the sibling instance for <code>AuditLockError</code> — exactly the parallel-site defect class (rule 26) that R10 named as a methodology pattern. Closure: the fix is now symmetric across both typed audit errors, and the fire path retains its exit-0 contract.</p>
+</div>
+
+<h2>Critical findings (5 — all fixed)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Panel</th><th>File:Line</th><th>Issue</th><th>Fix landed</th></tr></thead>
+<tbody>
+<tr><td class="severity-crit">A-1</td><td>A</td><td><code>tests/stress/test_audit_concurrency.py:8</code></td><td><code>hypothesis</code> imported but not declared in <code>pyproject.toml</code> dev deps — fresh dev install + <code>pytest -m stress</code> fails ModuleNotFoundError.</td><td class="resolved">✓ pyproject.toml</td></tr>
+<tr><td class="severity-crit">C-1</td><td>C</td><td><code>audit/writer.py:99-108</code></td><td>Rotation branch closes old fd; <code>_open_and_lock_with_toctou</code> may raise; <code>except BaseException</code> handler then double-closes stale fd → OSError(EBADF) shadows the diagnostic.</td><td class="resolved">✓ fd sentinel guard</td></tr>
+<tr><td class="severity-crit">C-2</td><td>C</td><td><code>audit/writer.py:223-224</code></td><td>TOCTOU mismatch branch: release_lock + close not in try/finally — fd + lock leak if release raises (up to 3 across cap).</td><td class="resolved">✓ try/finally wrap</td></tr>
+<tr><td class="severity-crit">D-1</td><td>D</td><td><code>specs/cross-cutting.md</code> ADR-CC-006</td><td>Spec lists 4 <code>failing_check</code> codes; implementation has 9 completely different codes. Consumer matching on spec values matches zero cases.</td><td class="resolved">✓ spec enum synced</td></tr>
+<tr><td class="severity-crit">D-2</td><td>D</td><td><code>specs/cross-cutting.md</code> ADR-CC-006 vs <code>errors.py</code></td><td>Spec says AuditCorruptError "Carries audit_path, failing_check" — class has only failing_check; <code>exc.audit_path</code> → AttributeError.</td><td class="resolved">✓ spec corrected</td></tr>
+</tbody>
+</table>
+
+<h2>Important findings (7 — all fixed)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Panel</th><th>File:Line</th><th>Issue</th><th>Fix landed</th></tr></thead>
+<tbody>
+<tr><td class="severity-imp">A-2</td><td>A</td><td><code>audit/writer.py:51</code></td><td><code>_REQUIRED_TAIL_FIELDS</code> duplicates structural knowledge from <code>AUDIT_RECORD_FIELDS</code> — drift risk.</td><td class="resolved">✓ moved to outcomes.py</td></tr>
+<tr><td class="severity-imp">B-2</td><td>B</td><td><code>tests/unit/test_audit_writer.py:549-573</code></td><td>5-collaborator mock test asserts call-ordering against internal <code>_rotate.maybe_rotate</code> — Metz boundary violation; false-green risk on rotation refactor.</td><td class="resolved">✓ replaced with real-fs variant</td></tr>
+<tr><td class="severity-imp">C-3</td><td>C</td><td><code>audit/rotate.py:103-107</code></td><td><code>_resolve_archive_path</code> unbounded <code>while True</code> — adversarial state starves writers while holding exclusive lock.</td><td class="resolved">✓ cap=100 + typed raise</td></tr>
+<tr><td class="severity-imp">C-4</td><td>C</td><td><code>tests/</code></td><td>No test covers <code>maybe_rotate=True</code> + second TOCTOU raise — finding C-1 invisible to suite.</td><td class="resolved">✓ regression test added</td></tr>
+<tr><td class="severity-imp">C-5</td><td>C</td><td><code>audit/query.py:136</code></td><td><code>acquire_shared_lock</code> raises bare <code>TimeoutError</code>; not converted to <code>AuditLockError</code> — asymmetric with exclusive-lock path; future callers escape typed catch tuples.</td><td class="resolved">✓ convert at boundary</td></tr>
+<tr><td class="severity-imp">C-6</td><td>C</td><td><code>cli/fire.py:114</code></td><td>Silently swallows <code>AuditLockError</code> while <code>_safe_audit_write</code> emits stderr. Sustained lock failure drops every fire's record with zero operator signal.</td><td class="resolved">✓ symmetric stderr</td></tr>
+<tr><td class="severity-imp">D-3</td><td>D</td><td><code>specs/observability.md</code> §5.1 vs <code>runtime-substrate.md:89</code></td><td><code>session_id</code> pre-stage-1: observability says "Empty string"; runtime-substrate + code use <code>&lt;unknown-pre-stage-1&gt;</code>. Drift-grouping logic misfires.</td><td class="resolved">✓ observability synced</td></tr>
+</tbody>
+</table>
+
+<h2>Minor findings (4 — 3 fixed, 1 out-of-scope)</h2>
+
+<table>
+<thead><tr><th>#</th><th>Panel</th><th>File:Line</th><th>Issue</th><th>Disposition</th></tr></thead>
+<tbody>
+<tr><td class="severity-min">A-3</td><td>A</td><td><code>errors.py:7</code></td><td>Module docstring scope claim stale (consumer list).</td><td class="resolved">✓ docstring updated</td></tr>
+<tr><td class="severity-min">B-1</td><td>B</td><td><code>cli/fire.py:85</code></td><td><code>latency_ms</code> not wrapped in <code>int()</code> (asymmetric with runtime sites).</td><td class="resolved">✓ wrapped symmetrically</td></tr>
+<tr><td class="severity-min">C-7</td><td>C</td><td><code>tests/unit/test_rotate.py</code></td><td>No test for &gt;1 collision case after C-3 cap added.</td><td class="resolved">✓ two new tests</td></tr>
+<tr><td class="severity-min">C-8</td><td>C</td><td><code>tests/stress/test_audit_concurrency.py</code></td><td>Stress test brittleness around monkey-patched <code>_spawn_compressor</code> — pre-existing, no current consumer impact.</td><td>Recorded as future-cleanup candidate; out of P3-C06 scope.</td></tr>
+</tbody>
+</table>
+
+<h2>Panel E (Stub Detection)</h2>
+<p>Zero findings. <code>STUBS.md</code> does not exist (gate-enforcement is the project building the honesty-triad framework; self-application deferred per <code>specs/forward-notes.md</code> §self-application). All scanned files: production-named functions have real bodies; <code># STUB</code> inline comments carry registered future-chunk references (forward-notes, not stubs); the one <code>pass</code> inside <code>_emit_catch_all</code> is an intentional best-effort exception swallow with documented <code># nosec B110</code> rationale; <code>Protocol</code>-style <code>...</code> bodies are canonical Python, not placeholders.</p>
+
+<h2>Calibration anchors used</h2>
+<ul>
+<li><strong>Fix-propagation leak (R6/R8/R9/R10):</strong> R11 surfaced 3 spec-drift instances of this defect class (D-1, D-2, D-3) — pattern recurrence rate matches prior rounds. Code-side propagation (P3-C06 R1 → C-6 echo) also caught.</li>
+<li><strong>Single-source contracts (R6, BC-5):</strong> A-2 surfaced (<code>_REQUIRED_TAIL_FIELDS</code> not in the canonical enums module). Fixed by extraction to <code>audit/outcomes.py</code> with module-load assertion.</li>
+<li><strong>Path-coverage gap (R8 12/12 → 8/12):</strong> C-3 (unbounded loop without cap) is the same shape — a "should be bounded" invariant the test suite did not enforce. Now enforced via the cap test.</li>
+</ul>
+
+<h2>Capture-recapture estimation</h2>
+<p>Round 11 surfaced 16 unique findings. Panel overlap was minimal (the spec-drift cluster D-1/D-2/D-3 are sibling instances but not duplicates). Capture-recapture is not informative on this round because R8-R10 already converged on P3-C01..C05 — R11 covered the residual surface (C04b, C05 stress test, C07, C08, C06). The 16 findings come almost exclusively from the new surface plus spec-drift in cross-cutting/observability that prior rounds didn't examine.</p>
+
+<h2>Test results</h2>
+<p>478 tests passing (was 471; +7 regression tests). Ruff clean. Hard Gate 8 smoke (acceptance test for P3-C06) green.</p>
+
+<p style="margin-top: 3em; font-size: 0.85em; color: #888;">Generated 2026-05-15 by <code>/gvm-code-review</code> on P3 — review panels: A (References &amp; Dependencies), B (Contracts &amp; Interfaces), C (Logic &amp; Completeness), D (Naming &amp; Spec Compliance), E (Stub Detection). Experts cited: Hunt&amp;Thomas, McConnell, Fagan, Beck, Brooks, Fowler, Nygard, Metz, Keeling, Clements, Martin.</p>
+
+</body>
+</html>

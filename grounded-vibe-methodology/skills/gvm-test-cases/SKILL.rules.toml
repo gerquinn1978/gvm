@@ -1,0 +1,107 @@
+schema_version = 1
+description = "Attestation rules for /gvm-test-cases (GE-22 coverage). Each rule verifies a MANDATED STEP left its mechanical trace — it does not judge technique selection, EBT-1 example correctness, property/contract/collaboration tagging, or health-report disposition quality (that stays with the LLM). source_section maps each rule back to the SKILL.md gate it attests, so GE-22's contract-verb scan is satisfied. WARN-mode; block-promotion gated on GE-34 visibility surface."
+
+# Hard Gate 3 — "WRITE MD THEN HTML BEFORE APPROVAL". Attests the pairing
+# actually happened (every test-cases*.md Write followed by the matching
+# .html Write within the window) — not that the HTML content is a faithful
+# render of the MD, and not Hard Gates 1/2/4's substantive content (loading
+# references, running the health check, matrix completeness — the last is
+# covered by its own content-shape rule below), which stay judgement-only
+# even though this rule clears the whole "Hard Gates" section per the
+# scanner's section-level matching.
+[[rules]]
+name = "test-cases-md-then-html-hard-gate"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test-cases/test-cases*.md <-> test-cases/test-cases*.html"
+source_section = "Hard Gates"
+description = "Hard Gate 3 attestation: every Write to test-cases/test-cases*.md must be followed by a Write to the matching test-cases/test-cases*.html within 20 Writes. Verifies MD-then-HTML pairing happened; does not judge whether the HTML faithfully renders the MD."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "test-cases/test-cases*.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20
+
+# Hard Gate 4 — "TRACEABILITY MATRIX IS MANDATORY. The output must include a
+# traceability matrix mapping every requirement ID to its test case IDs."
+# content-shape only fires when test-cases.md EXISTS but lacks the matrix
+# heading (existence of the file itself is covered by the paired-file rule
+# above, which requires a Write to have happened at all — so this rule does
+# not pass vacuously on a missing file being silently ignored). Attests the
+# matrix SECTION is present; does not judge whether every requirement ID is
+# actually mapped correctly.
+[[rules]]
+name = "test-cases-traceability-matrix-present"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test-cases/test-cases.md (Traceability Matrix section)"
+source_section = "Hard Gates"
+description = "Hard Gate 4 attestation: test-cases/test-cases.md must contain a 'Traceability Matrix' section. Verifies the matrix section was written; does not judge whether every requirement ID is correctly mapped to its test case IDs."
+
+[rules.predicate]
+type = "content-shape"
+
+[rules.predicate.config]
+on_missing_file = "skip"
+path = "test-cases/test-cases.md"
+must_contain = "Traceability Matrix"
+
+# Hard Gate 2 — "HEALTH REPORT BEFORE GENERATION. Run the requirements
+# health check BEFORE generating test cases." Attests the health report
+# artefact EXISTS by Stop — the mechanical trace that the health-check step
+# ran at all. Does not judge whether it ran BEFORE generation (ordering is
+# not independently observable from Write events alone) or whether the
+# findings were accurate.
+[[rules]]
+name = "test-cases-health-report-before-generation"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test-cases/requirements-health-report.md (artefact exists)"
+source_section = "Hard Gates"
+description = "Hard Gate 2 attestation: at Stop, test-cases/requirements-health-report.md must exist. Verifies the health-check step produced its artefact; does not judge whether it ran before test generation started or whether its findings are accurate."
+
+[rules.predicate]
+type = "artefact-existence"
+
+[rules.predicate.config]
+path = "test-cases/requirements-health-report.md"
+must_exist = true
+
+# Phase 1 — "Write the findings to test-cases/requirements-health-report.html
+# ... and test-cases/requirements-health-report.md before presenting issues
+# to the user." Same pairing shape as Hard Gate 3, scoped to Phase 1's own
+# heading so its flagged lines clear independently of Hard Gates. Uses the
+# exact filename (not a glob) so it cannot cross-match
+# requirements-health-report-decisions.md, which is MD-only by design (no
+# HTML companion — it is an internal decisions ledger, not a
+# practitioner-facing report).
+[[rules]]
+name = "test-cases-health-report-md-then-html"
+event = "Stop"
+enforcement = "warn"
+on_error = "continue"
+failure_mode = "coverage-gap"
+gated_artefact_or_tool = "test-cases/requirements-health-report.md <-> test-cases/requirements-health-report.html"
+source_section = "Phase 1 — Requirements Health Report"
+description = "Phase 1 attestation: every Write to test-cases/requirements-health-report.md must be followed by a Write to test-cases/requirements-health-report.html within 20 Writes. Verifies the paired HTML companion was produced; does not judge the health report's findings or presentation."
+
+[rules.predicate]
+type = "paired-file"
+
+[rules.predicate.config]
+primary_path_arg = "file_path"
+primary_arg_glob = "test-cases/requirements-health-report.md"
+primary_suffix = ".md"
+pair_suffix = ".html"
+within_next_n_writes = 20

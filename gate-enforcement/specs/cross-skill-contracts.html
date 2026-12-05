@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cross-Skill Contracts Specification — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+  <p style="font-size: 0.9rem; color: #888; margin-bottom: 1rem;"><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14 · <strong>Cross-cutting reference:</strong> <code>specs/cross-cutting.md</code></p>
+
+  <h1>Cross-Skill Contracts Specification — Gate Enforcement Framework</h1>
+  <p>The producer/consumer enforcement layer between adjacent pipeline skills. Single-skill enforcement (Domains 1–3) protects each skill's own outputs; this domain protects the seams where skill N hands off to skill N+1. Closes the DR3-C7 coverage gap (GE-28, GE-29, GE-30, GE-31).</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>Expert Panel</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Expert</th>
+        <th>Work</th>
+        <th>Role in this document</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Michael Keeling</td>
+        <td><em>Design It!</em> (Pragmatic 2017)</td>
+        <td>ADR-style decision capture; contract specification at seams</td>
+      </tr>
+      <tr>
+        <td>Sam Newman</td>
+        <td><em>Building Microservices</em> (2nd ed., 2021)</td>
+        <td>Contract registry pattern; producer-consumer enforcement boundaries</td>
+      </tr>
+      <tr>
+        <td>Frederick Brooks</td>
+        <td><em>MMM</em> / <em>Design of Design</em></td>
+        <td>Conceptual integrity across the four domains</td>
+      </tr>
+      <tr>
+        <td>Steve McConnell</td>
+        <td><em>Code Complete</em> (2nd ed., 2004)</td>
+        <td>Fail-fast at seams; consumer cannot trust un-validated upstream</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>1. Purpose</h2>
+
+  <p>Specifies the tail-check + contract-registry mechanism that lets a consuming skill refuse to run against an upstream artefact whose producer's exit assertions failed. Resolves the four Domain 4 requirements (GE-28, GE-29, GE-30, GE-31). Folds the previous <code>architecture-overview.md §3</code> summary into a proper domain spec with concrete contracts.</p>
+
+  <p><strong>Requirements addressed:</strong> GE-28, GE-29, GE-30, GE-31.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>2. Architecturally Significant Requirements</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ASR</th>
+        <th>Source</th>
+        <th>Architectural impact</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>ASR-CS-1 Tail-check declaration</td>
+        <td>GE-28</td>
+        <td>Manifest schema extension: <code>[[rules.tail_check]]</code> blocks per rule</td>
+      </tr>
+      <tr>
+        <td>ASR-CS-2 Audit record of tail-check outcome</td>
+        <td>GE-29</td>
+        <td>Audit <code>outcome</code> enum extended with <code>tail-check-pass</code> / <code>tail-check-fail</code></td>
+      </tr>
+      <tr>
+        <td>ASR-CS-3 Contract registry (single file)</td>
+        <td>GE-30</td>
+        <td>New file <code>~/.claude/gvm/contract-registry.toml</code> (TOML, hand-editable per GE-N6)</td>
+      </tr>
+      <tr>
+        <td>ASR-CS-4 Consumer block on upstream tail-check fail</td>
+        <td>GE-31</td>
+        <td>Stage 3 of dispatch extended: when consuming registered upstream artefact, check the upstream tail-check result; block if <code>fail</code> and no <code>--accept-stale</code> override</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>3. Design Decisions (ADRs)</h2>
+
+  <details class="adr" open>
+    <summary>ADR-CS-001 — Tail-check declaration in <code>SKILL.rules.toml</code></summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-28)</p>
+    <p><strong>Context:</strong> GE-28 requires the runtime to verify the artefact contract the next skill in the pipeline depends on, at Stop time. The natural author surface is the producing skill's manifest — same TOML file, hand-edited together with the rules.</p>
+    <p><strong>Decision:</strong> Extend <code>SKILL.rules.toml</code> with optional top-level <code>[[tail_check]]</code> blocks. Each tail-check produces a contract-pass or contract-fail signal at Stop time. The schema declares, for each block:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Required</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>name</code></td>
+          <td>yes</td>
+          <td>Unique within manifest; reported in audit + status.</td>
+        </tr>
+        <tr>
+          <td><code>artefact</code></td>
+          <td>yes</td>
+          <td>Relative-to-cwd path of the artefact whose contract is asserted.</td>
+        </tr>
+        <tr>
+          <td><code>description</code></td>
+          <td>no</td>
+          <td>Human-readable explanation.</td>
+        </tr>
+        <tr>
+          <td><code>assertion.type</code></td>
+          <td>yes</td>
+          <td>One of <code>file-line-count</code>, <code>content-shape</code>, <code>paired-files</code>, or <code>custom:&lt;dotted.path&gt;</code>.</td>
+        </tr>
+        <tr>
+          <td><code>assertion.config</code></td>
+          <td>yes</td>
+          <td>Type-specific config; validated by the assertion module's <code>validate_config</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Parsing + validation lives in the manifest schema validator (see rule-authoring.md and <code>gvm_hooks/_manifest.py</code>).</p>
+    <p>Three built-in assertion types ship in v1:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Purpose</th>
+          <th>Config keys</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>file-line-count</code></td>
+          <td>Assert file grew by ≥N lines since session start</td>
+          <td><code>expect_growth_at_least: int</code>, <code>baseline: "session_start" | "previous_value"</code></td>
+        </tr>
+        <tr>
+          <td><code>content-shape</code></td>
+          <td>Reuse the rule-authoring <code>content-shape</code> predicate's logic</td>
+          <td>Same keys as rule-authoring §4.4 (<code>must_match_regex</code>, <code>must_contain</code>, <code>must_be_valid_json</code>, etc.)</td>
+        </tr>
+        <tr>
+          <td><code>paired-files</code></td>
+          <td>Assert primary and pair both exist + non-empty</td>
+          <td><code>primary_glob</code>, <code>pair_suffix</code> (signature exception: receives the FULL <code>baselines: Mapping[str, BaselineState]</code> — POSIX-form relative-path string keys per the DR5-I9 normalisation rule (§5.1 below) — rather than a single BaselineState, since the assertion needs lookups for both the primary and the derived pair paths; per DR5-C10)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Custom tail-check types follow the same <code>custom:&lt;dotted.path&gt;</code> pattern as custom predicates (per rule-authoring ADR-RA-006); the assertion module exports <code>evaluate(event, config, baseline_state) -&gt; AssertionResult</code> (optionally extended with the keyword-only <code>artefact: Path</code> parameter per §5.2) and <code>validate_config(config) -&gt; None</code>.</p>
+    <p><strong>Consequences:</strong> Tail-checks are declared per-skill, in the producing skill's manifest. The migration tool (ADR-RA-009) does NOT auto-generate tail-checks in v1 — they are author-written (the patterns are too project-specific for the 8-pattern table). The schema extension is non-breaking (manifests without <code>[[tail_check]]</code> blocks behave as before).</p>
+  </details>
+
+  <details class="adr" open>
+    <summary>ADR-CS-002 — Tail-check execution at Stop</summary>
+    <p><strong>Status:</strong> Accepted (extends GE-28 + ADR-RT-002)</p>
+    <p><strong>Decision:</strong> At hook fire with <code>event.kind == "Stop"</code>, after all Stop-event rules have evaluated, the runtime walks the manifest's <code>[[tail_check]]</code> blocks. For each:</p>
+    <ol>
+      <li>Load the assertion type's module (<code>gvm_hooks.assertions.&lt;type&gt;</code>).</li>
+      <li>Capture the <code>baseline_state</code> (the recorded value at the start of the session for this artefact — see ADR-CS-002b below).</li>
+      <li>Call <code>evaluate(event, tail_check.assertion.config, baseline_state)</code> (with the additional keyword-only <code>artefact: Path</code> argument when the module's <code>evaluate</code> declares it — see §5.2 dispatch rule) → <code>AssertionResult(passed: bool, reason: str, observed: Any)</code>.</li>
+      <li>Emit one audit record per tail-check with new outcome values:
+        <ul>
+          <li><code>tail-check-pass</code> if <code>passed</code> is True;</li>
+          <li><code>tail-check-fail</code> if False.</li>
+        </ul>
+        <p>The audit-record <code>context</code> field is constructed by <code>_tail_check.py</code> from the <code>TailCheckResult</code> as: <code>{"artefact": str(result.artefact), "tail_check_name": result.tail_check_name, "observed": result.observed}</code>. The <code>context.artefact</code> key is mandatory (TC-GE-28-01 asserts it). The 4 KB <code>context</code> size bound (ADR-OB-001) applies — large <code>observed</code> mappings are truncated with the truncation-marker convention used elsewhere.</p>
+      </li>
+      <li>Exit code is 0 if all tail-checks pass; 1 if ANY fail (per GE-29, "tail-check fail is recorded but does not roll back outputs" — the failure surfaces the artefact as not-trusted-by-downstream but the producing skill's run completes).</li>
+    </ol>
+    <p><strong>Consequences:</strong> Stop-hook latency is bounded by the number of tail-check assertions. <strong>The Stop-fire latency budget is 2000ms p95</strong> (per architecture-overview §5 / DR6-IM-C-09 — a separate ceiling from GE-N1's 200ms per-PreToolUse/PostToolUse budget; Stop fires once per Claude Code session, not per tool call). Heavy tail-checks have ~2 seconds of headroom; document expected per-assertion cost (≈ file-stat + line-count for <code>file-line-count</code>; ≈ regex match for <code>content-shape</code>; ≈ glob expansion + multi-file stat for <code>paired-files</code>) so authors stay well within the budget. DR7-PA-BLIND-R7-05.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary>ADR-CS-002b — Baseline-state capture for tail-checks</summary>
+    <p><strong>Status:</strong> Accepted (supports ADR-CS-002)</p>
+    <p><strong>Context:</strong> <code>file-line-count</code> and similar growth-style assertions need a "before" value. Stateless per-fire processes can't carry state in-memory.</p>
+    <p><strong>Decision:</strong> Baseline values are written to <code>~/.claude/gvm/baselines/&lt;skill_id&gt;-&lt;session_id&gt;.json</code> at the first hook fire of a session (PreToolUse on any tool). The file is a <code>BaselineFile</code> value (§5.1) — header fields <code>session_id</code>, <code>skill_id</code>, <code>captured_at</code>, plus a <code>baselines</code> mapping of POSIX-form relative path → <code>BaselineState</code>. Read/write helpers live in <code>gvm_hooks/_baselines.py</code>.</p>
+    <p>The baseline file is written atomically (temp sibling + atomic rename), once per session, and deleted at Stop after all tail-checks have read it. The set of paths to baseline is the union of every <code>[[tail_check]].artefact</code> in the manifest, plus every <code>[[tail_check]].assertion.config.path*</code> field, plus every glob expansion of <code>primary_glob</code>-shaped fields (per §5.1 glob-expansion rule). Bounded; cheap. Skills whose first hook fire would be Stop (and which declare growth-style assertions) are rejected at manifest-load per §5.1 — there is no runtime fallback for that case.</p>
+    <p><strong>Consequences:</strong> Adds a small file per session. The cleanup-at-Stop is best-effort; orphaned baseline files (from a session that exited abnormally) age out via the operator's <code>gvm-hooks baselines clean --older-than 7d</code> CLI affordance.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary>ADR-CS-003 — Contract registry file format</summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-30)</p>
+    <p><strong>Context:</strong> GE-30 requires a registry declaring producer/consumer artefact pairs across the pipeline. A consuming skill reads this registry at startup to know which upstream artefacts it depends on.</p>
+    <p><strong>Decision:</strong> <code>~/.claude/gvm/contract-registry.toml</code> is a TOML document with a top-level <code>schema_version</code> integer and an array of <code>[[contract]]</code> tables. Each <code>[[contract]]</code> entry has the following fields:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Field</th>
+          <th>Required</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>name</code></td>
+          <td>yes</td>
+          <td>Unique contract identifier; cross-referenced from <code>[[tail_check]].name</code> declarations.</td>
+        </tr>
+        <tr>
+          <td><code>producer</code></td>
+          <td>yes</td>
+          <td><code>skill_id</code> of the producing skill.</td>
+        </tr>
+        <tr>
+          <td><code>artefact</code></td>
+          <td>yes</td>
+          <td>Relative path of the artefact produced — <strong>POSIX form (forward slashes)</strong>, no trailing slash. Authors editing the registry on Windows must use forward slashes; the validator normalises before storage. DR7-NEW-B-06.</td>
+        </tr>
+        <tr>
+          <td><code>consumers</code></td>
+          <td>yes</td>
+          <td>List of <code>skill_id</code> strings that consume this artefact.</td>
+        </tr>
+        <tr>
+          <td><code>description</code></td>
+          <td>no</td>
+          <td>Human-readable explanation of the contract.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Parsing + validation lives in <code>gvm_hooks/_contracts.py</code>.</p>
+    <p>The registry is hand-edited (per GE-N3 hand-editability + GE-17 manifest readability — note: previously this cited GE-N6 erroneously, that is operational safety not editability; corrected per DR4-I14). The framework ships with a default registry covering the GVM pipeline's well-known producer/consumer pairs (one entry per pipeline seam). Practitioners extend it for project-specific contracts.</p>
+    <p><strong>Concurrency / atomicity (DR4-I9):</strong> runtime reads of <code>contract-registry.toml</code> acquire a shared <code>_platform</code> flock (<code>LOCK_SH</code> on POSIX; equivalent on Windows) for the duration of the read; the file is parsed via <code>tomllib</code>; lock released. Writes via the <code>gvm-hooks enable / contracts list / contracts validate</code> CLI use an exclusive flock + atomic rename from <code>.tmp</code> sibling, same pattern as the registry writer (ADR-RT-009). <code>accept-stale-overrides.json</code> has the same exclusive-lock + atomic-rename pattern — the consume-and-remove cycle in ADR-CS-004 is <code>flock(LOCK_EX) → read → identify override → write filtered set to .tmp → atomic rename → unlock</code>. Two concurrent consumers cannot both consume the same override: whichever process acquires the lock first observes and consumes the marker, the second observes the post-consumption state.</p>
+    <p><strong>Loaded once at dispatch entry by <code>contracts.py</code> module; cached in the <code>DispatchPlan</code> as <code>contracts: ContractRegistry</code> for downstream stages.</strong></p>
+    <p><strong>Consequences:</strong> The registry is operator-facing — adding a new skill or a new artefact contract requires a registry edit. Acceptable: the registry changes rarely. The default registry ships with the framework so practitioners using only stock GVM skills get cross-skill enforcement out of the box.</p>
+  </details>
+
+  <details class="adr" open>
+    <summary>ADR-CS-004 — Consumer-side block on upstream tail-check failure</summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-31)</p>
+    <p><strong>Context:</strong> GE-31 requires the runtime to block a consuming skill if the upstream tail-check failed. This is the cross-skill equivalent of fail-closed at the pipeline seam.</p>
+    <p><strong>Decision:</strong> Extend dispatch stage 3 (registry check). After registry lookup completes, if the current skill is listed in <code>consumers</code> for any contract:</p>
+    <ol>
+      <li>Identify the producer skill from the contract registry.</li>
+      <li>Query the audit log for the most recent <code>tail-check-pass</code> or <code>tail-check-fail</code> outcome whose <code>skill_id == producer</code> AND <code>rule_name == contract.name</code>.</li>
+      <li>If the most recent result is <code>tail-check-fail</code>: exit 1 BLOCK, stderr message:
+        <pre>gvm-hooks: cannot run skill &lt;consumer&gt; — upstream skill &lt;producer&gt; last produced
+           artefact &lt;artefact&gt; with a failing tail-check (&lt;contract.name&gt;) at &lt;ts&gt;.
+           Either re-run &lt;producer&gt; until tail-check passes, or override with:
+             python -m gvm_hooks accept-stale &lt;contract.name&gt;
+           (the override marks the next consumer run as proceeding-with-stale-upstream
+           and writes an audit record so the decision is reviewable).</pre>
+      </li>
+      <li>If <code>tail-check-pass</code>: proceed to stage 4.</li>
+      <li>If no tail-check result exists yet for this contract, <strong>wait for the producer</strong> before deciding (DR4-C14 — closes the concurrent-dispatch silent-failure mode). The polling-wait algorithm is implemented in <code>gvm_hooks/_polling.py</code> and proceeds as follows:
+        <ol>
+          <li>Poll the audit log on a configurable cadence. <strong>The canonical default values + operator-facing key names are defined ONCE in <code>runtime-substrate.md</code> ADR-RT-008b under the <code>[contracts]</code> config table</strong> (shared rule 29); <code>_polling.py</code> imports the same constants via <code>gvm_hooks.config</code>. Do NOT restate the numeric defaults here. Each poll iteration also performs a lock-free existence check for the consumer's <code>accept-stale</code> override file (<code>accept-stale-overrides.json</code>); the existence check requires no lock because the CLI's atomic rename (LOCK_EX inside <code>_contracts.py</code>) makes the file visible atomically — a check that observes the file is guaranteed to observe a fully-written file, never a partial state. If observed during the wait, the loop exits immediately by consuming the override (which acquires the exclusive lock at that point, per ADR-CS-003) and emitting <code>proceeding-with-stale-upstream</code>. The operator's mid-wait CLI action takes effect within one poll iteration rather than waiting for the deadline. The lock-ordering invariant (runtime-substrate ADR-RT-006) is preserved: the existence check holds no lock; the consume-and-remove acquires the contract-registry lock (position 1) within the polling loop, which is acceptable because the audit LOCK_SH is not held during the existence check (it is acquired per iteration and released between iterations). DR7-D-04.</li>
+          <li>Each poll reads only records appended since the previous poll's high-water-mark <code>monotonic_ns</code>, via the audit reader's incremental-seek API. Cost is bounded.</li>
+          <li><strong>Producer-busy distinction (DR5-I12):</strong> at the first hook fire of every producing skill's session, the producer writes a session-started audit record carrying <code>predicate_context.producer_session_started = true</code> and the producer's <code>skill_id</code>. The consumer's polling loop distinguishes:
+            <ul>
+              <li><strong>No record at all</strong> for <code>(producer skill_id, contract.name)</code> → genuinely first-run; timeout to <code>tail-check-not-yet-run</code> is correct.</li>
+              <li><strong><code>producer_session_started</code> record present but no <code>tail-check-pass</code>/<code>tail-check-fail</code> yet</strong> → producer is mid-session. Consumer EXTENDS its poll deadline by a configurable busy-producer extension (default in the tens-of-seconds range). At second timeout, audit <code>outcome=tail-check-not-yet-run</code> AND stderr-warn that the producer was busy.</li>
+            </ul>
+          </li>
+          <li>Decision outcomes:
+            <ul>
+              <li>Producer's <code>tail-check-pass</code> record appears within deadline → consumer proceeds normally.</li>
+              <li>Producer's <code>tail-check-fail</code> record appears → BLOCK per step 3 (or consume <code>accept-stale</code> override per step 4).</li>
+              <li>Deadline elapses with no producer record → first-run tolerance fires: audit <code>outcome=tail-check-not-yet-run</code>, consumer proceeds. This preserves the original behaviour for genuinely-first-run cases (CI startup, new pipeline installation) while closing the concurrent-execution gap for the common case.</li>
+            </ul>
+          </li>
+          <li><strong>GE-N1 latency carve-out (DR5-C9):</strong> when the polling-wait is active (consumer in stage 3 awaiting upstream producer), the GE-N1 200ms p95 budget is SUSPENDED for that fire. The upper bound is the sum of the wait deadline and the busy-producer extension. This is documented in architecture-overview §5 QA scenarios as an explicit exception. Trade-off: the consumer is already paused waiting on a contract, so cross-skill enforcement (correctness) wins over single-fire latency (responsiveness) when the two conflict.</li>
+          <li><strong>Why polling, not subscription:</strong> the audit log is the single source of truth. A separate IPC channel would duplicate state and create a second consistency surface. The chosen poll cadence is well under the human-perception threshold for cross-skill latency.</li>
+          <li><strong>Disable via CLI:</strong> <code>gvm-hooks accept-stale &lt;contract.name&gt;</code> works the same as for <code>tail-check-fail</code> — the override marker pre-consumes the wait and proceeds immediately.</li>
+        </ol>
+      </li>
+    </ol>
+    <p><strong>The <code>accept-stale</code> override</strong> is a per-contract CLI flag that writes a single-use marker into the registry (<code>~/.claude/gvm/accept-stale-overrides.json</code>). Marker shape is defined canonically in §5.1 <code>AcceptStaleOverride</code> (fields: <code>contract_name</code>, <code>captured_at</code>, <code>expires_at</code>). It is consumed by the next consumer run OR auto-purged at <code>expires_at</code> (default 24h), whichever comes first. This makes overrides explicit, audit-trail visible, AND time-bounded (no silent permanent-allow path — DR6-C13).</p>
+    <p><strong>Consequences:</strong> New audit <code>outcome</code> values added by this spec — <code>tail-check-pass</code>, <code>tail-check-fail</code>, <code>tail-check-not-yet-run</code>, <code>proceeding-with-stale-upstream</code> (4 values) — extending the audit-record enum. <strong>The canonical count and full enumeration live in <code>cross-cutting.md §4.4 KNOWN_OUTCOMES</code></strong> (shared rule 29 — never restate the count here; consumers import from there). The override mechanism is the explicit-decision surface; it does NOT silently allow stale upstreams (matches the no-silent-failures posture from R1).</p>
+  </details>
+
+  <details class="adr" open>
+    <summary>ADR-CS-005 — Module layout extension</summary>
+    <p><strong>Status:</strong> Accepted</p>
+    <p>Extends ADR-RT-013 module layout. New modules under <code>src/gvm_hooks/</code>:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Module</th>
+          <th>Responsibility</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>_contracts.py</code></td>
+          <td><code>contract-registry.toml</code> read + cache (ADR-CS-003); concurrency primitives.</td>
+        </tr>
+        <tr>
+          <td><code>_tail_check.py</code></td>
+          <td>tail-check execution at Stop (ADR-CS-002).</td>
+        </tr>
+        <tr>
+          <td><code>_polling.py</code></td>
+          <td>consumer-side polling-wait state machine + config defaults (ADR-CS-004).</td>
+        </tr>
+        <tr>
+          <td><code>_assertions/__init__.py</code></td>
+          <td>registry mapping assertion-type → module.</td>
+        </tr>
+        <tr>
+          <td><code>_assertions/file_line_count.py</code></td>
+          <td><code>file-line-count</code> assertion.</td>
+        </tr>
+        <tr>
+          <td><code>_assertions/content_shape.py</code></td>
+          <td><code>content-shape</code> assertion (may share helpers with the predicate of the same name).</td>
+        </tr>
+        <tr>
+          <td><code>_assertions/paired_files.py</code></td>
+          <td><code>paired-files</code> assertion.</td>
+        </tr>
+        <tr>
+          <td><code>_baselines.py</code></td>
+          <td>baseline-state capture, read, and cleanup (ADR-CS-002b).</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>New CLI subcommands:</p>
+    <ul>
+      <li><code>accept-stale &lt;contract_name&gt;</code> — one-shot override (ADR-CS-004)</li>
+      <li><code>baselines clean --older-than &lt;duration&gt;</code> — operator hygiene (ADR-CS-002b)</li>
+      <li><code>contracts list</code> — print the registry contents</li>
+      <li><code>contracts validate</code> — author-time check that the registry is well-formed</li>
+    </ul>
+  </details>
+
+  <details class="adr" open>
+    <summary>ADR-CS-006 — Audit record outcome enum extension</summary>
+    <p><strong>Status:</strong> Accepted (extends ADR-OB-001)</p>
+    <p>Adds four new <code>outcome</code> values to the audit-record enum. The canonical enumeration + total count lives in <strong><code>cross-cutting.md §4.4 KNOWN_OUTCOMES</code></strong> (shared rule 29); this ADR adds entries and defers the count to that section.</p>
+    <table>
+      <thead>
+        <tr>
+          <th><code>outcome</code></th>
+          <th>When</th>
+          <th>Exit code</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>tail-check-pass</code></td>
+          <td>Stop fire; tail-check assertion passed</td>
+          <td>0</td>
+        </tr>
+        <tr>
+          <td><code>tail-check-fail</code></td>
+          <td>Stop fire; tail-check assertion failed</td>
+          <td>1 (per GE-29: the producer's run completes but the artefact is marked not-trusted)</td>
+        </tr>
+        <tr>
+          <td><code>tail-check-not-yet-run</code></td>
+          <td>Consumer skill fires but upstream has not yet run a tail-check for this contract</td>
+          <td>0 (first-run tolerance)</td>
+        </tr>
+        <tr>
+          <td><code>proceeding-with-stale-upstream</code></td>
+          <td>Consumer ran after consuming an <code>accept-stale</code> override marker (ADR-CS-004)</td>
+          <td>0</td>
+        </tr>
+        <tr>
+          <td><code>producer-session-started</code></td>
+          <td>First hook fire of a producing skill's session — the busy-producer liveness signal (ADR-CS-007, GE-36)</td>
+          <td>0 (informational; never blocks the fire)</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>These extend ADR-OB-001's enum and are added to <code>cross-cutting.md §4.4 KNOWN_OUTCOMES</code>. The new values are recognised by <code>verify_tail</code> step 7 (shape validation includes outcome enum check). (<code>producer-session-started</code> was added by ADR-CS-007 / GE-36 after the original four.)</p>
+  </details>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <details class="adr" open>
+    <summary>ADR-CS-007 — Producer-side <code>producer-session-started</code> emission (busy-producer distinction)</summary>
+    <p><strong>Status:</strong> Accepted (resolves GE-36; supplies the producer half of ADR-CS-004 step 5.3)</p>
+    <p><strong>Context:</strong> ADR-CS-004 step 5.3 (DR5-I12) specifies the <em>consumer</em> behaviour for a producer that is mid-session — extend the poll deadline by <code>wait_extend_for_busy_producer_ms</code> rather than time out to <code>tail-check-not-yet-run</code>. That distinction depends on a producer-side liveness signal that no chunk has yet emitted: P7-C10b shipped the consumer-block basic polling (GE-31) and left <code>wait_extend_for_busy_producer_ms</code> validated-but-inert. Without the producer signal the consumer cannot tell "producer never ran this session" (proceed under first-run tolerance) from "producer is running right now but has not finished its tail-check" (wait longer). GE-36 closes that gap — the new producer-side deliverable; the consumer side is already designed.</p>
+    <p><strong>Decision:</strong></p>
+    <ol>
+      <li><strong>Who emits.</strong> Only a skill that appears as a <code>producer</code> for at least one contract in the registry (ADR-CS-003) emits the signal. Non-producer skills do not — this bounds emission to the skills a consumer-block could wait on. Producer-membership is read from the stage-0 contract registry already on the dispatch plan (P7-C10b), so no extra read is introduced.</li>
+      <li><strong>When emitted.</strong> At the <strong>first hook fire of the producer's session</strong>, mirroring the once-per-session baseline-capture seam (ADR-CS-002b / P7-C09 <code>runtime._maybe_capture_baselines</code>). Co-located so there is a single first-fire detection point per session.</li>
+      <li><strong>Once-per-session guard (session-sentinel file).</strong> A per-session sentinel marks "already emitted", so the record is written exactly once though the dispatcher fires many times per session (TC-GE-36-05):
+        <table>
+          <thead><tr><th>Aspect</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td>Path</td><td><code>~/.claude/gvm/sessions/&lt;skill_id&gt;-&lt;session_id&gt;.started</code> (env override <code>GVM_SESSIONS_DIR</code>, sibling of <code>GVM_ACCEPT_STALE_OVERRIDES_PATH</code>)</td></tr>
+            <tr><td>Shape</td><td>small JSON: <code>skill_id</code>, <code>session_id</code>, <code>captured_at</code> (ISO-8601 UTC) — same envelope discipline as <code>BaselineFile</code> (§5.1)</td></tr>
+            <tr><td>Write</td><td>atomic temp-sibling + atomic rename, once per session</td></tr>
+            <tr><td>Guard</td><td>first fire observes the sentinel absent → emit the audit record, then create the sentinel; subsequent fires observe it present → skip. Mirrors P7-C09's <code>baselines.read() is None</code> guard, generalised from growth-assertion skills to all registry producers.</td></tr>
+            <tr><td>Cleanup</td><td>deleted at Stop alongside the baseline file; <code>gvm-hooks baselines clean --older-than &lt;dur&gt;</code> also prunes stale sentinels (re-purposed cleaner, same as the sessions registry in ADR-RT-009).</td></tr>
+          </tbody>
+        </table>
+      </li>
+      <li><strong>Record shape.</strong> A normal audit record with <code>outcome = producer-session-started</code> (exit 0, informational — it never blocks a fire), top-level <code>skill_id</code> = the producer, and <code>predicate_context.producer_session_started = true</code>. The new outcome value is added to <strong><code>cross-cutting.md §4.4 KNOWN_OUTCOMES</code></strong> (shared rule 29) and to ADR-CS-006's table. ADR-RT-011 one-record-per-rule is preserved: this is a runtime-emitted record carrying its own outcome, not a rule evaluation.</li>
+      <li><strong>Consumer matching rule (refines ADR-CS-004 step 5.3).</strong> During the polling-wait the consumer classifies the producer as <strong>busy</strong> for a contract iff the producer's most-recent <code>producer-session-started</code> record appears <strong>later in the audit log</strong> than its most-recent terminal tail-check (<code>tail-check-pass</code> / <code>tail-check-fail</code>) whose <code>context.tail_check_name == contract.name</code> — the producer opened a session it has not yet closed with a terminal tail-check. Ordering is by audit-log append position (the polling loop's existing <code>monotonic_ns</code> high-water-mark), NOT wall-clock — GE-N2 determinism preserved. Three cases: no <code>producer-session-started</code> → not busy, first-run tolerance unchanged; session-started later than last terminal → busy, extend once by <code>wait_extend_for_busy_producer_ms</code>; terminal later than last session-started → session closed, handle by terminal outcome. At the extended deadline with still no terminal tail-check, audit <code>tail-check-not-yet-run</code> + stderr producer-busy warning, then GE-31 fail-closed (TC-GE-36-04).</li>
+      <li><strong>Lock ordering.</strong> The sentinel sits <strong>outside</strong> the three ordered resources (contract-registry → registry → audit, ADR-RT-006), exactly like the <code>accept-stale</code> override store (P7-C10b): its atomic write acquires no ordered lock and must not nest inside the registry/audit lock window. The <code>producer-session-started</code> audit append uses the normal audit writer (ordered-resource position 3).</li>
+    </ol>
+    <p><strong>Consequences:</strong> One new <code>outcome</code> value (<code>producer-session-started</code>) added to <code>cross-cutting.md §4.4</code>. A new sessions-sentinel directory under <code>~/.claude/gvm/sessions/</code>, cleaned at Stop and by the existing <code>baselines clean</code> cleaner. The producer emission is additive and never alters a fire's verdict, so it cannot regress the producer's own enforcement. The <code>wait_extend_for_busy_producer_ms</code> key (validated since P7-C10b) becomes consumed. GE-N1: a once-per-session O(1) sentinel-stat + one audit append on the first fire only — inside the 200 ms budget (it is not the polling-wait carve-out).</p>
+  </details>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>4. Component Design</h2>
+
+  <h3>4.1 Tail-check execution flow</h3>
+
+  <pre>Stop hook fires
+       │
+       ▼
+runtime.dispatch enters stage 5 (rules evaluation as usual)
+       │
+       ▼
+After all rules evaluated, tail_check.run_all(manifest, event, baselines) is invoked
+       │
+       ▼
+For each [[tail_check]] in manifest:
+   ├── load assertions.&lt;type&gt; module
+   ├── read baseline from baselines.json
+   ├── call evaluate(event, config, baseline_state[, artefact=...])
+   └── append audit record (outcome=tail-check-pass | tail-check-fail)
+       │
+       ▼
+Determine exit code: 0 if all pass, 1 if any fail
+       │
+       ▼
+baselines.cleanup(skill_id, session_id)   # remove the session's baseline file
+                                          # WRAPPED IN try/finally (DR4-I10): even if any tail-check
+                                          # assertion raises, cleanup still runs. Pattern:
+                                          #   try: results = run_all(...)
+                                          #   finally: baselines.cleanup(...)
+                                          # If cleanup itself raises (rare — file already gone), log a
+                                          # stderr warning but do NOT propagate; the cleanup is
+                                          # best-effort, and `baselines clean --older-than 7d` is the
+                                          # operator's safety net for orphaned files.
+       │
+       ▼
+emit_decision (stage 6 standard path)</pre>
+
+  <h3>4.2 Consumer-block flow (extends stage 3)</h3>
+
+  <pre>Stage 3 enters: load registry, look up current skill_id
+       │
+       ▼
+For each contract where current skill is in consumers:
+   ├── identify producer
+   ├── audit.query for most-recent tail-check outcome by (producer, contract.name)
+   ├── if outcome == tail-check-fail:
+   │       check accept-stale override
+   │       if present: consume the override (delete), audit "proceeding-with-stale-upstream", continue
+   │       if absent: BLOCK, exit 1
+   ├── if outcome == tail-check-pass: continue
+   └── if no terminal tail-check yet:
+           run polling-wait (ADR-CS-004 step 5; GE-N1 budget suspended)
+           ├── producer's tail-check-pass appears → continue
+           ├── producer's tail-check-fail appears → recurse into the fail branch above
+           ├── accept-stale override appears mid-wait → consume + continue
+           ├── busy producer (producer-session-started later than last terminal
+           │      tail-check; ADR-CS-007) → extend deadline once by
+           │      wait_extend_for_busy_producer_ms
+           │        ├── terminal tail-check appears within extension → handle as above
+           │        └── extension elapses → audit "tail-check-not-yet-run"
+           │               + stderr producer-busy warning → fail-closed (GE-31)
+           └── deadline elapses, no producer-session-started → audit
+                  "tail-check-not-yet-run", continue (first-run tolerance)
+       │
+       ▼
+proceed to stage 4 (normal manifest load)</pre>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>5. API Boundary Contracts</h2>
+
+  <h3>5.1 Domain types</h3>
+
+  <p>The implementation declares immutable value types for each contract shape below. Concrete declarations: <code>AssertionResult</code> lives in <code>gvm_hooks/_types.py</code> (alongside <code>PredicateResult</code> and <code>CanonicalEvent</code>); <code>TailCheckResult</code>, <code>Contract</code>, and <code>ContractRegistry</code> live in <code>gvm_hooks/_tail_check.py</code> and <code>gvm_hooks/_contracts.py</code>. <code>AssertionResult</code> is placed in <code>_types.py</code> rather than <code>_tail_check.py</code> to avoid a circular import — assertion modules construct <code>AssertionResult</code>, so the type must be importable without dragging the <code>_tail_check.py</code> orchestrator (which itself imports the assertions package) into every assertion module. This spec describes the field-level contract only.</p>
+
+  <p><strong><code>AssertionSpec</code></strong> — parsed from <code>[[tail_check]].assertion</code>:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>type</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>One of <code>file-line-count</code>, <code>content-shape</code>, <code>paired-files</code>, or <code>custom:&lt;dotted.path&gt;</code>.</td>
+      </tr>
+      <tr>
+        <td><code>config</code></td>
+        <td>mapping</td>
+        <td>no</td>
+        <td>Type-specific config; validated by the assertion module's <code>validate_config</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>TailCheckSpec</code></strong> — one per <code>[[tail_check]]</code> block; added as a field on <code>RuleManifest</code> (cross-cutting.md §4.1):</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>name</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Unique within manifest; reported in audit and status.</td>
+      </tr>
+      <tr>
+        <td><code>artefact</code></td>
+        <td>path</td>
+        <td>no</td>
+        <td>Relative-to-cwd path of the artefact whose contract is asserted.</td>
+      </tr>
+      <tr>
+        <td><code>description</code></td>
+        <td>string</td>
+        <td>yes</td>
+        <td>Human-readable explanation.</td>
+      </tr>
+      <tr>
+        <td><code>assertion</code></td>
+        <td><code>AssertionSpec</code></td>
+        <td>no</td>
+        <td>The assertion to evaluate at Stop.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>AssertionResult</code></strong> — returned by an assertion module's <code>evaluate</code>:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>passed</code></td>
+        <td>bool</td>
+        <td>no</td>
+        <td>Whether the assertion held.</td>
+      </tr>
+      <tr>
+        <td><code>reason</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Human-readable explanation; surfaced in audit <code>reason</code>.</td>
+      </tr>
+      <tr>
+        <td><code>observed</code></td>
+        <td>mapping</td>
+        <td>yes (defaults empty)</td>
+        <td>Structured observations (e.g. before/after line counts).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>TailCheckResult</code></strong> — one per <code>[[tail_check]]</code>, produced by lifting <code>AssertionResult</code>:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>tail_check_name</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Copy of <code>TailCheckSpec.name</code>.</td>
+      </tr>
+      <tr>
+        <td><code>artefact</code></td>
+        <td>path</td>
+        <td>no</td>
+        <td>Copy of <code>TailCheckSpec.artefact</code>.</td>
+      </tr>
+      <tr>
+        <td><code>passed</code></td>
+        <td>bool</td>
+        <td>no</td>
+        <td>Copy of <code>AssertionResult.passed</code>.</td>
+      </tr>
+      <tr>
+        <td><code>reason</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Copy of <code>AssertionResult.reason</code>.</td>
+      </tr>
+      <tr>
+        <td><code>observed</code></td>
+        <td>mapping</td>
+        <td>yes (defaults empty)</td>
+        <td>Copied verbatim from <code>AssertionResult.observed</code>. <strong>Optionality matches <code>AssertionResult.observed</code></strong>: when the source returns no observed mapping, the lift produces <code>observed={}</code> (never <code>None</code>). DR6-C13.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>BaselineFile</code></strong> — top-level wire format of <code>~/.claude/gvm/baselines/&lt;skill_id&gt;-&lt;session_id&gt;.json</code> (DR3-C10 / DR4-C16 / DR6-C5):</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>session_id</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Session identity.</td>
+      </tr>
+      <tr>
+        <td><code>skill_id</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Producer skill.</td>
+      </tr>
+      <tr>
+        <td><code>captured_at</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>ISO-8601 UTC, millisecond precision, suffixed <code>Z</code>; matches <code>AuditRecord.ts</code> pattern. Per-file (the session-start anchor used by <code>baseline="session_start"</code> assertions).</td>
+      </tr>
+      <tr>
+        <td><code>baselines</code></td>
+        <td>mapping (POSIX-form relative path → <code>BaselineState</code>)</td>
+        <td>no</td>
+        <td>Per-artefact recorded state.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>BaselineState</code></strong> — per-artefact entry inside <code>BaselineFile.baselines</code>. Distinct type from the file header so the "file did not exist at baseline" case has a clean representation:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>existed</code></td>
+        <td>bool</td>
+        <td>no</td>
+        <td><code>True</code> iff the artefact existed at baseline-capture time. When <code>False</code>, <code>line_count</code> and <code>file_hash</code> are <code>None</code>.</td>
+      </tr>
+      <tr>
+        <td><code>line_count</code></td>
+        <td>int | None</td>
+        <td>no</td>
+        <td>Recorded line count; <code>None</code> when <code>existed=False</code>.</td>
+      </tr>
+      <tr>
+        <td><code>file_hash</code></td>
+        <td>string | None</td>
+        <td>no</td>
+        <td>sha256 hex; <code>None</code> when <code>existed=False</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Glob expansion at baseline capture:</strong> for assertion configs that carry glob keys (<code>primary_glob</code>, <code>path*</code> config fields), <code>_baselines.py</code> expands the glob against the project root at first-PreToolUse and inserts one <code>BaselineState</code> per resolved path into <code>baselines</code>. Globs that resolve to zero matches still produce a single <code>BaselineState(existed=False, ...)</code> entry keyed by the literal glob string so the tail-check runner can distinguish "glob never resolved" from "no entry recorded." This is the documented behaviour for <code>paired-files</code> and any other glob-typed assertion.</p>
+
+  <p><strong>Baseline absent at Stop (Stop-only skills):</strong> if a skill's first hook fire is a <code>Stop</code> event (no PreToolUse fires preceded it) AND the manifest declares <code>[[tail_check]]</code> blocks that require a baseline (<code>file-line-count</code> with <code>baseline="session_start"</code>, <code>paired-files</code>), the runtime rejects this at manifest-load time (stage 4) with a <code>ConfigError</code>: "manifest declares growth-style tail-check <code>&lt;name&gt;</code> but no PreToolUse rule precedes it; baseline cannot be captured." This is a fail-fast configuration check, not a runtime fallback (per ADR-RT-010 fail-fast discipline).</p>
+
+  <p><strong><code>AcceptStaleOverride</code></strong> — single-use marker; consumed and removed on the next consumer run that observes a matching upstream failure (DR5-C11):</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>contract_name</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>The <code>Contract.name</code> being overridden.</td>
+      </tr>
+      <tr>
+        <td><code>captured_at</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>ISO-8601 UTC of when the practitioner ran <code>accept-stale</code>.</td>
+      </tr>
+      <tr>
+        <td><code>expires_at</code></td>
+        <td>string</td>
+        <td>yes (default: 24h after <code>captured_at</code>)</td>
+        <td>ISO-8601 UTC deadline. Override is single-use AND time-bounded — consumed on the first matching consumer fire OR auto-purged after <code>expires_at</code>, whichever comes first. This replaces the prior <code>expires_after_session_id</code> field which created a silent-permanent-allow path when no consumer ran (DR6-C13). The <code>gvm-hooks status</code> CLI surfaces overrides whose <code>expires_at</code> is approaching as a degradation signal.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>Baseline-key path normalisation (DR5-I9):</strong> the baselines mapping passed to the tail-check runner and to assertion modules uses POSIX-form relative-path keys derived from each <code>TailCheckSpec.artefact</code>. The writer normalises before insert; readers normalise before lookup. Absolute paths MUST NOT be used as keys (the same artefact must hash identically regardless of cwd absolutisation). Normalisation is performed inside <code>_baselines.py</code>; callers receive an already-normalised mapping.</p>
+
+  <h3>5.2 Tail-check runner contract</h3>
+
+  <p><code>gvm_hooks/_tail_check.py</code> exposes a <code>run_all</code> entry point that, given the current <code>RuleManifest</code>, the canonical hook <code>event</code>, and the session's <code>BaselineFile.baselines</code> mapping, evaluates every <code>TailCheckSpec</code> in <code>manifest.tail_checks</code> and returns one <code>TailCheckResult</code> per check.</p>
+
+  <p><strong>Dispatch rule (handles the <code>paired-files</code> signature exception):</strong> for each spec, <code>run_all</code> loads the named assertion module and inspects its <code>evaluate</code> signature via <code>inspect.signature</code>. Assertion modules declare their baseline-shape requirement via a module-level constant <code>BASELINE_SHAPE: Literal["single", "full-mapping"]</code>. The dispatcher passes:</p>
+
+  <ul>
+    <li><code>BASELINE_SHAPE = "single"</code> (the default for <code>file-line-count</code>, <code>content-shape</code>, and the custom-predicate convention) → <code>evaluate(event, config, baseline_state, *, artefact: Path)</code> with a single <code>BaselineState</code> looked up by the spec's normalised <code>artefact</code> path. The keyword-only <code>artefact: Path</code> parameter is detected by the dispatcher via <code>inspect.signature</code> and supplied for assertions that need to read the artefact's current content at Stop (<code>content-shape</code>; <code>file-line-count</code> if it computes the current line count rather than relying solely on <code>baseline_state.line_count</code>). <code>BaselineState</code> intentionally carries only <code>existed</code> / <code>line_count</code> / <code>file_hash</code> — not the path — so assertions that need the path receive it as a kwarg. Modules whose <code>evaluate</code> does not declare <code>artefact</code> (signature contains only the three positional parameters) are dispatched without the kwarg; modules that declare it receive it.</li>
+    <li><code>BASELINE_SHAPE = "full-mapping"</code> (used by <code>paired_files.py</code>) → <code>evaluate(event, config, baselines)</code> with the entire <code>Mapping[str, BaselineState]</code> — POSIX-form relative-path string keys per the DR5-I9 normalisation rule (§5.1 above) — since the assertion needs to look up both the primary path and the derived pair path.</li>
+  </ul>
+
+  <p>Each call's return is a <code>AssertionResult</code>; the dispatcher lifts it to <code>TailCheckResult</code> (per §5.1 lift rule), preserving <code>observed</code> (defaulting to <code>{}</code> when source omits it).</p>
+
+  <h3>5.3 Contract-registry contract</h3>
+
+  <p><code>gvm_hooks/_contracts.py</code> exposes a loader that reads <code>~/.claude/gvm/contract-registry.toml</code> (path overridable for tests) and returns a <code>ContractRegistry</code> value. The registry exposes:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Member</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>schema_version</code></td>
+        <td>Integer; currently <code>1</code>.</td>
+      </tr>
+      <tr>
+        <td><code>contracts</code></td>
+        <td>Immutable sequence of <code>Contract</code> values.</td>
+      </tr>
+      <tr>
+        <td><code>for_consumer(skill_id)</code></td>
+        <td>All contracts where <code>skill_id</code> appears in <code>consumers</code>.</td>
+      </tr>
+      <tr>
+        <td><code>for_producer(skill_id)</code></td>
+        <td>All contracts where <code>skill_id</code> equals <code>producer</code>.</td>
+      </tr>
+      <tr>
+        <td><code>for_artefact(path)</code></td>
+        <td>Optional contract whose <code>artefact</code> matches <code>path</code> (POSIX-form relative). Returns <code>None</code> if no contract owns the path. <strong>Both sides are normalised before comparison</strong> — the caller's argument and the registry entry's <code>artefact</code> field are run through <code>_baselines.py</code>'s POSIX-form normaliser (forward slashes, no trailing slash, case-preserving on POSIX, case-insensitive on Windows) before lookup. Windows builders writing the registry with backslashes do not cause silent lookup-miss. DR6-C9 + DR7-NEW-B-06.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>Contract</code></strong> — one entry in the registry (canonical field-level definition; DR7-CF-5):</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>name</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td>Unique contract identifier; cross-referenced from <code>[[tail_check]].name</code> declarations.</td>
+      </tr>
+      <tr>
+        <td><code>producer</code></td>
+        <td>string</td>
+        <td>no</td>
+        <td><code>skill_id</code> of the producing skill.</td>
+      </tr>
+      <tr>
+        <td><code>artefact</code></td>
+        <td>path (POSIX-form relative)</td>
+        <td>no</td>
+        <td>Path of the artefact produced. Normalised before storage.</td>
+      </tr>
+      <tr>
+        <td><code>consumers</code></td>
+        <td>tuple of string</td>
+        <td>no</td>
+        <td>Tuple of <code>skill_id</code> strings that consume this artefact.</td>
+      </tr>
+      <tr>
+        <td><code>description</code></td>
+        <td>string</td>
+        <td>yes</td>
+        <td>Human-readable explanation.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong><code>ContractRegistry</code></strong> — value type returned by <code>gvm_hooks/_contracts.py</code>'s loader. Field-level definition (DR7-CF-5):</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Field</th>
+        <th>Type</th>
+        <th>Optional</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>schema_version</code></td>
+        <td>int</td>
+        <td>no</td>
+        <td>Currently <code>1</code>.</td>
+      </tr>
+      <tr>
+        <td><code>contracts</code></td>
+        <td>tuple of <code>Contract</code></td>
+        <td>no</td>
+        <td>All registered contracts.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>Plus the API methods (read-only access to the contract set) listed above.</p>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>6. Integration Points</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>With</th>
+        <th>Direction</th>
+        <th>Mechanism</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>rule-authoring.md</code> (manifest)</td>
+        <td>inbound</td>
+        <td><code>[[tail_check]]</code> blocks parsed by extended manifest schema validator</td>
+      </tr>
+      <tr>
+        <td><code>runtime-substrate.md</code> (dispatch)</td>
+        <td>inbound</td>
+        <td>stage 3 consults consumer-block; stage 5+ runs tail_check.run_all</td>
+      </tr>
+      <tr>
+        <td><code>observability.md</code> (audit)</td>
+        <td>outbound</td>
+        <td>this domain's <code>outcome</code> values (ADR-CS-006 + ADR-CS-007, canonical set in <code>cross-cutting.md §4.4</code>) appended via audit.writer.append</td>
+      </tr>
+      <tr>
+        <td>Operator</td>
+        <td>inbound (file edit)</td>
+        <td><code>~/.claude/gvm/contract-registry.toml</code>; <code>accept-stale</code> CLI</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>7. Error Handling & Edge Cases</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Scenario</th>
+        <th>Behaviour</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Manifest has <code>[[tail_check]]</code> but no Stop event ever fires (e.g., session crash)</td>
+        <td>Baseline file remains; orphaned. Cleaned by <code>baselines clean --older-than 7d</code>.</td>
+      </tr>
+      <tr>
+        <td>Contract registry missing</td>
+        <td>exit 0 with audit <code>outcome=tail-check-not-yet-run</code> (the framework ships with a default registry; truly missing means the operator deleted it — treated as "no cross-skill enforcement configured")</td>
+      </tr>
+      <tr>
+        <td>Contract registry malformed (TOML parse error)</td>
+        <td>exit 1 BLOCK at first hook fire of session; same posture as malformed manifest (ADR-RT-010)</td>
+      </tr>
+      <tr>
+        <td>Tail-check assertion type unknown</td>
+        <td>rejected at manifest load (stage 4) — same posture as unknown predicate type</td>
+      </tr>
+      <tr>
+        <td>Consumer skill runs but producer has never run</td>
+        <td>audit <code>tail-check-not-yet-run</code>; consumer proceeds (first-run tolerance)</td>
+      </tr>
+      <tr>
+        <td>Override <code>accept-stale</code> exists but consumer never runs</td>
+        <td>Override auto-purges at <code>expires_at</code> (default 24h after creation per §5.1); <code>gvm-hooks status</code> surfaces approaching expiries. No silent permanent-allow path.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>8. Testing Strategy</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Concern</th>
+        <th>Tests</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Tail-check declaration parses</td>
+        <td>TC-GE-28-*</td>
+      </tr>
+      <tr>
+        <td>Tail-check executes at Stop and produces audit record</td>
+        <td>TC-GE-28-* + TC-GE-29-*</td>
+      </tr>
+      <tr>
+        <td><code>tail-check-fail</code> outcome recorded</td>
+        <td>TC-GE-29-*</td>
+      </tr>
+      <tr>
+        <td>Contract registry parses</td>
+        <td>TC-GE-30-*</td>
+      </tr>
+      <tr>
+        <td>Consumer blocks when upstream tail-check failed</td>
+        <td>TC-GE-31-*</td>
+      </tr>
+      <tr>
+        <td><code>accept-stale</code> override consumed once</td>
+        <td>TC-GE-31-*</td>
+      </tr>
+      <tr>
+        <td>First-run tolerance (no prior tail-check)</td>
+        <td>TC-GE-31-*</td>
+      </tr>
+      <tr>
+        <td>Producer emits <code>producer-session-started</code> once per session on first hook fire</td>
+        <td>TC-GE-36-05</td>
+      </tr>
+      <tr>
+        <td>Busy producer (session-started, no terminal tail-check) extends the consumer wait</td>
+        <td>TC-GE-36-01, TC-GE-36-02</td>
+      </tr>
+      <tr>
+        <td>Absent producer falls back to first-run tolerance, no extension</td>
+        <td>TC-GE-36-03</td>
+      </tr>
+      <tr>
+        <td>Extension elapses → <code>tail-check-not-yet-run</code> + producer-busy stderr + fail-closed</td>
+        <td>TC-GE-36-04</td>
+      </tr>
+      <tr>
+        <td>Busy-producer wait bounded by <code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code></td>
+        <td>TC-GE-36-06</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+  <h2>Changelog</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Change</th>
+        <th>Rationale</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>2026-06-04</td>
+        <td><strong>ADR-CS-007 added — producer-side <code>producer-session-started</code> emission (resolves GE-36, the busy-producer remainder of GE-31).</strong> Supplies the producer half of ADR-CS-004 step 5.3, which P7-C10b left unimplemented. Decisions: only registry producers emit (read from the stage-0 registry already on the dispatch plan); once-per-session <strong>session-sentinel file</strong> <code>~/.claude/gvm/sessions/&lt;skill_id&gt;-&lt;session_id&gt;.started</code> co-located with the P7-C09 baseline first-fire seam (chosen over audit-log self-query and over wiring the not-yet-built sessions-registry insert); record <code>outcome=producer-session-started</code> (exit 0, informational); consumer <strong>busy</strong> = session-started later in the audit log than the last terminal tail-check (log-order, GE-N2 determinism preserved); sentinel outside the three ordered locks. Extends ADR-CS-006 (+1 outcome) and <code>cross-cutting.md §4.4</code>; §4.2 flow + §8 testing updated (TC-GE-36-01..06). Companion edits: <code>cross-cutting.md §4.4</code>, <code>runtime-substrate.md</code> ADR-RT-008b, <code>implementation-guide.md</code> (P7-C10c ready + wiring row).</td>
+        <td>GE-36 promoted to <code>requirements.md</code> 2026-06-04 (P7-C10c, shared rule 27) → <code>/gvm-test-cases</code> (TC-GE-36-01..06) → this <code>/gvm-tech-spec</code> row. The consumer side was already designed (ADR-CS-004 step 5.3 / DR5-I12); the gap was the producer-side liveness signal no chunk emitted. Scoped update over full regeneration (user decision 2026-06-04).</td>
+      </tr>
+      <tr>
+        <td>2026-05-14</td>
+        <td>Initial draft</td>
+        <td>Closes DR3-C7 — GE-28/29/30/31 had no substantive spec coverage prior to this. Promoted from one-paragraph architecture-overview §3 to a full domain spec.</td>
+      </tr>
+      <tr>
+        <td>2026-05-25</td>
+        <td>§5.1 declarations-location amendment + §5.2 <code>BASELINE_SHAPE = "single"</code> signature extension</td>
+        <td>Surfaced by P7-C07 (<code>assertions/content_shape</code>). (a) <code>AssertionResult</code> lives in <code>gvm_hooks/_types.py</code> rather than <code>gvm_hooks/_tail_check.py</code> to avoid a circular import (assertion modules construct <code>AssertionResult</code>; placing it in the orchestrator module would force every assertion to depend on the orchestrator). (b) The "single" baseline-shape signature is extended to <code>evaluate(event, config, baseline_state, *, artefact: Path)</code>; the keyword-only <code>artefact</code> is discovered by the dispatcher via <code>inspect.signature</code> (the mechanism §5.2 already mandated for the <code>paired-files</code> exception) and supplied to assertions that need to read the artefact's current content. <code>BaselineState</code> carries <code>existed</code>/<code>line_count</code>/<code>file_hash</code> but not the path, so a kwarg is the minimal extension. Both amendments are text-only; no design churn.</td>
+      </tr>
+      <tr>
+        <td>2026-05-25</td>
+        <td>§5.1 paired-files row + §5.2 full-mapping rule — baseline-mapping key type <code>Mapping[Path, BaselineState]</code> → <code>Mapping[str, BaselineState]</code></td>
+        <td>Surfaced by code-review-012 (P7-C09 third pass; 2-panel confirmed: Contracts + Naming). The §5.1 DR5-I9 path-normalisation rule already mandates POSIX-form relative-path <strong>string</strong> keys (writer normalises before insert, readers normalise before lookup); the §5.1 paired-files row and §5.2 full-mapping rule contradicted that with <code>Mapping[Path, ...]</code>. Implementation has always used <code>Mapping[str, BaselineState]</code> (see <code>baselines.BaselineFile.baselines</code>, <code>runtime._run_tail_checks</code>, <code>tail_check.run_all</code>). Spec edit only — no code change.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+</body>
+</html>

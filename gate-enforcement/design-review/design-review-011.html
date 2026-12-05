@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Design Review 011 — 2026-05-24 — R11 confirmation re-review</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; background: #fafaf6; max-width: 1000px; margin: 2rem auto; padding: 0 1.5rem; line-height: 1.5; }
+  h1, h2, h3, h4 { font-weight: 600; color: #111; }
+  h1 { border-bottom: 2px solid #111; padding-bottom: 0.3rem; }
+  h2 { margin-top: 2.4rem; border-bottom: 1px solid #999; padding-bottom: 0.2rem; }
+  h3 { margin-top: 1.6rem; color: #333; }
+  table { border-collapse: collapse; margin: 1rem 0; font-size: 0.92rem; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 0.45rem 0.7rem; text-align: left; vertical-align: top; }
+  th { background: #eeeae0; font-weight: 600; }
+  td p { margin: 0.25rem 0; }
+  code { background: #efece5; padding: 0.1rem 0.3rem; border-radius: 2px; font-size: 0.88em; }
+  pre { background: #efece5; padding: 0.6rem; overflow-x: auto; font-size: 0.85em; }
+  blockquote { border-left: 3px solid #669; margin: 0.5rem 0; padding: 0.3rem 0.9rem; background: #f3f1e8; font-size: 0.92em; }
+  .verdict { font-size: 1.1rem; font-weight: 600; padding: 0.7rem 1rem; border-radius: 4px; margin: 1rem 0; }
+  .verdict-build-from { background: #d6e8d0; color: #1a4a1a; border-left: 6px solid #2a7a2a; }
+  .verdict-text { font-weight: 700; }
+  .sev-crit { background: #f0d0d0; color: #6a1a1a; font-weight: 600; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-imp { background: #f5e0c5; color: #6a3a1a; font-weight: 600; padding: 0 0.3rem; border-radius: 2px; }
+  .sev-min { background: #e8e3d0; color: #4a4a2a; padding: 0 0.3rem; border-radius: 2px; }
+  .meta { color: #555; font-size: 0.92rem; }
+  .panel-id { color: #669; font-weight: 600; font-size: 0.88rem; }
+  .gvm-attribution { color: #888; font-size: 0.85em; margin-top: 3rem; text-align: right; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>Design Review 011 — gate-enforcement</h1>
+<p class="meta">Round 11 (R2+ single-panel mode) — 2026-05-24 — confirmation re-review, post-fix delta only.<br>
+Scope: R10 fix-application validation + 2-pass parallel re-review. Affected specs: cross-cutting.md, observability.md, runtime-substrate.md, coverage-audit.md (4 MD + 4 HTML paired siblings). All 7 findings fixed in-round per R11 discovery.</p>
+
+<div class="verdict verdict-build-from">
+  <span class="verdict-text">Verdict (post-fix): Build with caveats → Build from this</span> — R10 fixes substantially converged. R11 surfaced 4 Important + 3 Minor residual fix-propagation gaps (one multi-panel-confirmed); all 7 fixed in-round. R12 confirmation re-review recommended before P10 build chunks land.
+</div>
+
+<h2>Verdict</h2>
+
+<p><strong>Build with caveats → Build from this (post-fix).</strong> R10 fixes substantially converged. R11 surfaced 4 Important + 3 Minor residual fix-propagation gaps (one multi-panel-confirmed); all 7 fixed in-round. R12 confirmation re-review recommended before P10 build chunks land.</p>
+
+<h2>Executive Summary</h2>
+
+<p>R11 dispatched 4 calibrated panels (A/B/C/D) — single-pass, no dual-track (R10/R16 precedent). All 4 panels read all input files and produced line-anchored citations. Findings reduction: R10 (26) → R11 (7). The reduction reflects R10 fix-application discipline; the residual 7 are propagation gaps at non-obvious sibling sites (the BC-1 pattern recurrence).</p>
+
+<h2>Findings Summary</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Panel</th>
+      <th>Critical</th>
+      <th>Important</th>
+      <th>Minor</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>A — Coverage</td>
+      <td>0</td>
+      <td>0</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>B — Contracts</td>
+      <td>0</td>
+      <td>3</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>C — Structural</td>
+      <td>0</td>
+      <td>1</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>D — Implementability</td>
+      <td>0</td>
+      <td>0</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td><strong>Total</strong></td>
+      <td><strong>0</strong></td>
+      <td><strong>4</strong></td>
+      <td><strong>3</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Multi-panel Confirmation</h2>
+
+<p><strong>MP-R11-1</strong> (2-panel B + C, Important): Stale <code>KNOWN_OUTCOMES</code> 11-value inline enumeration at observability.md:58 + runtime-substrate.md:246 — drifted from cross-cutting §4.4 when R10 added <code>visibility-emitted</code>/<code>visibility-empty</code>. <strong>Fixed:</strong> both inline lists removed; consumers directed exclusively to canonical §4.4.</p>
+
+<h2>Single-panel Important Findings (all fixed)</h2>
+
+<ul>
+  <li><strong>SP-R11-B1</strong>: <code>PromotionBlockedError</code> missing from ADR-RT-013 <code>errors.py</code> module-layout comment. <strong>Fixed:</strong> layout comment updated.</li>
+  <li><strong>SP-R11-B3</strong>: cross-cutting §4.5 <code>lookback_duration</code> key-table row still pointed at "observability §5.3" (the dangling pointer R10 MP-3 was supposed to eliminate). <strong>Fixed:</strong> row now points at canonical-grammar subsection below in the same §4.5.</li>
+</ul>
+
+<h2>Minor Findings (all fixed)</h2>
+
+<ul>
+  <li><strong>SP-R11-A1</strong>: coverage-audit §9 Verdict at "45/45" — should be 48/48 (matches §6 totals). <strong>Fixed.</strong></li>
+  <li><strong>SP-R11-B4</strong>: confirm-ready exit-code 2 conflated argparse error with already-set. <strong>Fixed:</strong> exit 2 = argparse/CLI error; exit 3 = already-set (idempotent).</li>
+</ul>
+
+<h2>Cross-panel Theme</h2>
+
+<p><strong>BC-1 fix-propagation pattern recurrence.</strong> R11's principal finding (MP-R11-1) is the exact BC-1 pattern the R10 calibration entry named as a promotion candidate. When KNOWN_OUTCOMES was extended in §4.4, the inline enumerations at observability §5.1 + runtime-substrate §246 weren't updated. SP-R11-B1 (errors.py module layout omission) and SP-R11-B3 (§4.5 self-referential dangling pointer) are the same defect class. Direct dogfood evidence for BC-4/BC-5 promotion candidates from R10 calibration — promotion deferred per user disposition, will be revisited if pattern recurs at R12.</p>
+
+<h2>Coverage Matrix (GE-33 + GE-34 — post-R10/R11 fixes)</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Requirement</th>
+      <th>Spec coverage</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>GE-33</td>
+      <td>observability ADR-OB-006 + §4.3 + §5.5; runtime-substrate ADR-RT-016; cross-cutting §4.5</td>
+      <td>Covered</td>
+    </tr>
+    <tr>
+      <td>GE-34</td>
+      <td>runtime-substrate ADR-RT-017; cross-cutting §4.5 + ADR-CC-006; observability §5.5</td>
+      <td>Covered</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Verdict (repeated)</h2>
+
+<p><strong>Build with caveats → Build from this (post-fix).</strong> Composite score post-fix: estimated 8.5/10 (R10 post-fix was 7.5; R11 closes the residual propagation gaps that R10 left). Convergence trajectory: R10 (26 findings, 7.5 post-fix score) → R11 (7 findings, 8.5 post-fix). R12 confirmation expected to be clean.</p>
+
+<h2>Files Modified This Round (R11 fixes)</h2>
+
+<ul>
+  <li>specs/cross-cutting.md + .html (key-table row dangling pointer)</li>
+  <li>specs/observability.md + .html (inline enum drift + confirm-ready exit code split)</li>
+  <li>specs/runtime-substrate.md + .html (errors.py module layout + inline enum drift)</li>
+  <li>specs/coverage-audit.md + .html (§9 verdict stale count)</li>
+</ul>
+
+<p>Total: 4 spec amendments × 2 (MD + HTML) = 8 files.</p>
+
+<p class="gvm-attribution">Generated by /gvm-design-review — Gate Enforcement Framework — Round 11 — 2026-05-24</p>
+
+</body>
+</html>

@@ -1,0 +1,54 @@
+schema_version = 1
+description = "gvm_hooks rules for the gvm-design-system skill: VAL-6 roster-validation gate on Write/Edit to roster reference files (roster-format-hook-integration.md, ADR-403/404/406)."
+
+# VAL-6 — roster-validation hook. Two near-identical rules: gvm_hooks `event`
+# is a single string, so Write and Edit are authored separately (ADR-404).
+# Both name the `roster-validation` predicate (P35-C01) with identical config;
+# their `event` values are disjoint so at most one matches a given event.
+#
+# enforcement = "block"     — VAL-6 is a gate, not an advisory (VAL-5).
+# on_error    = "fail-closed" — a predicate that cannot complete (e.g. an
+#                ImportError from a misconfigured resolver_scripts_dir, or an
+#                unexpected validator error) blocks; the predicate itself
+#                catches only FileNotFoundError (ADR-404, §7).
+# failure_mode = "schema-discipline" — a roster schema violation is exactly
+#                that class (closed enum).
+
+[[rules]]
+name = "roster-validation-on-write"
+event = "PostToolUse:Write"
+enforcement = "block"
+on_error = "fail-closed"
+failure_mode = "schema-discipline"
+gated_artefact_or_tool = "gvm-design-system roster reference files"
+
+[rules.predicate]
+type = "roster-validation"
+
+[rules.predicate.config]
+resolver_scripts_dir = "~/.claude/skills/gvm-design-system/scripts"
+roster_root = "~/.claude/skills/gvm-design-system/references"
+# Entry-format roster files only — the per-tier source files validate_file is
+# designed to validate (ADR-406). The three generated index files
+# (domain-specialists.md, stack-specialists.md, industry-specialists.md) sit at
+# the references root and are deliberately NOT matched: the Tier-1 root file is
+# globbed by its exact name, not by `*-specialists.md`, precisely so the
+# co-located index files are excluded. Index consistency is validate_roster's
+# VAL-4 pass, not this per-file hook.
+roster_globs = ["architecture-specialists.md", "domain/*.md", "stack/*.md", "industry/*.md"]
+
+[[rules]]
+name = "roster-validation-on-edit"
+event = "PostToolUse:Edit"
+enforcement = "block"
+on_error = "fail-closed"
+failure_mode = "schema-discipline"
+gated_artefact_or_tool = "gvm-design-system roster reference files"
+
+[rules.predicate]
+type = "roster-validation"
+
+[rules.predicate.config]
+resolver_scripts_dir = "~/.claude/skills/gvm-design-system/scripts"
+roster_root = "~/.claude/skills/gvm-design-system/references"
+roster_globs = ["architecture-specialists.md", "domain/*.md", "stack/*.md", "industry/*.md"]

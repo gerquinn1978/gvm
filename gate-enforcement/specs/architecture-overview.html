@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture Overview — Gate Enforcement Framework</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: "ET Book", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      color: #111; background: #fffff8; line-height: 1.55;
+      padding: 2rem 1rem 6rem; max-width: 1000px; margin: 0 auto;
+    }
+    h1 { font-size: 2.4rem; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 0.4rem; color: #111; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 400; font-style: italic; margin-top: 3rem; margin-bottom: 1rem; color: #111; border-bottom: 1px solid #eee; padding-bottom: 0.3rem; }
+    h3 { font-size: 1.15rem; font-weight: 600; margin-top: 2rem; margin-bottom: 0.6rem; color: #333; }
+    p, li { font-size: 1rem; line-height: 1.55; margin-bottom: 0.8rem; max-width: 780px; }
+    ul, ol { padding-left: 1.4rem; margin-bottom: 1.2rem; }
+    li { margin-bottom: 0.4rem; }
+    strong { font-weight: 600; }
+    em { font-style: italic; }
+    table { border-collapse: collapse; margin: 1.5rem 0 2rem; font-size: 0.92rem; line-height: 1.55; width: auto; max-width: 1000px; }
+    thead th { text-align: left; font-weight: 600; padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid #ddd; color: #111; background: #f0f0e8; }
+    tbody td { padding: 0.45rem 1rem 0.45rem 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+    tbody tr:nth-child(even) { background: #fafaf7; }
+    caption { font-style: italic; font-size: 0.88rem; color: #666; text-align: left; margin-bottom: 0.4rem; }
+    code { font-family: "Menlo", "Consolas", "Monaco", monospace; font-size: 0.92em; color: #555; }
+    pre { background: #f5f5ee; border: 1px solid #ddd; padding: 0.5rem; border-radius: 2px; overflow-x: auto; margin: 1rem 0; }
+    pre code { background: none; padding: 0; color: #333; font-size: 0.9em; }
+    details.adr { background: #fcfcf5; border-left: 3px solid #669; padding: 0.6rem 1rem; margin: 1rem 0; }
+    details.adr summary { cursor: pointer; font-weight: 600; }
+    .adr-status { font-size: 0.8rem; color: #888; margin-left: 0.5em; }
+    .gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; margin-bottom: 0; max-width: none; }
+  </style>
+</head>
+<body>
+
+<h1>Architecture Overview — Gate Enforcement Framework</h1>
+
+<p><strong>Version:</strong> 1.0 · <strong>Date:</strong> 2026-05-14</p>
+
+<p>System-level synthesis across the four domain specs (<code>cross-cutting</code>, <code>runtime-substrate</code>, <code>rule-authoring</code>, <code>observability</code>). This document does not duplicate decisions — it indexes them, draws the container picture, captures cross-skill contracts (GE-28..31), and applies Brooks's conceptual-integrity lens.</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>Expert Panel</h2>
+
+<table>
+<thead>
+<tr>
+<th>Expert</th>
+<th>Work</th>
+<th>Role in this document</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Simon Brown</td>
+<td><em>Software Architecture for Developers</em>; C4 Model</td>
+<td>Container diagram structure</td>
+</tr>
+<tr>
+<td>Paul Clements</td>
+<td><em>Documenting Software Architectures</em> (2nd ed., 2010)</td>
+<td>Architecture views; stakeholder concerns mapped to specs</td>
+</tr>
+<tr>
+<td>Frederick Brooks</td>
+<td><em>The Mythical Man-Month</em>; <em>The Design of Design</em></td>
+<td>Conceptual integrity review (Phase 4 mandate)</td>
+</tr>
+<tr>
+<td>Bass, Clements, Kazman</td>
+<td><em>Software Architecture in Practice</em> (4th ed., 2021)</td>
+<td>Quality-attribute summary</td>
+</tr>
+<tr>
+<td>George Fairbanks</td>
+<td><em>Just Enough Software Architecture</em></td>
+<td>Risk-proportional depth — confirms specs allocate effort where risk lives</td>
+</tr>
+</tbody>
+</table>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>1. System Context (C4 Level 1)</h2>
+
+<p>The framework runs on a practitioner's machine alongside Claude Code. It has no network surface, no remote dependencies, and no shared multi-user state.</p>
+
+<pre><code>  ┌──────────────────────────────────────────────────────────────────────────────┐
+  │  Practitioner's machine (macOS / Linux / Windows)                            │
+  │                                                                              │
+  │   ┌─────────────────┐         ┌──────────────────────────┐                   │
+  │   │  Claude Code    │ ─hook─▶ │  gvm-hooks runtime       │                   │
+  │   │  (LLM agent)    │ ◀exit── │  (Python 3.11+ stdlib)   │                   │
+  │   └─────────────────┘         └──────────┬───────────────┘                   │
+  │            ▲                             │                                   │
+  │            │                             ▼                                   │
+  │            │       ┌──────────────────────────────────────────────────────┐  │
+  │            │       │  ~/.claude/gvm/                                      │  │
+  │            │       │   ├── config.toml                                    │  │
+  │            │       │   ├── registered-skills.json                         │  │
+  │            │       │   ├── contract-registry.toml                         │  │
+  │            │       │   ├── accept-stale-overrides.json                    │  │
+  │            │       │   ├── baselines/<skill>-<session>.json               │  │
+  │            │       │   ├── hook-audit.jsonl                               │  │
+  │            │       │   └── hook-audit-*.jsonl.gz                          │  │
+  │            │       └──────────────────────────────────────────────────────┘  │
+  │            │                                                                 │
+  │            │       ┌──────────────────────────────────────────────────────┐  │
+  │            │       │  Skill folder                                        │  │
+  │            └──auth─│   ├── SKILL.md                                       │  │
+  │                    │   ├── SKILL.rules.toml                               │  │
+  │                    │   ├── SKILL.no-rules                                 │  │
+  │                    │   ├── predicates/  (custom)                          │  │
+  │                    │   └── references/*.md                                │  │
+  │                    └──────────────────────────────────────────────────────┘  │
+  │                                                                              │
+  │   ┌─────────────────┐                                                        │
+  │   │  Practitioner   │ ──── gvm-hooks status / audit / drift                  │
+  │   │  (CLI)          │                                                        │
+  │   └─────────────────┘                                                        │
+  └──────────────────────────────────────────────────────────────────────────────┘
+</code></pre>
+
+<p><strong>Actors:</strong></p>
+<ul>
+<li><strong>Claude Code</strong> (LLM agent) — invokes the runtime via hook scripts; receives block/allow as exit code.</li>
+<li><strong>Practitioner</strong> (CLI) — authors skill manifests; runs <code>gvm-hooks status / audit / drift</code> to inspect framework state.</li>
+</ul>
+
+<p><strong>Not actors (out of scope):</strong> other AI hosts (deferred per GE-N4); remote services; multi-user environments.</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>2. Container Diagram (C4 Level 2)</h2>
+
+<p>The framework is a single Python package distributed via PyPI, invoked as a subprocess per hook fire. There is no daemon, no service, no message bus — just files, the OS file system, and the Python interpreter.</p>
+
+<table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Type</th>
+<th>Responsibilities</th>
+<th>Spec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gvm-hooks</code> Python package</td>
+<td>Subprocess (per hook fire)</td>
+<td>Parse hook payload, load manifest, evaluate predicates, write audit, decide block/allow</td>
+<td><code>runtime-substrate.md</code></td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/config.toml</code></td>
+<td>File</td>
+<td>enabled_roots list</td>
+<td><code>runtime-substrate.md</code> ADR-RT-008b</td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/registered-skills.json</code></td>
+<td>File</td>
+<td>Per-skill registration + manifest hash + seen-outside-roots set</td>
+<td><code>runtime-substrate.md</code> ADR-RT-009</td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/contract-registry.toml</code></td>
+<td>File (hand-edited; flock-protected reads/writes)</td>
+<td>Producer/consumer artefact contracts across pipeline skills</td>
+<td><code>cross-skill-contracts.md</code> ADR-CS-003</td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/accept-stale-overrides.json</code></td>
+<td>File (flock-protected)</td>
+<td>Single-use override markers consuming <code>tail-check-fail</code> for one consumer run</td>
+<td><code>cross-skill-contracts.md</code> ADR-CS-004</td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/baselines/<skill>-<session>.json</code></td>
+<td>File (per-session, cleaned at Stop)</td>
+<td>Baseline state (line counts, file hashes) for tail-check growth assertions</td>
+<td><code>cross-skill-contracts.md</code> ADR-CS-002b</td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/hook-audit.jsonl</code></td>
+<td>File (append-only)</td>
+<td>One record per hook fire; rotated to <code>.jsonl.gz</code> at 100 MB</td>
+<td><code>observability.md</code></td>
+</tr>
+<tr>
+<td><code>SKILL.rules.toml</code> / <code>SKILL.no-rules</code></td>
+<td>Per-skill file</td>
+<td>Author's explicit opt-in/out and rule set</td>
+<td><code>rule-authoring.md</code></td>
+</tr>
+<tr>
+<td>Custom predicate modules</td>
+<td>Per-skill Python modules</td>
+<td>Author-supplied predicate logic</td>
+<td><code>rule-authoring.md</code> ADR-RA-006</td>
+</tr>
+<tr>
+<td><code>gvm-hooks &lt;subcommand&gt;</code> CLI</td>
+<td>Subprocess (operator-invoked)</td>
+<td><code>validate</code>, <code>status</code>, <code>audit</code>, <code>drift</code>, <code>init</code>, <code>opt-out</code>, <code>enable</code>, <code>repair-config</code>, <code>archives</code></td>
+<td><code>observability.md</code> ADR-OB-004</td>
+</tr>
+</tbody>
+</table>
+
+<p>Communication is via the file system (no IPC, no sockets). Atomicity guarantees come from <code>fcntl.flock</code> (audit + registry) and <code>O_EXCL</code> (new audit-file create after rotation).</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>3. Cross-Skill Contracts (GE-28..31)</h2>
+
+<p>Requirements GE-28..31 govern how the framework interacts with multiple skills authored by independent practitioners. Folded into this overview rather than its own spec because the surface is small (4 reqs).</p>
+
+<h3>3.1 Manifest discovery (GE-28)</h3>
+
+<p>The runtime resolves <code>skill_id</code> from the cwd by walking parents until it finds a directory containing one of: <code>SKILL.md</code>, <code>SKILL.rules.toml</code>, or <code>SKILL.no-rules</code>. The first such directory IS the skill folder; its name IS the <code>skill_id</code>. (Implementation: <code>gvm_hooks.cross_skill.discovery.resolve_skill(cwd)</code>.)</p>
+
+<p>If no enclosing skill folder exists under any <code>enabled_roots</code> entry → BLOCK (ADR-RT-008b). The walk terminates at any <code>enabled_roots</code> entry boundary; it does not escape upward.</p>
+
+<h3>3.2 Skill ID uniqueness (GE-29)</h3>
+
+<p>Skill IDs are directory names. Two skills with the same name in different parent paths produce a registry collision at registration time. The registry (<code>registered-skills.json</code>) rejects the second registration with an explicit error naming both paths. The practitioner renames one folder.</p>
+
+<h3>3.3 Rule namespacing (GE-30)</h3>
+
+<p>Rule audit records carry <code>(skill_id, rule_name)</code> jointly. The display form is <code>&lt;skill_id&gt;/&lt;rule_name&gt;</code> (e.g., <code>gvm-design-system/experts-logged-after-shared-rules-read</code>). No global rule namespace; rule names need only be unique within their skill manifest.</p>
+
+<h3>3.4 Self-enforcement (GE-31)</h3>
+
+<p>The framework's own repository ships with <code>SKILL.rules.toml</code> declaring rules the framework holds itself to. The same runtime evaluates them. Dogfooding is explicit:</p>
+
+<table>
+<thead>
+<tr>
+<th>Rule (planned)</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>every-predicate-has-validate-config</code></td>
+<td>content-shape against <code>src/gvm_hooks/predicates/*.py</code> checks for <code>def validate_config</code></td>
+</tr>
+<tr>
+<td><code>every-public-function-has-type-hints</code></td>
+<td>content-shape regex over <code>src/gvm_hooks/**/*.py</code> for un-annotated <code>def</code></td>
+</tr>
+<tr>
+<td><code>audit-writer-uses-flock</code></td>
+<td>content-shape against <code>src/gvm_hooks/audit/writer.py</code> requires <code>fcntl.flock</code> literal</td>
+</tr>
+<tr>
+<td><code>paired-md-html-specs</code></td>
+<td>paired-file rule across <code>specs/*.md</code> and <code>specs/*.html</code></td>
+</tr>
+</tbody>
+</table>
+
+<p>The framework cannot test itself with rules that have not yet been built (chicken-and-egg). The build phase order (in <code>implementation-guide.md</code>) lands the runtime first, then turns it on its own manifests at the appropriate phase.</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>4. Key Cross-Cutting Decisions (summary)</h2>
+
+<p>Pulled from the four domain specs. Numbers reference the source ADR.</p>
+
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Source ADR</th>
+<th>Why it matters at system level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python 3.11+ stdlib only on hot path</td>
+<td>cross-cutting ADR-CC-001, GE-N3</td>
+<td>Determines the runtime's portability and predicate constraints</td>
+</tr>
+<tr>
+<td>TOML for manifests, JSONL for audit</td>
+<td>cross-cutting ADR-CC-002, ADR-CC-003</td>
+<td>Human-edit / machine-stream split is structural; chosen to make hand-editing safe</td>
+</tr>
+<tr>
+<td>Platform-conditional stdlib locking (<code>fcntl.flock</code> / <code>msvcrt.locking</code>)</td>
+<td>cross-cutting ADR-CC-004</td>
+<td>All three OSes supported via <code>_platform.py</code> dispatch</td>
+</tr>
+<tr>
+<td>8-stage dispatch pipeline</td>
+<td>runtime-substrate ADR-RT-002</td>
+<td>Single named flow; every error has a stage</td>
+</tr>
+<tr>
+<td>Explicit opt-in/opt-out (rules.toml OR no-rules marker)</td>
+<td>runtime-substrate ADR-RT-008b</td>
+<td>No silent allows on new/missing skills</td>
+</tr>
+<tr>
+<td>Auto-registration on first manifest load</td>
+<td>runtime-substrate ADR-RT-009</td>
+<td>Manifest deletion becomes BLOCK</td>
+</tr>
+<tr>
+<td>One-record-per-rule-evaluation audit invariant</td>
+<td>runtime-substrate ADR-RT-011</td>
+<td>Closes silent-allow paths in observability</td>
+</tr>
+<tr>
+<td>Active surfacing via <code>status --exit-on-error</code></td>
+<td>runtime-substrate ADR-RT-012</td>
+<td>CI integration; framework state visible without inspection</td>
+</tr>
+<tr>
+<td>100 MB log rotation with async gzip</td>
+<td>observability ADR-OB-005</td>
+<td>Latency-neutral, no operator burden</td>
+</tr>
+<tr>
+<td>8 named predicate types as floor (not ceiling)</td>
+<td>rule-authoring ADR-RA-005, GE-7</td>
+<td>Built-ins for common patterns; <code>custom:&lt;path&gt;</code> for the rest</td>
+</tr>
+</tbody>
+</table>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>5. Quality Attribute Summary</h2>
+
+<table>
+<thead>
+<tr>
+<th>Quality attribute</th>
+<th>Target (from requirements)</th>
+<th>How achieved</th>
+<th>ADR(s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Latency (per-call hooks: PreToolUse / PostToolUse)</td>
+<td>≤200ms p95 per hook fire (GE-N1)</td>
+<td>stdlib-only hot path; lazy predicate import; sync rotation step is microseconds</td>
+<td>ADR-CC-001, ADR-RT-001, ADR-OB-005</td>
+</tr>
+<tr>
+<td>Latency (consumer-block polling-wait, exception path)</td>
+<td>≤ <code>wait_timeout_ms + wait_extend_for_busy_producer_ms</code> (default 30s + 60s = 90s p95 ceiling); GE-N1 budget SUSPENDED for this branch only (DR5-C9). Surfaced separately because cross-skill enforcement correctness wins over single-fire latency.</td>
+<td>bounded polling; first-run tolerance after deadline</td>
+<td>cross-skill-contracts ADR-CS-004</td>
+</tr>
+<tr>
+<td>Latency (Stop fire — accumulates rule evals + tail-checks + summary write)</td>
+<td>≤2000ms p95 (separate budget from GE-N1's per-call ceiling; DR6-IM-C-09). Stop fires once per Claude Code session, not per tool call, so the higher ceiling is acceptable.</td>
+<td>bounded N tail-checks + bounded summary read; iter_records uses tail-seek hint</td>
+<td>observability ADR-OB-002, ADR-OB-004</td>
+</tr>
+<tr>
+<td>Determinism</td>
+<td>identical input → identical output (GE-N2)</td>
+<td>pure-functional predicate signature; AST lint forbids time/random/network</td>
+<td>ADR-RT-004, ADR-RT-008</td>
+</tr>
+<tr>
+<td>Reliability — no silent failures</td>
+<td>every silent path requires prior explicit user config (GE-4, ADR-RT-011)</td>
+<td>one-record-per-rule-evaluation; SKILL.no-rules marker; first-seen warning; status exit code</td>
+<td>ADR-RT-008b, ADR-RT-008c, ADR-RT-011, ADR-RT-012</td>
+</tr>
+<tr>
+<td>Audit integrity</td>
+<td>concurrent atomicity + corruption detection (GE-N7..N9)</td>
+<td>flock; verify_tail; fsync; rotation inside same flock</td>
+<td>ADR-RT-006, ADR-RT-007, ADR-OB-005</td>
+</tr>
+<tr>
+<td>Modifiability — host portability</td>
+<td>Claude-Code-specific symbols in one module (GE-N5)</td>
+<td>grep-verifiable host_adapter/claude_code.py boundary</td>
+<td>ADR-RT-003</td>
+</tr>
+<tr>
+<td>Testability</td>
+<td>every component testable in isolation</td>
+<td>DispatchPlan dataclass between stages; predicates are pure</td>
+<td>ADR-RT-002, ADR-RT-004</td>
+</tr>
+<tr>
+<td>Authoring ergonomics</td>
+<td>hand-edit in vim/code without a generator (GE-N6)</td>
+<td>TOML; flat rule shape; init/opt-out CLI scaffolds</td>
+<td>ADR-CC-002, ADR-RA-001, ADR-RA-002</td>
+</tr>
+</tbody>
+</table>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>6. Conceptual Integrity Review (Brooks)</h2>
+
+<p>Applying the Phase 4 checklist from <code>architecture-techniques.md</code>:</p>
+
+<p><strong>1. Consistent vocabulary.</strong> Across all four specs the same terms are used the same way:</p>
+<ul>
+<li>"skill" — a directory containing <code>SKILL.md</code> and one of (<code>SKILL.rules.toml</code> | <code>SKILL.no-rules</code>).</li>
+<li>"rule" — a named entry in a manifest.</li>
+<li>"predicate" — the callable logic a rule references.</li>
+<li>"manifest" — the <code>SKILL.rules.toml</code> file specifically (never <code>config</code>, never <code>policy</code>).</li>
+<li>"audit record" — one line in <code>hook-audit.jsonl</code>.</li>
+<li>"registry" — <code>registered-skills.json</code>.</li>
+<li>"enabled_roots" — the configured directory scope.</li>
+</ul>
+
+<p>No drift detected.</p>
+
+<p><strong>2. Consistent patterns.</strong> Error handling follows the same shape everywhere: McConnell's "fail at startup" + Clean Code "no swallowed errors". Every error surface either exits 1 + writes audit + writes stderr, OR (for the audit-corruption case where audit is itself unavailable) exits 1 + writes stderr. There is no "best effort recovery" path anywhere — confirmed by ADR-RT-010.</p>
+
+<p><strong>3. No contradictions.</strong> Cross-spec checks:</p>
+<ul>
+<li><code>cross-cutting.md</code> ADR-CC-002 says TOML manifest; <code>rule-authoring.md</code> ADR-RA-001 specifies the TOML schema. ✓</li>
+<li><code>cross-cutting.md</code> ADR-CC-003 says JSONL audit; <code>observability.md</code> ADR-OB-001 specifies the JSONL record. ✓</li>
+<li><code>runtime-substrate.md</code> ADR-RT-006 says lock+verify+write+fsync; <code>observability.md</code> ADR-OB-005 rotation step sits inside the same flock window. ✓</li>
+<li><code>runtime-substrate.md</code> ADR-RT-009 registry includes seen_outside_roots; <code>runtime-substrate.md</code> ADR-RT-008c uses that field. ✓</li>
+<li><code>runtime-substrate.md</code> ADR-RT-011 outcomes match <code>observability.md</code> ADR-OB-001 <code>outcome</code> enum. ✓</li>
+</ul>
+
+<p><strong>4. Unified mental model.</strong> Someone reading this overview can predict each domain spec's structure:</p>
+<ul>
+<li><code>cross-cutting.md</code> = stack + project layout + cross-cutting ADRs.</li>
+<li><code>runtime-substrate.md</code> = dispatch pipeline + audit writer + registry + fail-fast discipline.</li>
+<li><code>rule-authoring.md</code> = manifest schema + predicate library.</li>
+<li><code>observability.md</code> = audit format + query + drift + CLI.</li>
+</ul>
+
+<p>The mental model: <strong>the framework is a stateless Python script invoked per hook fire, reading explicit per-skill manifests, producing an explicit per-fire audit record, and exposing operator-facing CLI affordances.</strong> Each domain spec materialises one face of that single image.</p>
+
+<p><strong>5. Proportional complexity.</strong> Fairbanks's risk lens applied:</p>
+<ul>
+<li>Runtime substrate is the deepest spec (12 ADRs, 8-stage pipeline, registry, fail-fast discipline). Justified: this is where concurrency, fail-closed semantics, and silent-failure avoidance live.</li>
+<li>Observability is medium-depth (5 ADRs). Justified: schema versioning + drift heuristics + rotation are real concerns; CLI surface is wide but each subcommand is shallow.</li>
+<li>Rule-authoring is moderate (8 ADRs). Justified: hand-edit surface needs care, but TOML carries most of the work.</li>
+<li>Cross-cutting is the smallest (8 ADRs, mostly stack choices). Justified: most cross-cutting work is "use stdlib, document conventions."</li>
+</ul>
+
+<p>No domain is hand-waved; no domain is over-engineered.</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>7. Quality Risks &amp; Mitigations</h2>
+
+<table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Likelihood</th>
+<th>Impact</th>
+<th>Mitigation</th>
+<th>Spec reference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Advisory locks degrade silently on network-mounted home (NFS on POSIX, SMB on Windows)</td>
+<td>Low (most practitioners are local)</td>
+<td>High (audit corruption possible)</td>
+<td>Framework refuses to start if <code>~/.claude</code> is detected as a network mount (planned v1 check)</td>
+<td>cross-cutting.md ADR-CC-004</td>
+</tr>
+<tr>
+<td>Background gzip process orphaned</td>
+<td>Low</td>
+<td>Low (operator finds uncompressed archive)</td>
+<td>Archives remain readable as plain JSONL; CLI lists them either way</td>
+<td>observability.md ADR-OB-005</td>
+</tr>
+<tr>
+<td>Manifest hash drift not detected</td>
+<td>Low</td>
+<td>Medium (rule changes go unaudited)</td>
+<td>Registry tracks <code>last_seen_hash</code>; could add hash-mismatch audit event in v2</td>
+<td>runtime-substrate.md ADR-RT-009</td>
+</tr>
+<tr>
+<td>Predicate authors find AST lint too restrictive</td>
+<td>Medium</td>
+<td>Medium (custom-predicate adoption drops)</td>
+<td>Document the forbidden list; provide an audit-log-query helper that doesn't require time/network imports</td>
+<td>runtime-substrate.md ADR-RT-008</td>
+</tr>
+<tr>
+<td>Practitioner runs Claude Code outside <code>enabled_roots</code> and assumes coverage</td>
+<td>Medium</td>
+<td>High (framework silently uncovers them)</td>
+<td>First-seen stderr warning + <code>status</code> surface</td>
+<td>runtime-substrate.md ADR-RT-008c</td>
+</tr>
+<tr>
+<td><code>~/.claude/gvm/config.toml</code> itself corrupt</td>
+<td>Low</td>
+<td>High (framework refuses every hook)</td>
+<td>Same fail-loud posture; <code>repair-config</code> CLI</td>
+<td>runtime-substrate.md ADR-RT-008b, ADR-RT-008c</td>
+</tr>
+</tbody>
+</table>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>8. Domain Spec Index</h2>
+
+<table>
+<thead>
+<tr>
+<th>Spec</th>
+<th>Reqs covered</th>
+<th>Length</th>
+<th>Read first if...</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cross-cutting.md</code></td>
+<td>GE-N1, GE-N2, GE-N3, GE-N5, GE-N6, GE-N7, GE-N8, GE-N9</td>
+<td>8 ADRs</td>
+<td>You're setting up the project or making stack decisions</td>
+</tr>
+<tr>
+<td><code>runtime-substrate.md</code></td>
+<td>GE-1..GE-13, GE-4, GE-5, GE-N5</td>
+<td>15 ADRs (incl. 008b, 008c)</td>
+<td>You're implementing the runtime, registry, or audit writer</td>
+</tr>
+<tr>
+<td><code>rule-authoring.md</code></td>
+<td>GE-7..GE-10, GE-14..GE-23</td>
+<td>11 ADRs (RA-001..008 + RA-009/009b/010/011)</td>
+<td>You're a skill author or extending the predicate library</td>
+</tr>
+<tr>
+<td><code>cross-skill-contracts.md</code></td>
+<td>GE-28..GE-31</td>
+<td>6 ADRs (CS-001..CS-006)</td>
+<td>You're declaring tail-checks or wiring producer/consumer contracts</td>
+</tr>
+<tr>
+<td><code>observability.md</code></td>
+<td>GE-11, GE-12, GE-24..GE-27, GE-N7..N9</td>
+<td>5 ADRs</td>
+<td>You're consuming the audit log or wiring CI</td>
+</tr>
+</tbody>
+</table>
+
+<p>Total: 45 ADRs across 5 domain specs covering 45 requirements (was 36 ADRs / 40 reqs in the original draft — counts updated after R1/R2/R3 fix rounds added Domain 2 ADRs RA-009/009b/010/011, GE-32/N10/N11/N12/27a, and the new cross-skill-contracts.md with 6 ADRs CS-001..CS-006).</p>
+
+<hr style="margin: 2rem 0; border: none; border-top: 1px solid #ddd;">
+
+<h2>Changelog</h2>
+
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Change</th>
+<th>Rationale</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-05-14</td>
+<td>Initial draft</td>
+<td>Synthesises domain specs; captures cross-skill contracts; conceptual integrity confirmed</td>
+</tr>
+</tbody>
+</table>
+
+<p class="gvm-attribution">Generated by /gvm-tech-spec — Gate Enforcement Framework</p>
+
+</body>
+</html>

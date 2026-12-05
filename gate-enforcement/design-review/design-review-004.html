@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Design Review 004 — Gate Enforcement Framework (Dual Review R4)</title>
+<style>
+body { max-width: 1000px; margin: 2rem auto; padding: 0 1.2rem; font-family: 'Palatino', Georgia, serif; color: #111; line-height: 1.55; background: #fffff8; }
+h1 { border-bottom: 1px solid #ccc; padding-bottom: .4rem; font-size: 1.8rem; font-weight: 400; }
+h2 { margin-top: 2.4rem; border-bottom: 1px solid #eee; padding-bottom: .25rem; font-size: 1.3rem; font-weight: 400; font-style: italic; }
+h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 600; }
+p, li { max-width: 820px; }
+table { border-collapse: collapse; margin: 1rem 0 1.6rem; font-size: 0.92rem; width: 100%; }
+th, td { padding: 0.45rem 0.7rem; border-bottom: 1px solid #ddd; vertical-align: top; text-align: left; }
+th { background: #f0f0e8; font-weight: 600; }
+tr:nth-child(even) td { background: #fafaf7; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.9em; color: #444; background: #f5f5ee; padding: 0 0.2em; }
+.verdict { background: #fdecec; border-left: 4px solid #c33; padding: 0.9rem 1.2rem; margin: 1.2rem 0; max-width: 820px; }
+.verdict h3 { margin-top: 0; }
+.finding { border-left: 3px solid #999; padding: 0.6rem 1rem; margin: 0.8rem 0; max-width: 820px; }
+.finding.critical { border-left-color: #c33; background: #fef4f4; }
+.finding.important { border-left-color: #d84; background: #fdf6ef; }
+.finding.minor { border-left-color: #999; background: #f8f8f3; }
+.finding-header { font-weight: 600; font-size: 0.95rem; }
+.finding-id { font-family: 'SF Mono', Menlo, monospace; font-size: 0.85rem; color: #666; margin-right: 0.5em; }
+.severity { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.05rem 0.45rem; border-radius: 2px; margin-right: 0.4em; }
+.severity.critical { background: #c33; color: #fff; }
+.severity.important { background: #d84; color: #fff; }
+.severity.minor { background: #999; color: #fff; }
+.source { font-size: 0.78rem; color: #666; text-transform: uppercase; letter-spacing: 0.03em; }
+.source.dual { color: #295; font-weight: 600; }
+.source.blind { color: #259; }
+.source.calibrated { color: #963; }
+.summary { color: #555; font-style: italic; max-width: 820px; }
+.gvm-attribution { font-size: 0.75rem; color: #999; font-style: italic; text-align: center; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<h1>Design Review 004 — Gate Enforcement Framework</h1>
+<p class="summary">Date: 2026-05-14. Round 4 dual review. 4 calibrated + 4 blind panels in parallel, model: sonnet, R2+ strict (consumer FAIL only). Read-verification mandate enforced on every panel.</p>
+
+<h2>Verdict</h2>
+<div class="verdict">
+<h3>DO NOT BUILD (as-is)</h3>
+<p>Verdict unchanged from R3. R4 surfaced <strong>18 Critical + 14 Important + 8 Minor</strong> — most stemming from <strong>the R3 cross-skill-contracts spec addition not propagating to the other specs</strong>. New <code>tail-check-pass</code> / <code>tail-check-fail</code> / <code>tail-check-not-yet-run</code> outcome values were added to ADR-CS-006 but neither <code>verify_tail</code> step 7's enum check (ADR-RT-006) nor the ADR-OB-001 schema enum nor the ADR-RT-011 outcome table were updated. The audit-log integrity check would reject the framework's own tail-check records as corrupt on the first write. <code>DispatchPlan</code> is missing the <code>contracts: ContractRegistry</code> field. <code>RuleManifest</code> is missing <code>tail_checks</code>. The implementation guide has zero chunks for the 7 new cross-skill modules. The build phase cannot proceed.</p>
+<p>One functional bug emerged in spec code: <code>normalise_section_name</code> strips Unicode category <code>P*</code> punctuation, which includes the hyphen-minus (U+002D, category Pd) — the function strips its own output separator. <code>"Hard Gate 3"</code> → <code>"hardgate3"</code>, not <code>"hard-gate-3"</code>. Affects the ADR-RA-011 pre-commit hook's correlation logic across every multi-word section heading containing a hyphen (common in GVM prose: "fail-fast", "pre-commit", "audit-log").</p>
+<p>Test-vs-spec drift, identified in R3 as recurring, continues into R4 with NEW examples surfaced by blind review: TC-GE-2-01 asserts <code>manifest-loaded</code> outcome not in canonical enum; TC-GE-28-01/02 assert <code>outcome=pass</code>/<code>fail</code> instead of <code>tail-check-pass</code>/<code>tail-check-fail</code>; GE-7 has 8 named predicate types but only 2 have evaluation tests; GE-22 has 9 contract verbs but only <code>MUST</code> is tested; GE-N9 test uses N=4×M=100 against spec criterion N=8×M=500.</p>
+<p>The recurring fix-propagation pattern (BC-1 build check) has fired 4 consecutive rounds. The framework needs a focused integration-pass round before any further build attempt.</p>
+</div>
+
+<h2>Executive Summary</h2>
+<table>
+<thead><tr><th>Panel</th><th>Source</th><th>Findings</th><th>Critical</th><th>Important</th><th>Minor</th></tr></thead>
+<tbody>
+<tr><td>A</td><td><span class="source calibrated">CALIBRATED</span></td><td>6</td><td>3</td><td>2</td><td>1</td></tr>
+<tr><td>A</td><td><span class="source blind">BLIND</span></td><td>10</td><td>7</td><td>2</td><td>1</td></tr>
+<tr><td>B</td><td><span class="source calibrated">CALIBRATED</span></td><td>6</td><td>3</td><td>3</td><td>0</td></tr>
+<tr><td>B</td><td><span class="source blind">BLIND</span></td><td>6</td><td>3</td><td>3</td><td>0</td></tr>
+<tr><td>C</td><td><span class="source calibrated">CALIBRATED</span></td><td>8</td><td>3</td><td>3</td><td>2</td></tr>
+<tr><td>C</td><td><span class="source blind">BLIND</span></td><td>5</td><td>2</td><td>1</td><td>2</td></tr>
+<tr><td>D</td><td><span class="source calibrated">CALIBRATED</span></td><td>6</td><td>3</td><td>2</td><td>1</td></tr>
+<tr><td>D</td><td><span class="source blind">BLIND</span></td><td>8</td><td>5</td><td>2</td><td>1</td></tr>
+<tr><td colspan="2"><strong>Total raw</strong></td><td><strong>55</strong></td><td><strong>29</strong></td><td><strong>18</strong></td><td><strong>8</strong></td></tr>
+<tr><td colspan="2"><strong>Unique after dedup</strong></td><td><strong>~40</strong></td><td><strong>18</strong></td><td><strong>14</strong></td><td><strong>8</strong></td></tr>
+</tbody>
+</table>
+
+<h2>Hallucination Check</h2>
+<p>All 8 panels included <code>## Files Read</code> sections with byte counts. Spot-checked verbatim quotes against actual spec text — all matched. Tool-use counts ranged 6–17; none ≤ 2.</p>
+
+<h2>Dual-Review Reconciliation</h2>
+<table>
+<thead><tr><th>Class</th><th>Count</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Confirmed by both</td><td>9</td><td>CanonicalEvent.timestamp_ns example (4 panels); cross-skill modules missing build chunks (4); verify_tail enum (2); ADR-OB-001 enum (2); wiring matrix P6-C01 stale (3); DispatchPlan missing contracts field (2); BaselineState.captured_at (2); test-spec drift theme (multiple)</td></tr>
+<tr><td>Blind-only</td><td>17</td><td>normalise_section_name strips own hyphen; cross-skill concurrent silent-failure path; test cases TC-GE-2-01 manifest-loaded, TC-GE-7 only 2/8 tested, TC-GE-19 classifier untested, TC-GE-22 only MUST tested, TC-GE-27 zero-baseline untested, TC-GE-N5 wrong grep symbols, TC-GE-N9 below criterion, TC-GE-28/29 wrong enum, P4 sentinel marker undefined</td></tr>
+<tr><td>Calibrated-only</td><td>14</td><td>ADR-RT-007 stale signal.alarm cross-ref; PC-04-R4 container diagram missing files; PC-05-R4 registry/overrides atomicity; PC-07-R4 ADR-RT-011 table not updated; PA-04-R4 coverage-audit §5 9/9 stale</td></tr>
+<tr><td>Regression (R3 fix introduced new defect)</td><td>3</td><td>BaselineState.captured_at: datetime (DR3-C10 wasn't propagated); DispatchPlan contracts field missing (ADR-CS-003 claim); RuleManifest tail_checks field missing (ADR-CS-001 + ADR-CS-002 contract)</td></tr>
+<tr><td>Rediscovered (R3 fix incomplete)</td><td>2</td><td>DR3-C12 side-effect predicate — "before AND after" hash still impossible (baselines scoped to tail-checks only); DR3-I8 normalise_section_name — function defined but strips own separator</td></tr>
+</tbody>
+</table>
+
+<h2>Critical findings (consolidated)</h2>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C1</span> <span class="source dual">CONFIRMED-BY-BOTH (4 panels)</span> <code>CanonicalEvent.timestamp_ns</code> example still present after field removed</div>
+<p>ADR-RT-003 removed the field per DR3-C11; the §5.1 concrete example at line 617 still shows <code>timestamp_ns=&lt;MONOTONIC&gt;</code>. ADR-RT-003's own "Timestamp conversion contract" paragraph (line 140) also references populating <code>CanonicalEvent.timestamp_ns</code>. Three sources contradict each other within one ADR. <em>Panels: PB-01-R4, PB-01-BLIND, PC-08-R4, PD-01-BLIND.</em></p>
+<p><strong>Fix:</strong> Strike <code>timestamp_ns</code> from the §5.1 example output. Replace the timestamp-conversion paragraph with: "The adapter ignores the payload's timestamp field; wall-clock recording is the audit writer's responsibility (the audit record's <code>ts</code> field, ADR-OB-001)."</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C2</span> <span class="source dual">CONFIRMED-BY-BOTH (4 panels)</span> Cross-skill modules have NO implementation-guide chunks</div>
+<p>cross-skill-contracts.md ADR-CS-005 declares 7 new modules: <code>contracts.py</code>, <code>tail_check.py</code>, <code>baselines.py</code>, <code>assertions/__init__.py</code>, <code>assertions/file_line_count.py</code>, <code>assertions/content_shape.py</code>, <code>assertions/paired_files.py</code>. Plus 4 new CLI subcommands (<code>accept-stale</code>, <code>baselines clean</code>, <code>contracts list</code>, <code>contracts validate</code>). None appear in any phase of implementation-guide.md. Wiring matrix has no rows for any of them. <em>Panels: PA-02-R4, PC-03-R4, PD-03-R4, PD-03-BLIND.</em></p>
+<p><strong>Fix:</strong> Add a new Phase 7b (or extend P7) with chunks for contracts.py, tail_check.py, baselines.py, the 3 assertion modules, the 4 CLI subcommands. Add wiring-matrix rows naming each entry point's consumer.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C3</span> <span class="source dual">CONFIRMED-BY-BOTH</span> <code>verify_tail</code> step 7 enum doesn't include tail-check outcomes — would BLOCK every tail-check audit record</div>
+<p>ADR-CS-006 adds <code>tail-check-pass</code>, <code>tail-check-fail</code>, <code>tail-check-not-yet-run</code> and claims "the new values are recognised by verify_tail step 7." But ADR-RT-006 step 7 still enumerates only 7 values; ADR-OB-001 outcome field row also lists only 7. The next audit append after a tail-check fires would fail integrity validation and BLOCK. <em>Panels: PB-03-R4, PB-04-R4, PC-06-R4, PB-04-BLIND.</em></p>
+<p><strong>Fix:</strong> Update ADR-RT-006 step 7's enum to all 10 values. Update ADR-OB-001 outcome field row to 10 values. Update ADR-RT-011 outcome table to add 3 rows. Add a canonical <code>KNOWN_OUTCOMES</code> set definition in cross-cutting.md that all three ADRs reference.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C4</span> <span class="source dual">CONFIRMED-BY-BOTH</span> <code>DispatchPlan</code> is missing the <code>contracts: ContractRegistry</code> field</div>
+<p>ADR-CS-003 line 148: "Loaded once at dispatch entry by contracts.py module; cached in the DispatchPlan as contracts: ContractRegistry for downstream stages." DispatchPlan in runtime-substrate.md §4.2 has no <code>contracts</code> field. Stage 3 consumer-block logic has nowhere to store the registry. <em>Panels: PB-06-R4, PD-03-BLIND.</em></p>
+<p><strong>Fix:</strong> Add <code>contracts: ContractRegistry | None</code> to <code>DispatchPlan</code> AND <code>DispatchPlanBuilder</code> in runtime-substrate.md §4.2.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C5</span> <span class="source blind">BLIND</span> <code>RuleManifest</code> doesn't carry <code>tail_checks</code> blocks that <code>tail_check.run_all</code> consumes</div>
+<p>ADR-CS-001 specifies <code>[[tail_check]]</code> blocks in <code>SKILL.rules.toml</code>. <code>tail_check.run_all(manifest: RuleManifest, ...)</code> is declared in §5.1 and ADR-CS-002 says it "walks the manifest's <code>[[tail_check]]</code> blocks." But cross-cutting.md §4.1 <code>RuleManifest</code> has only <code>skill_id</code>, <code>schema_version</code>, <code>rules</code> — no <code>tail_checks</code> field. The function operates on data the type doesn't carry. <em>Source:</em> PB-03-BLIND.</p>
+<p><strong>Fix:</strong> Add <code>tail_checks: tuple[TailCheckSpec, ...]</code> to <code>RuleManifest</code> in cross-cutting.md §4.1. Define <code>TailCheckSpec</code> dataclass in cross-skill-contracts.md §5.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C6</span> <span class="source blind">BLIND</span> <code>normalise_section_name</code> strips its own output separator (functional bug in spec code)</div>
+<p>The function in rule-authoring.md ADR-RA-001 step 3 strips every character whose <code>unicodedata.category(c).startswith("P")</code>. The hyphen-minus U+002D is category <code>Pd</code> — included in <code>P*</code> stripping. Step 4 then runs <code>re.sub(r"\s+", "-", ...)</code> which produces hyphens — but step 5's <code>re.sub(r"-+", "-", ...)</code> has nothing to collapse because step 3 already removed all hyphens from input.</p>
+<p>Verified: <code>normalise_section_name("Hard Gate 3")</code> → <code>"hard-gate-3"</code> works (no input hyphens). <code>normalise_section_name("fail-fast logging")</code> → <code>"failfast-logging"</code> (input hyphen stripped). The function silently mis-normalises any heading containing a hyphen, breaking every cross-correlation in ADR-RA-011's pre-commit hook for hyphenated section names ("fail-fast", "pre-commit", "audit-log" are common in GVM). <em>Source:</em> PD-01-R4.</p>
+<p><strong>Fix:</strong> Step 3 should exclude <code>Pd</code> from the strip: <code>no_punct = "".join(c for c in lower if not (unicodedata.category(c).startswith("P") and unicodedata.category(c) != "Pd"))</code>. Or simpler: replace step 3 with explicit punctuation set excluding hyphen.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C7</span> <span class="source blind">BLIND</span> TC-GE-2-01 asserts <code>manifest-loaded</code> outcome that's not in canonical enum</div>
+<p>test-cases.md TC-GE-2-01 line 65 asserts <code>"MUST contain: a manifest-loaded record"</code>. ADR-RT-011's canonical enum has 7 values (or 10 if ADR-CS-006 is rolled in); none is <code>manifest-loaded</code>. The test demands an audit record type the spec doesn't define. <em>Source:</em> PA-01-BLIND.</p>
+<p><strong>Fix:</strong> Either rewrite TC-GE-2-01 to assert on one of the canonical outcomes (<code>pass</code>/<code>registered-no-match</code>) after the first manifest fire, or add <code>manifest-loaded</code> to the enum as a session-start event with explicit spec coverage.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C8</span> <span class="source blind">BLIND</span> TC-GE-28-01/02 assert <code>outcome=pass</code>/<code>fail</code> — spec uses <code>tail-check-pass</code>/<code>tail-check-fail</code></div>
+<p>ADR-CS-006 explicitly defines the new outcome values as hyphen-prefixed (<code>tail-check-pass</code>, <code>tail-check-fail</code>). TC-GE-28-01 line 540 asserts plain <code>outcome=pass</code>. A test asserting <code>outcome=pass</code> would match any passing rule evaluation, not specifically a tail-check — the test cannot distinguish tail-check records from ordinary predicates. <em>Source:</em> PA-08-BLIND.</p>
+<p><strong>Fix:</strong> Update TC-GE-28-01 to assert <code>outcome=tail-check-pass</code> and TC-GE-28-02 to <code>outcome=tail-check-fail</code>.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C9</span> <span class="source blind">BLIND</span> TC-GE-31-02 asserts <code>consumer-block-overridden</code> outcome that's not in any enum</div>
+<p>ADR-CS-004 line 176 says the runtime writes audit record <code>"proceeding-with-stale-upstream"</code> when the accept-stale override is consumed. TC-GE-31-02 asserts <code>consumer-block-overridden</code>. The two strings don't match. <em>Source:</em> PA-03-R4.</p>
+<p><strong>Fix:</strong> Update TC-GE-31-02 to assert <code>outcome=proceeding-with-stale-upstream</code>. Also add this 11th outcome value to ADR-CS-006 enum table + ADR-OB-001 + ADR-RT-011 + verify_tail.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C10</span> <span class="source blind">BLIND</span> GE-7 has 8 named predicate types; only 2 have evaluation tests (TC-GE-7-02, TC-GE-7-03)</div>
+<p>TC-GE-7-01 asserts the 8 types are registered. TC-GE-7-02 tests <code>citation-extraction</code>. TC-GE-7-03 tests <code>paired-file</code>. Six types (<code>tool-sequence</code>, <code>side-effect</code>, <code>artefact-existence</code>, <code>content-shape</code>, <code>parallel-dispatch</code>, <code>triage-bypass</code>) have no per-predicate evaluation tests. <em>Source:</em> PA-02-BLIND.</p>
+<p><strong>Fix:</strong> Add TC-GE-7-04..TC-GE-7-09 — one example test per remaining predicate type in ADR-502 three-element shape.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C11</span> <span class="source blind">BLIND</span> GE-19 8-pattern classifier has NO per-pattern test</div>
+<p>ADR-RA-009 §6 introduces 8 classifier patterns (P-CITE, P-PAIR, P-TOOLSEQ, P-EXIST, P-PARALLEL, P-CONTENT, P-TRIAGE, P-JUDGEMENT). TC-GE-19-01/02 test only outputs (draft manifest produced, judgement-only separated). No test exercises each pattern with a sentence that should match it. <em>Source:</em> PA-03-BLIND.</p>
+<p><strong>Fix:</strong> Add TC-GE-19-03..TC-GE-19-10 — one test per pattern asserting correct predicate_type and confidence on a sentence designed to match.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C12</span> <span class="source blind">BLIND</span> GE-22 pre-commit hook has 9 contract verbs; only <code>MUST</code> is tested</div>
+<p>ADR-RA-011 lists 9 verbs: <code>MUST</code>, <code>SHALL</code>, <code>always</code>, <code>never</code>, <code>before</code>, <code>after</code>, <code>do not</code>, <code>shall not</code>, <code>must not</code>. TC-GE-22-01 tests only <code>MUST</code>. <em>Source:</em> PA-04-BLIND.</p>
+<p><strong>Fix:</strong> Extend TC-GE-22 to test each of the remaining 8 verbs.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C13</span> <span class="source blind">BLIND</span> GE-N9 stress test below the spec's stated acceptance criterion</div>
+<p>ASR-RT-4 acceptance: <code>"N=8 × M=500 → exactly 4000 valid records"</code>. TC-GE-N9-02 tests N=4, M=100 (400 records). Test is half the process count and one-fifth the per-process load. <em>Source:</em> PA-07-BLIND.</p>
+<p><strong>Fix:</strong> Update TC-GE-N9-02 to N=8 × M=500.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C14</span> <span class="source blind">BLIND</span> Cross-skill concurrent dispatch reopens silent-failure mode</div>
+<p>ADR-CS-004's first-run tolerance: when consumer fires before producer has run any tail-check, audit <code>outcome=tail-check-not-yet-run</code>, consumer proceeds. If consumer and producer run CONCURRENTLY (parallel subagents per GE-N9), consumer's stage 3 may complete before producer's stage 6 writes the tail-check record. Consumer proceeds without enforcement. <em>Source:</em> PC-01-BLIND.</p>
+<p><strong>Fix:</strong> Either (a) consumer dispatch blocks waiting for producer's audit record up to a timeout (synchronisation cost — slow), or (b) the contract registry includes a "producer must complete first" assertion at session-start and consumer waits on a registry-level flag, or (c) accept that v1 doesn't enforce concurrent cross-skill contracts and document explicitly that <code>parallel_dispatch</code> + cross-skill contracts are mutually exclusive.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C15</span> <span class="source blind">BLIND</span> <code>side-effect</code> predicate "before AND after" hash still impossible (DR3-C12 fix wrong scope)</div>
+<p>rule-authoring.md §4.2 still reads <code>"after the named tool fires, the predicate hashes the target file before and after"</code>. DR3-C12 fix added baseline-state infrastructure but scoped it to <code>[[tail_check]]</code> blocks (ADR-CS-002b explicitly: "set of paths to baseline is the union of every [[tail_check]].artefact..."). <code>side-effect</code> is a predicate type, not a tail-check. <em>Source:</em> PD-06-R4.</p>
+<p><strong>Fix:</strong> Either extend ADR-CS-002b baselines to include side-effect predicate target paths, OR redesign §4.2 to use only the PostToolUse-fired-after timestamp comparison without needing a "before" state.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C16</span> <span class="source blind">BLIND</span> <code>BaselineState.captured_at: datetime</code> not propagated through DR3-C10 fix</div>
+<p>DR3-C10 changed AuditRecord.ts to <code>str</code> because <code>json.dumps(datetime_obj)</code> raises TypeError. <code>BaselineState</code> dataclass (cross-skill-contracts.md §5.1) still has <code>captured_at: datetime</code>. It's serialised to <code>baselines/*.json</code>. Same bug. <em>Sources:</em> PB-05-R4, PB-06-BLIND.</p>
+<p><strong>Fix:</strong> Change to <code>captured_at: str</code>; document writer formatting via the same ISO-8601 + Z pattern as AuditRecord.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C17</span> <span class="source blind">BLIND</span> ConfigError + 3 audit-related exceptions absent from cross-cutting.md error model</div>
+<p>ADR-CC-006 names 3 classes: <code>ManifestError</code>, <code>ConfigError</code>, <code>EnforcementError</code>. ADR-RT-013 module layout lists 7: those 3 plus <code>AuditCorruptError</code>, <code>AuditLockError</code>, <code>RegistryCorruptError</code>, <code>GvmError</code>. The runtime catches/raises the latter throughout but their class definitions are never specified. <em>Source:</em> PD-02-BLIND.</p>
+<p><strong>Fix:</strong> Extend ADR-CC-006 to list all 7 classes with their inheritance and key fields.</p>
+</div>
+
+<div class="finding critical">
+<div class="finding-header"><span class="severity critical">Critical</span><span class="finding-id">DR4-C18</span> <span class="source blind">BLIND</span> <code>predicate_context</code> absent from ADR-OB-001 field table (present only in dataclass)</div>
+<p>ADR-OB-001 §3 field table doesn't have a <code>predicate_context</code> row but §5.1 <code>AuditRecord</code> dataclass includes the field. Implementer using table as canonical ships without the field. <em>Source:</em> PD-04-BLIND.</p>
+<p><strong>Fix:</strong> Add <code>predicate_context</code> row to ADR-OB-001 field table.</p>
+</div>
+
+<h2>Important findings (consolidated)</h2>
+
+<table>
+<thead><tr><th>ID</th><th>Source</th><th>Issue</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>DR4-I1</td><td>PC-02-R4 + PD-05-R4 + PD-05-BLIND</td><td>Wiring matrix row for <code>iter_records</code> still says <code>P6-C01</code>; P6-C01 was moved to P3-C04b</td><td>Update matrix row; add P3-C04b to wiring matrix</td></tr>
+<tr><td>DR4-I2</td><td>PA-06-BLIND</td><td>TC-GE-N5-01 greps for symbols (<code>hook_event_payload</code>, <code>claude_code_settings</code>) not matching the spec's own fit criterion symbols (<code>tool_use_id</code>, <code>hook_event_name</code>)</td><td>Update TC-GE-N5-01 to use the spec's grep symbols</td></tr>
+<tr><td>DR4-I3</td><td>PA-05-BLIND</td><td>GE-27 drift signal: zero-baseline and symmetric pass-rate degradation paths untested</td><td>Add TC-GE-27-03 for zero-baseline; TC-GE-27-04 for pass-rate degradation</td></tr>
+<tr><td>DR4-I4</td><td>PB-02-R4</td><td><code>AssertionResult</code> referenced in ADR-CS-002 but never defined as a dataclass</td><td>Add formal dataclass definition in cross-skill-contracts.md §5</td></tr>
+<tr><td>DR4-I5</td><td>PD-02-R4</td><td><code>DispatchPlanBuilder</code> mentioned but never defined as a dataclass</td><td>Add @dataclass definition parallel to DispatchPlan</td></tr>
+<tr><td>DR4-I6</td><td>PD-04-R4 + PD-07-BLIND</td><td><code>iter_records</code> backward-seek algorithm under-specified (no chunk size, no exit condition, no fallback procedure)</td><td>Extend ADR-OB-002 with explicit algorithm</td></tr>
+<tr><td>DR4-I7</td><td>PA-10-BLIND</td><td>P4 sentinel-marker mechanism mentioned but never defined</td><td>Specify sentinel pattern format in implementation-guide §Phase 4</td></tr>
+<tr><td>DR4-I8</td><td>PC-04-R4</td><td>Architecture-overview §2 container diagram missing <code>contract-registry.toml</code>, <code>baselines/</code>, <code>accept-stale-overrides.json</code></td><td>Add 3 entries to container table</td></tr>
+<tr><td>DR4-I9</td><td>PC-05-R4</td><td><code>contract-registry.toml</code> and <code>accept-stale-overrides.json</code> have no atomicity / lock specification</td><td>Specify flock pattern for registry + override file writes</td></tr>
+<tr><td>DR4-I10</td><td>PC-05-BLIND</td><td>Baseline cleanup not guaranteed under partial tail-check failure (orphan state leak)</td><td>Wrap cleanup in try/finally per ADR-CS-002</td></tr>
+<tr><td>DR4-I11</td><td>PC-02-BLIND</td><td><code>CanonicalEvent.audit_path</code> injected by host adapter — couples portability with runtime config</td><td>Move audit_path resolution to dispatch entry; pass to predicates separately or via DispatchPlan</td></tr>
+<tr><td>DR4-I12</td><td>PC-03-BLIND</td><td>Schema versioning policy doesn't address top-level <code>[[tail_check]]</code> array addition</td><td>Extend ADR-RA-004 to cover top-level new arrays</td></tr>
+<tr><td>DR4-I13</td><td>PC-04-BLIND</td><td><code>seen_outside_roots</code> co-located in registry violates single-owner — divergent change smell</td><td>Split to <code>seen-outside-roots.json</code> with own lock</td></tr>
+<tr><td>DR4-I14</td><td>PA-05-R4</td><td>ADR-CS-003 cites GE-N6 (operational safety) as basis for hand-editability — wrong cross-ref; should be GE-N3 / GE-17</td><td>Fix cross-ref in ADR-CS-003</td></tr>
+</tbody>
+</table>
+
+<h2>Minor findings (grouped)</h2>
+<ul>
+<li><strong>PC-01-R4:</strong> ADR-RT-007 stale "signal.alarm on POSIX" reference after DR3-C13 replaced with threading.Timer.</li>
+<li><strong>PA-04-R4:</strong> coverage-audit §5 NFR section says <code>Coverage: 9/9</code>; the table actually lists 12 NFRs (post-GE-N10/N11/N12).</li>
+<li><strong>PB-05-BLIND:</strong> <code>iter_records</code> renamed parameter <code>event_filter</code> not propagated to consumer call-site examples (predicate authors copying examples will get TypeError).</li>
+<li><strong>PA-06-R4:</strong> Architecture-overview §6 Brooks integrity review predates cross-skill-contracts spec and doesn't include it in vocabulary/pattern checks.</li>
+<li><strong>PD-06-BLIND:</strong> LK_LEN literal duplicated in release_lock (DRY violation; reuse the named constant).</li>
+<li><strong>PD-08-BLIND:</strong> P1-C08 MVP-1 smoke test doesn't specify <code>session_id</code> value for the fixture payload.</li>
+<li><strong>PB-06-BLIND:</strong> Baseline JSON deserialisation contract unspecified (ISO string → datetime parse).</li>
+<li><strong>Test cases for new GE-N10/N11/N12/27a/32 all use ADR-502 shape correctly</strong> — positive.</li>
+</ul>
+
+<h2>Cross-Panel Themes</h2>
+<table>
+<thead><tr><th>Theme</th><th>Panels</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>R3 cross-skill-contracts spec didn't propagate to other specs (enum, dataclasses, build chunks, container diagram)</td><td>A/B/C/D all (calibrated + blind)</td><td>Critical. The biggest single failure mode across R4.</td></tr>
+<tr><td>Test cases continue to drift from spec — calibrated panels miss, blind panels find</td><td>A blind</td><td>Critical. BC-2 build-check should fire on every TC reference to a field/type/extension/outcome.</td></tr>
+<tr><td>Functional bugs in spec pseudocode (normalise_section_name, P-TRIAGE regex in R3)</td><td>D calibrated + D blind</td><td>Pattern: spec authors writing pseudocode without executing it. Recommend mandatory <code>python -c "..."</code> sanity check before any spec ships with executable pseudocode.</td></tr>
+<tr><td>Fix-propagation gap (4 consecutive rounds)</td><td>All</td><td>BC-1 build-check now fired 4×. Mechanical detection needed at PR time, not at review time.</td></tr>
+</tbody>
+</table>
+
+<h2>Scores</h2>
+<table>
+<thead><tr><th>Defect class</th><th>R1</th><th>R2</th><th>R3</th><th>R4</th><th>Trend</th></tr></thead>
+<tbody>
+<tr><td>Coverage</td><td>5</td><td>5</td><td>3</td><td>3</td><td>flat — same drifted-test pattern</td></tr>
+<tr><td>Contracts</td><td>6</td><td>6</td><td>4</td><td>3</td><td>down — cross-skill spec broke 4 contracts</td></tr>
+<tr><td>Structure</td><td>7</td><td>7</td><td>5</td><td>4</td><td>down — verify_tail enum, missing fields, concurrent silent failure</td></tr>
+<tr><td>Implementability</td><td>5</td><td>5</td><td>3</td><td>3</td><td>flat — new defects offset by R3 fixes</td></tr>
+<tr><td><strong>Overall</strong></td><td><strong>5.75</strong></td><td><strong>5.75</strong></td><td><strong>3.75</strong></td><td><strong>3.25</strong></td><td>down again</td></tr>
+</tbody>
+</table>
+
+<h2>What Prevents a Higher Score</h2>
+<ul>
+<li><strong>Coverage 3 → 7:</strong> Fix 6 critical test-drift findings (DR4-C7..C13). Decide TC-GE-N5-01 grep symbols.</li>
+<li><strong>Contracts 3 → 7:</strong> Fix verify_tail enum (C3), DispatchPlan contracts field (C4), RuleManifest tail_checks (C5), BaselineState datetime (C16), ConfigError hierarchy (C17), AuditRecord predicate_context table row (C18).</li>
+<li><strong>Structure 4 → 8:</strong> Fix cross-skill concurrent silent-failure (C14); add atomicity to contract-registry; split seen_outside_roots; close container-diagram gaps.</li>
+<li><strong>Implementability 3 → 7:</strong> Fix normalise_section_name bug (C6), side-effect predicate redesign (C15), define DispatchPlanBuilder (I5), spec backward-seek algorithm (I6), define sentinel marker (I7), add the 7 cross-skill build chunks (C2).</li>
+</ul>
+
+<h2>Methodological Note</h2>
+<p>Four rounds in, the dual-review methodology is producing visible value: every round, blind panels find what calibrated panels miss. The recurring pattern across all four rounds is "fix-propagation gap" — body amendments to one ADR don't propagate to indexes, sibling specs, test cases, or wiring matrices. BC-1 (the build check we promoted in R3) is the right intervention but is itself unbuilt. Until the framework can mechanically enforce its own propagation invariants, manual review rounds will keep finding the same class of defects in different specific instances.</p>
+
+<p class="gvm-attribution">Developed using the Grounded Vibe Methodology</p>
+</body>
+</html>
